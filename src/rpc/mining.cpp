@@ -1437,7 +1437,7 @@ static RPCHelpMan computerandomxhash()
     // is the RandomX commitment, not the raw RandomX hash.
     uint256 rx_commitment = fEtchashHeader ? rx_hash : GetRandomXCommitment(header, &rx_hash);
     
-    // Compute block hash (double SHA256 of the 80-byte header without hashRandomX)
+    // Compute block hash (double SHA256 of the 112-byte header, including hashRandomX)
     uint256 block_hash = header.GetHash();
 
     UniValue result(UniValue::VOBJ);
