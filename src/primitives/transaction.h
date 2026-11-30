@@ -293,7 +293,11 @@ public:
     // appear on a coinbase (see CheckCoinbaseOutputsExplicit).
     bool IsFee() const
     {
-        return nValue.IsExplicit() && scriptPubKey.empty();
+        // RCPU: a default-constructed / spent output (explicit -1, empty
+        // script) must not be mistaken for a fee output. IsNull() uses the
+        // explicit -1 representation, unlike CConfidentialValue::IsNull()
+        // (which checks for an empty commitment vector).
+        return !IsNull() && nValue.IsExplicit() && scriptPubKey.empty();
     }
 
     friend bool operator==(const CTxOut& a, const CTxOut& b)

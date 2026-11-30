@@ -27,6 +27,7 @@
 #include <map>
 #include <optional>
 #include <stdexcept>
+#include <system_error>
 #include <thread>
 #include <vector>
 
@@ -1046,9 +1047,15 @@ static std::optional<RandomXVMRef> GetVM(int32_t nEpoch)
 
     // When IBD has finished, allow background thread to create fast mode VM (can be disabled to reduce memory usage)
     if (g_isIBDFinished && gArgs.GetBoolArg("-randomxfastmode", DEFAULT_RANDOMX_FAST_MODE)) {
-        std::thread t(CreateFastVM, nEpoch, myCache);
-        LOCK(g_rx_threads_mutex);
-        g_rx_threads.push_back(std::move(t));
+        try {
+            std::thread t(CreateFastVM, nEpoch, myCache);
+            LOCK(g_rx_threads_mutex);
+            g_rx_threads.push_back(std::move(t));
+        } catch (const std::system_error& e) {
+            // Thread creation can fail under resource exhaustion. The light VM
+            // above is already usable, so keep validating and just log it.
+            LogPrintf("Error: could not start RandomX fast-VM thread for epoch %d: %s\n", nEpoch, e.what());
+        }
     }
 
     return vmRef;

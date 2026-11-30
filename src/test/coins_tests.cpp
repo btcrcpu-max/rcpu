@@ -1129,6 +1129,12 @@ BOOST_AUTO_TEST_CASE(fee_output_not_added_to_utxo)
     fee_out.scriptPubKey.clear(); // IsFee()
     BOOST_CHECK(fee_out.IsFee());
 
+    // A default-constructed / spent output (explicit -1, empty script) is null,
+    // not a fee output. IsFee() must not treat it as fee-shaped.
+    CTxOut null_out;
+    BOOST_CHECK(null_out.IsNull());
+    BOOST_CHECK(!null_out.IsFee());
+
     COutPoint fee_point(Txid::FromUint256(uint256S("0xfeed")), 0);
     view.AddCoin(fee_point, Coin(fee_out, /*nHeightIn=*/100, /*fCoinBaseIn=*/false), false);
     BOOST_CHECK(!view.HaveCoin(fee_point));
