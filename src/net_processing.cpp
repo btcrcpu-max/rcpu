@@ -692,11 +692,15 @@ private:
         EXCLUSIVE_LOCKS_REQUIRED(!m_peer_mutex, !m_headers_presync_mutex, g_msgproc_mutex);
     /** Various helpers for headers processing, invoked by ProcessHeadersMessage() */
     /** Return true if headers are continuous and have valid proof-of-work (DoS points assigned on failure) */
-    bool CheckHeadersPoW(const std::vector<CBlockHeader>& headers, const Consensus::Params& consensusParams, Peer& peer);
+    bool CheckHeadersPoW(const std::vector<CBlockHeader>& headers, const Consensus::Params& consensusParams, Peer& peer,
+                         int64_t* randomx_charged = nullptr, int64_t* suffix_start = nullptr, int64_t* suffix_height = nullptr);
     /** Consume the process-wide budget for full RandomX header verification.
      *  Returns false when the caller should drop the header/batch and retry
      *  later; no misbehavior is assigned for budget exhaustion. */
     bool ConsumeRandomXHeaderBudget(int64_t headers);
+    /** Return tokens to the process-wide RandomX header budget for headers that
+     *  were charged by CheckHeadersPoW but never reached FULL verification. */
+    void RefundRandomXHeaderBudget(int64_t headers);
     /** Calculate an anti-DoS work threshold for headers chains */
     arith_uint256 GetAntiDoSWorkThreshold();
     /** Deal with state tracking and headers sync for peers that send the
@@ -2644,7 +2648,16 @@ bool PeerManagerImpl::ConsumeRandomXHeaderBudget(int64_t headers)
     return true;
 }
 
-bool PeerManagerImpl::CheckHeadersPoW(const std::vector<CBlockHeader>& headers, const Consensus::Params& consensusParams, Peer& peer)
+void PeerManagerImpl::RefundRandomXHeaderBudget(int64_t headers)
+{
+    if (headers <= 0) return;
+    LOCK(m_randomx_header_budget_mutex);
+    m_randomx_header_budget_tokens = std::min<int64_t>(RANDOMX_HEADER_BUDGET_MAX,
+                                                       m_randomx_header_budget_tokens + headers);
+}
+
+bool PeerManagerImpl::CheckHeadersPoW(const std::vector<CBlockHeader>& headers, const Consensus::Params& consensusParams, Peer& peer,
+                                      int64_t* randomx_charged, int64_t* suffix_start, int64_t* suffix_height)
 {
     // !RCPU
     // Anti-DoS (P0-2): a batch whose first header does not connect to anything
@@ -2777,6 +2790,11 @@ bool PeerManagerImpl::CheckHeadersPoW(const std::vector<CBlockHeader>& headers, 
                  static_cast<int>(randomx_headers));
         return false;
     }
+    // Report what was charged so ProcessHeadersMessage can refund the tail if
+    // validation stops at the first invalid header.
+    if (randomx_charged) *randomx_charged = randomx_headers;
+    if (suffix_start) *suffix_start = static_cast<int64_t>(first_unknown);
+    if (suffix_height) *suffix_height = nStartHeight;
 
     return true;
 }
@@ -3168,7 +3186,11 @@ void PeerManagerImpl::ProcessHeadersMessage(CNode& pfrom, Peer& peer,
     // We'll rely on headers having valid proof-of-work further down, as an
     // anti-DoS criteria (note: this check is required before passing any
     // headers into HeadersSyncState).
-    if (!already_validated_work && !CheckHeadersPoW(headers, m_chainparams.GetConsensus(), peer)) {
+    int64_t randomx_charged{0};
+    int64_t suffix_start{0};
+    int64_t suffix_height{0};
+    if (!already_validated_work && !CheckHeadersPoW(headers, m_chainparams.GetConsensus(), peer,
+                                                   &randomx_charged, &suffix_start, &suffix_height)) {
         // Misbehaving() calls are handled within CheckHeadersPoW(), so we can
         // just return. (Note that even if a header is announced via compact
         // block, the header itself should be valid, so this type of error can
@@ -3266,6 +3288,30 @@ void PeerManagerImpl::ProcessHeadersMessage(CNode& pfrom, Peer& peer,
     BlockValidationState state;
     if (!m_chainman.ProcessNewBlockHeaders(headers, /*min_pow_checked=*/true, state, &pindexLast)) {
         if (state.IsInvalid()) {
+            // Validation stops at the first invalid header, so the headers after
+            // it were charged to the global RandomX budget but never reached the
+            // expensive FULL path. Refund that tail (never the failed header
+            // itself, and never anything before the charged suffix).
+            if (randomx_charged > 0) {
+                size_t accepted{0};
+                if (pindexLast != nullptr) {
+                    const uint256 last_hash{pindexLast->GetBlockHash()};
+                    for (size_t i = 0; i < headers.size(); ++i) {
+                        if (headers[i].GetHash() == last_hash) {
+                            accepted = i + 1;
+                            break;
+                        }
+                    }
+                }
+                int64_t refund{0};
+                const size_t first{std::max<size_t>(accepted + 1, static_cast<size_t>(suffix_start))};
+                for (size_t i = first; i < headers.size(); ++i) {
+                    const int64_t height{suffix_height + static_cast<int64_t>(i) - suffix_start};
+                    const auto algo = GetPowAlgoForHeader(height, headers[i].nVersion, m_chainparams.GetConsensus());
+                    if (!algo || *algo == PowAlgo::RandomX) ++refund;
+                }
+                RefundRandomXHeaderBudget(refund);
+            }
             MaybePunishNodeForBlock(pfrom.GetId(), state, via_compact_block, "invalid header received");
             return;
         }
