@@ -82,7 +82,15 @@ public:
     }
 
     size_t DynamicMemoryUsage() const {
-        return memusage::DynamicUsage(out.scriptPubKey);
+        // RCPU CT: count the rangeproof and the value/nonce commitment vectors
+        // as well. They dominate a confidential coin's memory (a typical proof
+        // is 2-5 KB), and omitting them made the -dbcache accounting in
+        // CCoinsViewCache / GetCoinsCacheSizeState under-count CT UTXOs by an
+        // order of magnitude.
+        return memusage::DynamicUsage(out.scriptPubKey) +
+               memusage::DynamicUsage(out.vchRangeproof) +
+               memusage::DynamicUsage(out.nValue.vchCommitment) +
+               memusage::DynamicUsage(out.nNonce.vchCommitment);
     }
 };
 

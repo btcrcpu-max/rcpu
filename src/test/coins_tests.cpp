@@ -5,6 +5,7 @@
 #include <addresstype.h>
 #include <clientversion.h>
 #include <coins.h>
+#include <core_memusage.h>
 #include <kernel/coinstats.h>
 #include <streams.h>
 #include <test/util/poolresourcetester.h>
@@ -1166,6 +1167,28 @@ BOOST_AUTO_TEST_CASE(coinstats_ct_hash_commits_to_ct_fields)
 
     BOOST_CHECK(legacy_base == legacy_ct); // legacy hash ignores CT fields
     BOOST_CHECK(ct_base != ct_with);       // hash_serialized_4 commits to them
+}
+
+// Memory accounting: a confidential output owns a rangeproof (up to 5134 B,
+// typically 2-5 KB) plus the 33-byte value/nonce commitment vectors. Both the
+// UTXO cache (-dbcache, Coin::DynamicMemoryUsage) and the mempool (-maxmempool,
+// RecursiveDynamicUsage(CTxOut)) must count them; before the fix they counted
+// only scriptPubKey, so the configured limits were effectively unbounded for
+// CT data and a peer could grow the mempool far past -maxmempool.
+BOOST_AUTO_TEST_CASE(ct_output_memory_usage_is_counted)
+{
+    constexpr size_t RANGEPROOF_SIZE{2048};
+
+    CTxOut plain(1000, CScript() << OP_TRUE);
+    CTxOut ct = plain;
+    ct.nValue.vchCommitment.assign(33, 0x08);
+    ct.nNonce.vchCommitment.assign(33, 0x03);
+    ct.vchRangeproof.assign(RANGEPROOF_SIZE, 0x01);
+
+    BOOST_CHECK_GE(RecursiveDynamicUsage(ct),
+                   RecursiveDynamicUsage(plain) + RANGEPROOF_SIZE);
+    BOOST_CHECK_GE(Coin(ct, /*nHeightIn=*/1, /*fCoinBaseIn=*/false).DynamicMemoryUsage(),
+                   Coin(plain, /*nHeightIn=*/1, /*fCoinBaseIn=*/false).DynamicMemoryUsage() + RANGEPROOF_SIZE);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

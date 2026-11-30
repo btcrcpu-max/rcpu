@@ -26,7 +26,16 @@ static inline size_t RecursiveDynamicUsage(const CTxIn& in) {
 }
 
 static inline size_t RecursiveDynamicUsage(const CTxOut& out) {
-    return RecursiveDynamicUsage(out.scriptPubKey);
+    // RCPU CT: a confidential output also owns a rangeproof (up to
+    // MAX_RANGEPROOF_SIZE = 5134 bytes, typically 2-5 KB) and the 33-byte
+    // value/nonce commitment vectors. They dominate the output's real memory
+    // use, so omitting them made CTxMemPoolEntry::nUsageSize (and therefore
+    // -maxmempool / TrimToSize) under-count CT transactions by one to two
+    // orders of magnitude.
+    return RecursiveDynamicUsage(out.scriptPubKey) +
+           memusage::DynamicUsage(out.vchRangeproof) +
+           memusage::DynamicUsage(out.nValue.vchCommitment) +
+           memusage::DynamicUsage(out.nNonce.vchCommitment);
 }
 
 static inline size_t RecursiveDynamicUsage(const CTransaction& tx) {
