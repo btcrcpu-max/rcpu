@@ -646,6 +646,14 @@ jobs:
             echo "EOF"
           } >> "$GITHUB_ENV"
 
+      - name: Remove release signing key
+        # M-03: the private key must not stay in this job while third-party
+        # actions and release scripts run with contents:write / id-token:write.
+        if: always()
+        run: |
+          gpg --batch --yes --delete-secret-keys 934D5BC95DD4B3ACFEF521B9547633501FE4B8EE || true
+          gpgconf --kill gpg-agent || true
+
       - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65
         with:
           files: ${{ env.RELEASE_FILES }}
