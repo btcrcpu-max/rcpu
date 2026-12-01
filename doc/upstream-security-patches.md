@@ -20,7 +20,7 @@ Severity and fixed versions are taken from the public advisories at
 
 | CVE / advisory | Severity | Fixed in Core | RCPU status | Evidence / notes |
 |---|---|---|---|---|
-| CVE-2024-52911 — Script interpreter remote crash (txdata lifetime) | High | 27.1 | **Backported** | `src/validation.cpp:2449` declares `txsdata` before `CCheckQueueControl` (line 2450); reverse destruction order is correct |
+| CVE-2024-52911 — Script interpreter remote crash (txdata lifetime) | High | 29.0 | **Backported** | `src/validation.cpp:2449` declares `txsdata` before `CCheckQueueControl` (line 2450); reverse destruction order is correct |
 | CVE-2024-52919 (part 2) — addrman 32-bit id overflow | Low | 29.0 | **Already fixed** | `src/addrman_impl.h:41` uses `using nid_type = int64_t;` |
 | CVE-2025-46597 — 32-bit block-size overflow / maxmempool | Low | 29.1, 30.0 | **Not applicable to x64 builds** | 32-bit only; `-maxmempool` has no cap. RCPU release binaries are x86_64/arm64; add the cap if a 32-bit build is ever shipped |
 | CVE-2025-46598 — CPU DoS from unconfirmed tx processing | Low | 30.0 | **Mitigations present** | #32473 `SigHashCache` (`src/script/interpreter.h:251`), #33105 `SpendsWitnessProgram` (`src/policy/policy.cpp:323`, `src/validation.cpp:1094`). #33050 (Tapscript) not re-verified line-by-line |

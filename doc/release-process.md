@@ -118,7 +118,7 @@ the Bitcoin Core build process can adapt the Guix configuration for RCPU.
 
 ## Release Checklist
 
-1. [ ] Scoped unit gate is green (the twelve `--run_test` suites listed above,
+1. [ ] Scoped unit gate is green (the sixteen `--run_test` suites listed above,
        as enforced by CI). Plain `make check` is **not** a release gate today —
        see the note in step 2; re-enabling the remaining suites is follow-up work.
 2. [ ] Version bumped in `configure.ac` and `src/clientversion.h`

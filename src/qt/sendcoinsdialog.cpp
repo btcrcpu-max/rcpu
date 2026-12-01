@@ -37,6 +37,7 @@
 #include <QFontMetrics>
 #include <QScrollBar>
 #include <QSettings>
+#include <QStringList>
 #include <QTextDocument>
 
 using wallet::CCoinControl;
@@ -60,6 +61,21 @@ int getIndexForConfTarget(int target) {
     }
     return confTargets.size() - 1;
 }
+
+namespace {
+// A 0x01 confidential address embeds a view key that is not bound to the spend
+// program. The recipient's wallet may be unable to unblind the amount, and the
+// address can be used to poison a payment. Detect it so the GUI can require an
+// explicit confirmation before sending.
+bool IsUnboundConfidentialAddress(const QString& address)
+{
+    const CTxDestination dest = DecodeDestination(address.toStdString());
+    if (const auto* conf = std::get_if<ConfidentialKeyHash>(&dest)) {
+        return conf->GetBlinding().GetID() != ToKeyID(conf->GetSpend());
+    }
+    return false;
+}
+} // namespace
 
 SendCoinsDialog::SendCoinsDialog(const PlatformStyle *_platformStyle, QWidget *parent) :
     QDialog(parent, GUIUtil::dialog_flags),
@@ -485,6 +501,25 @@ void SendCoinsDialog::sendButtonClicked([[maybe_unused]] bool checked)
     QString question_string, informative_text, detailed_text;
     if (!PrepareSendText(question_string, informative_text, detailed_text)) return;
     assert(m_current_transaction);
+
+    QStringList unbound_confidential;
+    for (const SendCoinsRecipient& rcp : m_current_transaction->getRecipients()) {
+        if (IsUnboundConfidentialAddress(rcp.address)) {
+            unbound_confidential.append(rcp.address);
+        }
+    }
+    if (!unbound_confidential.isEmpty()) {
+        const auto reply = QMessageBox::warning(
+            this, tr("Unverified confidential address"),
+            tr("This payment uses confidential addresses whose view key is not bound to the spend key:\n\n%1\n\n"
+               "The recipient's wallet may be unable to unblind the amount. Send anyway?")
+                .arg(unbound_confidential.join("\n")),
+            QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel);
+        if (reply != QMessageBox::Yes) {
+            fNewRecipientAllowed = true;
+            return;
+        }
+    }
 
     const QString confirmation = tr("Confirm send coins");
     const bool enable_send{!model->wallet().privateKeysDisabled() || model->wallet().hasExternalSigner()};
