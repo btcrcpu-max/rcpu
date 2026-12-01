@@ -2,6 +2,7 @@
 
 RCPU Core release notes live in [doc/release-notes/](release-notes/):
 
+- [v1.5.0](release-notes/v1.5.0.md) — DoS hardening: full-block RandomX/Etchash PoW validation now runs outside `cs_main` in a three-phase flow; `AcceptBlock` can skip the duplicate FULL check and `CheckBlock` runs without PoW under the lock. No consensus change, no reindex.
 - [v1.4.37](release-notes/v1.4.37.md) — Maintenance: mempool self-check uses the active consensus parameters; confidential bech32m addresses accept all-uppercase (mixed case still rejected); `--allow-unsigned` is explicit-only; add a commitment-input `VerifyAmounts` unit test and an M-02 design note. No consensus change, no reindex.
 - [v1.4.36](release-notes/v1.4.36.md) — Wallet/release hardening: RPC/PSBT sends to unbound 0x01 confidential addresses are rejected unless `-allowunboundctaddress=1`; the release workflow removes the GPG secret key and kills gpg-agent before third-party release actions; `VerifyAmounts` docs and consensus params are corrected, and input CT commitment memory is counted. No consensus change, no reindex.
 - [v1.4.35](release-notes/v1.4.35.md) — Hardening/version correction: `ConfidentialKeyHash` constructors now verify the v2 view-key binding proof and version invariants; the client version is corrected to 1.4.35 (the v1.4.34 tag was cut before its version bump and still declares 1.4.33). No consensus change, no reindex.
