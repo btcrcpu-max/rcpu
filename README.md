@@ -45,7 +45,10 @@ dual-algo** mode alongside RandomX.
 
 ## Code signing policy
 
-Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+Windows binaries are signed with the project's Authenticode certificate when
+`WINDOWS_SIGNING_CERT` is configured; otherwise the release workflow publishes
+them with an explicit `-unsigned` suffix. The current workflow does not call a
+third-party signing service.
 
 - Authors / committers: [@btcrcpu-max](https://github.com/btcrcpu-max)
 - Reviewers: [@btcrcpu-max](https://github.com/btcrcpu-max); external pull requests require maintainer review before merge.
