@@ -4,6 +4,7 @@
 // file COPYING or http://www.opensource.org/licenses/mit-license.php.
 
 #include <consensus/validation.h>
+#include <common/args.h>
 #include <core_io.h>
 #include <key_io.h>
 #include <addresstype.h>
@@ -56,6 +57,17 @@ std::vector<CRecipient> CreateRecipients(const std::vector<std::pair<CTxDestinat
         if (Params().GetChainType() == ChainType::RCPUMAIN) {
             if (std::holds_alternative<PKHash>(destination) || std::holds_alternative<ScriptHash>(destination)) {
                 throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, "Legacy (Base58) addresses are not supported on RCPU mainnet. Use Bech32 (rcpu1...) addresses.");
+            }
+        }
+        // RCPU CT: a 0x01 address whose view key is not bound to the spend
+        // program can be poisoned by a payer's counterparty. The GUI asks for
+        // confirmation; RPC/PSBT callers get a hard error unless they opt in
+        // with -allowunboundctaddress.
+        if (const auto* conf = std::get_if<ConfidentialKeyHash>(&destination)) {
+            if (!conf->IsBlindingKeyBound() && !gArgs.GetBoolArg("-allowunboundctaddress", false)) {
+                throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY,
+                    "Confidential address has an unbound view key; the recipient may be unable to unblind the funds. "
+                    "Use -allowunboundctaddress=1 only if you understand the risk.");
             }
         }
         CRecipient recipient{destination, amount, subtract_fee_outputs.contains(i)};
