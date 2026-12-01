@@ -13,6 +13,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <stdexcept>
 #include <variant>
 #include <vector>
 
@@ -153,10 +154,24 @@ public:
         : m_spend(spend), m_blinding(blinding),
           m_confidential_version(blinding.GetID() == ToKeyID(spend) ? 0 : 1) {}
     ConfidentialKeyHash(const WitnessV0KeyHash& spend, const CPubKey& blinding, const std::vector<unsigned char>& proof)
-        : m_spend(spend), m_blinding(blinding), m_view_key_proof(proof), m_confidential_version(2) {}
+        : m_spend(spend), m_blinding(blinding), m_view_key_proof(proof), m_confidential_version(2)
+    {
+        if (!blinding.IsFullyValid() || !blinding.IsCompressed() ||
+            !VerifyConfidentialViewKeyProof(spend, blinding, proof)) {
+            throw std::invalid_argument("ConfidentialKeyHash: invalid view-key binding proof");
+        }
+    }
     ConfidentialKeyHash(const WitnessV0KeyHash& spend, const CPubKey& blinding,
                         const std::vector<unsigned char>& proof, unsigned char version)
-        : m_spend(spend), m_blinding(blinding), m_view_key_proof(proof), m_confidential_version(version) {}
+        : m_spend(spend), m_blinding(blinding), m_view_key_proof(proof), m_confidential_version(version)
+    {
+        if (version > 2 || !blinding.IsFullyValid() || !blinding.IsCompressed() ||
+            (version == 0 && (blinding.GetID() != ToKeyID(spend) || !proof.empty())) ||
+            (version == 1 && !proof.empty()) ||
+            (version == 2 && !VerifyConfidentialViewKeyProof(spend, blinding, proof))) {
+            throw std::invalid_argument("ConfidentialKeyHash: invalid confidential address payload");
+        }
+    }
 
     const WitnessV0KeyHash& GetSpend() const LIFETIMEBOUND { return m_spend; }
     const CPubKey& GetBlinding() const LIFETIMEBOUND { return m_blinding; }
