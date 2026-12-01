@@ -12,8 +12,11 @@
 #include <util/hash_type.h>
 
 #include <algorithm>
+#include <cstddef>
 #include <variant>
 #include <vector>
+
+class CKey;
 
 class CNoDestination
 {
@@ -84,6 +87,14 @@ struct WitnessV0KeyHash : public BaseHash<uint160>
 };
 CKeyID ToKeyID(const WitnessV0KeyHash& key_hash);
 
+inline constexpr std::size_t CONFIDENTIAL_VIEW_KEY_PROOF_SIZE{CPubKey::COMPACT_SIGNATURE_SIZE};
+
+/** Create/verify a recoverable signature binding a view key to a P2WPKH spend key. */
+bool CreateConfidentialViewKeyProof(const CKey& spend_key, const WitnessV0KeyHash& spend,
+                                    const CPubKey& view_key, std::vector<unsigned char>& proof);
+bool VerifyConfidentialViewKeyProof(const WitnessV0KeyHash& spend, const CPubKey& view_key,
+                                    const std::vector<unsigned char>& proof);
+
 struct WitnessV1Taproot : public XOnlyPubKey
 {
     WitnessV1Taproot() : XOnlyPubKey() {}
@@ -119,9 +130,10 @@ public:
 // RCPU CT: destination type for confidential addresses ("rcpux1...").
 // A confidential address embeds both the spend witness program (a plain
 // P2WPKH program hash) and the recipient's compressed public key used for
-// ECDH blinding (path B). The blinding key is the spend key itself, so the
-// receiver unblinds with its own spend private key and no extra key storage
-// or recovery step is required.
+// ECDH blinding. Legacy 0x00 uses the spend key; 0x01 carries an independent
+// unbound view key; 0x02 additionally stores a spend-key signature proving the
+// view-key binding. The receiver derives and retains the corresponding view
+// private key through its spend-key descriptor.
 //
 // GetScriptForDestination() emits only the plain P2WPKH script for this
 // destination (consensus is unchanged: "rcpux1" outputs are ordinary
@@ -132,24 +144,42 @@ struct ConfidentialKeyHash
 private:
     WitnessV0KeyHash m_spend;
     CPubKey m_blinding;
+    std::vector<unsigned char> m_view_key_proof;
+    unsigned char m_confidential_version{0};
 
 public:
     ConfidentialKeyHash() = default;
     ConfidentialKeyHash(const WitnessV0KeyHash& spend, const CPubKey& blinding)
-        : m_spend(spend), m_blinding(blinding) {}
+        : m_spend(spend), m_blinding(blinding),
+          m_confidential_version(blinding.GetID() == ToKeyID(spend) ? 0 : 1) {}
+    ConfidentialKeyHash(const WitnessV0KeyHash& spend, const CPubKey& blinding, const std::vector<unsigned char>& proof)
+        : m_spend(spend), m_blinding(blinding), m_view_key_proof(proof), m_confidential_version(2) {}
+    ConfidentialKeyHash(const WitnessV0KeyHash& spend, const CPubKey& blinding,
+                        const std::vector<unsigned char>& proof, unsigned char version)
+        : m_spend(spend), m_blinding(blinding), m_view_key_proof(proof), m_confidential_version(version) {}
 
     const WitnessV0KeyHash& GetSpend() const LIFETIMEBOUND { return m_spend; }
     const CPubKey& GetBlinding() const LIFETIMEBOUND { return m_blinding; }
+    const std::vector<unsigned char>& GetViewKeyProof() const LIFETIMEBOUND { return m_view_key_proof; }
+    unsigned char GetConfidentialVersion() const { return m_confidential_version; }
+
+    bool IsBlindingKeyBound() const;
 
     friend bool operator==(const ConfidentialKeyHash& a, const ConfidentialKeyHash& b)
     {
-        return a.GetSpend() == b.GetSpend() && a.GetBlinding() == b.GetBlinding();
+        return a.GetSpend() == b.GetSpend() && a.GetBlinding() == b.GetBlinding() &&
+               a.GetViewKeyProof() == b.GetViewKeyProof() &&
+               a.GetConfidentialVersion() == b.GetConfidentialVersion();
     }
     friend bool operator<(const ConfidentialKeyHash& a, const ConfidentialKeyHash& b)
     {
         if (a.GetSpend() < b.GetSpend()) return true;
         if (b.GetSpend() < a.GetSpend()) return false;
-        return a.GetBlinding() < b.GetBlinding();
+        if (a.GetBlinding() < b.GetBlinding()) return true;
+        if (b.GetBlinding() < a.GetBlinding()) return false;
+        if (a.GetConfidentialVersion() < b.GetConfidentialVersion()) return true;
+        if (b.GetConfidentialVersion() < a.GetConfidentialVersion()) return false;
+        return a.GetViewKeyProof() < b.GetViewKeyProof();
     }
 };
 

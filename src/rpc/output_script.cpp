@@ -53,6 +53,8 @@ static RPCHelpMan validateaddress()
                 // !RCPU
                 {RPCResult::Type::BOOL, "confidential", /*optional=*/true, "(RCPU) Whether this is a confidential address"},
                 {RPCResult::Type::STR_HEX, "blinding_pubkey", /*optional=*/true, "(RCPU) The blinding public key of the confidential address, if confidential"},
+                {RPCResult::Type::NUM, "confidential_version", /*optional=*/true, "(RCPU) Confidential address payload version (0, 1, or 2)"},
+                {RPCResult::Type::BOOL, "view_key_bound", /*optional=*/true, "(RCPU) Whether the view key is the spend key or has a valid spend-key binding proof"},
                 // !RCPU END
                 {RPCResult::Type::STR, "error", /*optional=*/true, "Error message, if any"},
                 {RPCResult::Type::ARR, "error_locations", /*optional=*/true, "Indices of likely error locations in address, if known (e.g. Bech32 errors)",

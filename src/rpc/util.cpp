@@ -345,6 +345,8 @@ UniValue operator()(const WitnessUnknown& id) const
         obj.pushKV("witness_version", 0);
         obj.pushKV("witness_program", HexStr(id.GetSpend()));
         obj.pushKV("blinding_pubkey", HexStr(id.GetBlinding()));
+        obj.pushKV("confidential_version", id.GetConfidentialVersion());
+        obj.pushKV("view_key_bound", id.IsBlindingKeyBound());
         return obj;
     }
 };

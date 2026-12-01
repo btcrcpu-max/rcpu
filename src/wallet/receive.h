@@ -19,9 +19,9 @@ isminetype InputIsMine(const CWallet& wallet, const CTxIn& txin) EXCLUSIVE_LOCKS
 //! RCPU CT (N-01): unblind a confidential output using this wallet's keys.
 //! Dispatches on the nonce-commitment encoding: 33-byte 0x02-prefixed legacy
 //! path-A plaintext nonce goes through UnblindValue (range-proof rewind, no
-//! key needed); 33-byte 0x03-prefixed path-B ECDH ephemeral pubkey goes
-//! through UnblindValueWithKey using the private key resolved from the output
-//! script. Returns false when the output is confidential but cannot be
+//! key needed); 33-byte 0x03/0x04-prefixed Path-B/C commitments use the
+//! private key resolved from the output script, trying the spend key and then
+//! its derived view key. Returns false when the output is confidential but cannot be
 //! unblinded (bad commitment shape, missing key or failed rewind), so callers
 //! never conflate a failure with a truthful zero amount.
 bool UnblindWalletOutput(const CWallet& wallet, const CTxOut& txout, CAmount& value_out, uint256& blind_out);
@@ -33,9 +33,9 @@ bool AllInputsMine(const CWallet& wallet, const CTransaction& tx, const isminefi
  * RCPU CT 1.0.18: unblind a confidential output using this wallet.
  *
  * Tries the legacy plaintext-nonce rewind (path A, UnblindValue) first;
- * if that fails, recovers the amount via the recipient-ECDH path B
- * (UnblindValueWithKey) with this wallet's own private key for the output
- * script. Explicit amounts pass through unchanged. Returns false only when
+ * if that fails, recovers Path-B/C recipient-ECDH outputs with the output
+ * script's spend key and then its derived view key. Explicit amounts pass
+ * through unchanged. Returns false only when
  * the output genuinely cannot be unblinded by this wallet (foreign scripts,
  * P2SH/P2WSH/Taproot, missing private key) so callers keep reporting 0 for
  * those -- an unblind failure is never conflated with a real zero amount.

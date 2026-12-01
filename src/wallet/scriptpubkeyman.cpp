@@ -2051,13 +2051,22 @@ util::Result<CTxDestination> DescriptorScriptPubKeyMan::GetNewDestination(const 
             if (it == out_keys.pubkeys.end()) {
                 return util::Error{_("Error: Cannot find derived key for confidential destination")};
             }
-            // WAL-01: blind to the derived view key when the private key is
-            // available, so the spend key is no longer exposed as the view
-            // key. Falls back to the legacy spend-key layout otherwise.
-            const auto priv = out_keys.keys.find(it->first);
-            if (priv != out_keys.keys.end()) {
-                const CKey view = DeriveViewKey(priv->second);
-                dest = ConfidentialKeyHash(*witkey, view.IsValid() ? view.GetPubKey() : it->second);
+            // ExpandFromCache only returns public data. Use the descriptor's
+            // private expansion path when available; watch-only expansion still
+            // retains the legacy spend-key-as-view-key layout.
+            const auto signing_provider = GetSigningProvider(m_wallet_descriptor.next_index, /*include_private=*/true);
+            if (signing_provider) {
+                const auto priv = signing_provider->keys.find(it->first);
+                if (priv != signing_provider->keys.end()) {
+                    const CKey view = DeriveViewKey(priv->second);
+                    std::vector<unsigned char> proof;
+                    if (!view.IsValid() || !CreateConfidentialViewKeyProof(priv->second, *witkey, view.GetPubKey(), proof)) {
+                        return util::Error{_("Error: Cannot bind view key to confidential destination")};
+                    }
+                    dest = ConfidentialKeyHash(*witkey, view.GetPubKey(), proof);
+                } else {
+                    dest = ConfidentialKeyHash(*witkey, it->second);
+                }
             } else {
                 dest = ConfidentialKeyHash(*witkey, it->second);
             }
