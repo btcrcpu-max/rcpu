@@ -16,8 +16,11 @@
  * Checks (in CT mode only) that:
  *   1. every confidential (committed) output has a valid range proof, and
  *   2. the Pedersen commitment tally balances:
- *        sum(input commitments) = sum(output commitments) + fee*H
- *      where fee = explicit_input_sum - explicit_output_sum (>= 0).
+ *        sum(input commitments) = sum(output commitments)
+ *      The explicit fee output is part of tx.vout and is therefore already in
+ *      the output tally; do not add fee*H separately.
+ *      fee = explicit_input_sum - explicit_output_sum (>= 0), reported through
+ *      txfee_out for the caller's accounting.
  *
  * This enforces the no-inflation and no-negative-value guarantees of
  * Confidential Transactions.

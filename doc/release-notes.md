@@ -2,6 +2,7 @@
 
 RCPU Core release notes live in [doc/release-notes/](release-notes/):
 
+- [v1.4.36](release-notes/v1.4.36.md) — Wallet/release hardening: RPC/PSBT sends to unbound 0x01 confidential addresses are rejected unless `-allowunboundctaddress=1`; the release workflow removes the GPG secret key and kills gpg-agent before third-party release actions; `VerifyAmounts` docs and consensus params are corrected, and input CT commitment memory is counted. No consensus change, no reindex.
 - [v1.4.35](release-notes/v1.4.35.md) — Hardening/version correction: `ConfidentialKeyHash` constructors now verify the v2 view-key binding proof and version invariants; the client version is corrected to 1.4.35 (the v1.4.34 tag was cut before its version bump and still declares 1.4.33). No consensus change, no reindex.
 - [v1.4.34](release-notes/v1.4.34.md) — Audit follow-up: P2P header FULL PoW moved outside `cs_main` (R-01), v2 confidential address view-key binding (R-03), oversized rangeproof handling (R-05), Etchash seed growth (R-10). No consensus change, no reindex.
 - [v1.4.33](release-notes/v1.4.33.md) — Wallet/deployment follow-up: the GUI now requires explicit confirmation before paying a 0x01 confidential address whose view key is not bound to the spend key; the systemd sample runs as a dedicated `rcpu` user with cookie auth; README signing policy and several audit docs are corrected. No consensus change, no reindex.
