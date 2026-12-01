@@ -393,6 +393,9 @@ def verify_shasums_signature(
    ReturnCode, list[SigData], list[SigData], list[SigData], list[SigData]
 ]:
     min_good_sigs = args.min_good_sigs
+    if min_good_sigs < 1:
+        log.error("--min-good-sigs must be at least 1")
+        return (ReturnCode.INTEGRITY_FAILURE, [], [], [], [])
     gpg_allowed_codes = [0, 2]  # 2 is returned when untrusted signatures are present.
 
     gpg_retval, gpg_output, good, unknown, bad = check_multisig(sums_file_path, signature_file_path, args)
