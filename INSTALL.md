@@ -25,10 +25,12 @@ sudo bash scripts/build-randomx.sh
 ./autogen.sh
 ./configure --without-gui --disable-bench
 make -j$(nproc)
-make check
 ```
 
-`make check` must pass on the default chain RCPUMAIN.
+Run the project's scoped unit-test gate (16 suites; the exact command is in
+[doc/release-process.md](doc/release-process.md)). Plain `make check` is not
+expected to pass on RCPU: the Bitcoin-legacy data-driven suites assume upstream
+serialization, and several suites select the disabled `ChainType::MAIN`.
 
 - Default data directory: `~/.rcpu`
 - Config file: `~/.rcpu/rcpu.conf`

@@ -755,12 +755,10 @@ bool BlockManager::UndoWriteToDisk(const CBlockUndo& blockundo, FlatFilePos& pos
     unsigned int nSize = GetSerializeSize(blockundo);
     fileout << GetParams().MessageStart() << nSize;
 
-    // Write undo data
-    long fileOutPos = ftell(fileout.Get());
-    if (fileOutPos < 0) {
-        return error("%s: ftell failed", __func__);
-    }
-    pos.nPos = (unsigned int)fileOutPos;
+    // Write undo data at the position right after the storage header. Do not
+    // use ftell(): `long` is 32-bit on Windows even in 64-bit builds, which
+    // would truncate the position at 2 GiB (CVE-2026-117346).
+    pos.nPos += BLOCK_SERIALIZATION_HEADER_SIZE;
     fileout << blockundo;
 
     // calculate & write checksum
@@ -1049,12 +1047,10 @@ bool BlockManager::WriteBlockToDisk(const CBlock& block, FlatFilePos& pos) const
     unsigned int nSize = GetSerializeSize(TX_WITH_WITNESS(block));
     fileout << GetParams().MessageStart() << nSize;
 
-    // Write block
-    long fileOutPos = ftell(fileout.Get());
-    if (fileOutPos < 0) {
-        return error("WriteBlockToDisk: ftell failed");
-    }
-    pos.nPos = (unsigned int)fileOutPos;
+    // Write block at the position right after the storage header. Do not use
+    // ftell(): `long` is 32-bit on Windows even in 64-bit builds, which would
+    // truncate the position at 2 GiB (CVE-2026-117346).
+    pos.nPos += BLOCK_SERIALIZATION_HEADER_SIZE;
     fileout << TX_WITH_WITNESS(block);
 
     return true;
