@@ -3288,7 +3288,9 @@ bool Chainstate::ActivateBestChainStep(BlockValidationState& state, CBlockIndex*
         MaybeUpdateMempoolForReorg(disconnectpool, true);
     }
     if (m_mempool) m_mempool->check(this->CoinsTip(), this->m_chain.Height() + 1,
-        m_chainman.GetParams().GetConsensus().nCTStrictRulesHeight);
+        m_chainman.GetParams().GetConsensus().nCTStrictRulesHeight,
+        m_chainman.GetParams().GetConsensus().nCTActivationHeight,
+        m_chainman.GetParams().GetConsensus().nBanPathAHeight);
 
     CheckForkWarningConditions();
 
@@ -4731,7 +4733,9 @@ MempoolAcceptResult ChainstateManager::ProcessTransaction(const CTransactionRef&
     }
     auto result = AcceptToMemoryPool(active_chainstate, tx, GetTime(), /*bypass_limits=*/ false, test_accept);
     active_chainstate.GetMempool()->check(active_chainstate.CoinsTip(), active_chainstate.m_chain.Height() + 1,
-        active_chainstate.m_chainman.GetParams().GetConsensus().nCTStrictRulesHeight);
+        active_chainstate.m_chainman.GetParams().GetConsensus().nCTStrictRulesHeight,
+        active_chainstate.m_chainman.GetParams().GetConsensus().nCTActivationHeight,
+        active_chainstate.m_chainman.GetParams().GetConsensus().nBanPathAHeight);
     return result;
 }
 
