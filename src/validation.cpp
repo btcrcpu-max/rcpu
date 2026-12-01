@@ -3774,16 +3774,14 @@ void ChainstateManager::ReceivedBlockTransactions(const CBlock& block, CBlockInd
 // cannot force the node to build a RandomX dataset for an arbitrary future
 // epoch by setting an extreme nTime. 0 means "unknown" (no clamping).
 // !RCPU END
-static bool CheckBlockHeader(const CBlockHeader& block, BlockValidationState& state, const Consensus::Params& consensusParams, bool fCheckPOW = true, const CBlockIndex* pindexPrev = nullptr)
+static bool CheckBlockHeaderAtHeight(const CBlockHeader& block, BlockValidationState& state, const Consensus::Params& consensusParams, int nHeight, uint32_t prevBlockTime)
 {
-    if (!fCheckPOW) return true;
     // Check proof of work matches claimed amount
     // !RCPU
     // Dual-algo dispatch (height-aware): from nDualAlgoActivationHeight a
     // header carrying BLOCK_VERSION_QHASH is verified with Etchash; everything
     // else (including ALL pre-activation blocks, where the bit is ignored)
     // keeps the RandomX path unchanged.
-    const int nHeight = pindexPrev ? pindexPrev->nHeight + 1 : -1;
     const std::optional<PowAlgo> pow_algo = GetPowAlgoForHeader(nHeight, block.nVersion, consensusParams);
     if (pow_algo == PowAlgo::Etchash) {
         if (!CheckProofOfWorkEtchash(block, nHeight, consensusParams, POW_VERIFY_FULL, nullptr))
@@ -3796,12 +3794,19 @@ static bool CheckBlockHeader(const CBlockHeader& block, BlockValidationState& st
     // the height is always known. Keep the existing fallback; do not add an
     // Etchash branch here without revisiting the libbitcoinkernel/external
     // caller contract.
-    const uint32_t prevBlockTime = pindexPrev ? pindexPrev->GetBlockTime() : 0;
     if (!CheckProofOfWorkRandomX(block, consensusParams, POW_VERIFY_FULL, nullptr, prevBlockTime))
     // !RCPU END
         return state.Invalid(BlockValidationResult::BLOCK_INVALID_HEADER, "high-hash", "proof of work failed");
 
     return true;
+}
+
+static bool CheckBlockHeader(const CBlockHeader& block, BlockValidationState& state, const Consensus::Params& consensusParams, bool fCheckPOW = true, const CBlockIndex* pindexPrev = nullptr)
+{
+    if (!fCheckPOW) return true;
+    return CheckBlockHeaderAtHeight(block, state, consensusParams,
+                                    pindexPrev ? pindexPrev->nHeight + 1 : -1,
+                                    pindexPrev ? pindexPrev->GetBlockTime() : 0);
 }
 
 static bool CheckMerkleRoot(const CBlock& block, BlockValidationState& state)
@@ -4085,9 +4090,9 @@ bool HasValidProofOfWork(const std::vector<CBlockHeader>& headers, const Consens
             // the target; it never derives that value from the header. A
             // peer that crafts a header with hashRandomX = 0x0000...0001
             // passes the pre-check with a 150-byte message and would then
-            // proceed to AcceptBlockHeader where POW_VERIFY_FULL runs a
-            // full 10-30 ms HashimotoLight in cs_main -- a ~10^5 CPU
-            // amplification per header.
+            // formerly proceed to AcceptBlockHeader where POW_VERIFY_FULL ran
+            // HashimotoLight in cs_main. The two-phase header path now keeps
+            // both FULL passes outside cs_main.
             //
             // RandomX's commitment is also NOT an unforgeable PoW proof:
             // GetRandomXCommitment() = blake2b(header112, hashRandomX), and
@@ -4095,14 +4100,15 @@ bool HasValidProofOfWork(const std::vector<CBlockHeader>& headers, const Consens
             // search hashRandomX until that blake2b value meets nBits without
             // ever computing a valid RandomX hash, so this pre-check is a
             // cheap filter, not "proof of work". The real RandomX hash is
-            // verified in AcceptBlockHeader (POW_VERIFY_FULL), under cs_main.
-            // Keep this asymmetry in mind when changing the header budget.
+            // verified by ProcessNewBlockHeaders (POW_VERIFY_FULL) outside
+            // cs_main before the locked acceptance pass. Keep this asymmetry
+            // in mind when changing the header budget.
             //
             // Running POW_VERIFY_FULL here for Etchash filters forged headers
             // outside cs_main so they cannot block validation. The cost is one
-            // HashimotoLight per header at pre-check time; AcceptBlockHeader
-            // re-runs it once, but the per-call cost is tiny and attackers
-            // are rejected before reaching the lock path.
+            // HashimotoLight per header at pre-check time; the acceptance
+            // precompute pass re-runs it outside cs_main, and attackers are
+            // rejected before reaching the locked insertion path.
             if (!CheckProofOfWorkEtchash(header, nHeight, consensusParams, POW_VERIFY_FULL)) {
                 return false;
             }
@@ -4110,7 +4116,7 @@ bool HasValidProofOfWork(const std::vector<CBlockHeader>& headers, const Consens
         case PowAlgo::RandomX:
             // Commitment-only is deliberately cheaper than a full RandomX
             // hash, but it is forgeable as described above; the full hash is
-            // checked under cs_main in AcceptBlockHeader.
+            // checked outside cs_main by ProcessNewBlockHeaders.
             if (!CheckProofOfWorkRandomX(header, consensusParams, POW_VERIFY_COMMITMENT_ONLY)) {
                 return false;
             }
@@ -4288,7 +4294,7 @@ static bool ContextualCheckBlock(const CBlock& block, BlockValidationState& stat
     return true;
 }
 
-bool ChainstateManager::AcceptBlockHeader(const CBlockHeader& block, BlockValidationState& state, CBlockIndex** ppindex, bool min_pow_checked)
+bool ChainstateManager::AcceptBlockHeader(const CBlockHeader& block, BlockValidationState& state, CBlockIndex** ppindex, bool min_pow_checked, bool pow_already_checked)
 {
     AssertLockHeld(cs_main);
 
@@ -4338,21 +4344,18 @@ bool ChainstateManager::AcceptBlockHeader(const CBlockHeader& block, BlockValida
         }
 
 // !RCPU
-        // Single full RandomX verification point (anti-DoS, P0-2).
-        // The previous block lookup and the ContextualCheckBlockHeader above
-        // (nBits, timestamp and thus epoch) have already passed, and
-        // POW_VERIFY_FULL performs the commitment check internally before the
-        // full hash (see CheckProofOfWorkRandomX), so this is the ONLY place
-        // where expensive RandomX work is spent per header. A header reaching
-        // this point with a forged hashRandomX gets misbehavior points via
-        // BLOCK_INVALID_HEADER downstream.
+        // Direct AcceptBlock callers verify FULL PoW here. ProcessNewBlockHeaders
+        // instead performs this check between two locked context passes and sets
+        // pow_already_checked, so the expensive hash is never run under cs_main
+        // on that path. POW_VERIFY_FULL still performs the commitment check
+        // internally before doing expensive work.
         //
         // Note: the commitment-only pre-check in HasValidProofOfWork() is
         // forgeable (hashRandomX is attacker-controlled), so this FULL call —
         // not the pre-check — is the actual PoW verification and the expensive
         // one. Do not remove it on the assumption that the pre-check proved
         // RandomX work.
-        if (g_isRandomX && !CheckBlockHeader(block, state, GetConsensus(), /*fCheckPOW=*/true, pindexPrev)) {
+        if (g_isRandomX && !pow_already_checked && !CheckBlockHeader(block, state, GetConsensus(), /*fCheckPOW=*/true, pindexPrev)) {
             LogPrint(BCLog::VALIDATION, "%s: Consensus::CheckBlockHeader: %s, %s\n", __func__, hash.ToString(), state.ToString());
             return false;
         }
@@ -4430,19 +4433,71 @@ bool ChainstateManager::AcceptBlockHeader(const CBlockHeader& block, BlockValida
 bool ChainstateManager::ProcessNewBlockHeaders(const std::vector<CBlockHeader>& headers, bool min_pow_checked, BlockValidationState& state, const CBlockIndex** ppindex)
 {
     AssertLockNotHeld(cs_main);
-    {
-        LOCK(cs_main);
-        for (const CBlockHeader& header : headers) {
-            CBlockIndex *pindex = nullptr; // Use a temp pindex instead of ppindex to avoid a const_cast
-            bool accepted{AcceptBlockHeader(header, state, &pindex, min_pow_checked)};
-            CheckBlockIndex();
+    for (const CBlockHeader& header : headers) {
+        CBlockIndex* pindex = nullptr; // Use a temp pindex instead of ppindex to avoid a const_cast
+        const uint256 hash = header.GetHash();
 
-            if (!accepted) {
-                return false;
+        for (;;) {
+            std::optional<std::pair<int, uint32_t>> pow_context;
+
+            // Phase 1: establish the exact height and parent-time context while
+            // the block index is locked. Do not add the header before FULL PoW.
+            {
+                LOCK(cs_main);
+                const bool is_known = m_blockman.m_block_index.find(hash) != m_blockman.m_block_index.end();
+                if (!is_known && hash != GetConsensus().hashGenesisBlock) {
+                    const auto prev_it = m_blockman.m_block_index.find(header.hashPrevBlock);
+                    if (prev_it != m_blockman.m_block_index.end() && !(prev_it->second.nStatus & BLOCK_FAILED_MASK)) {
+                        CBlockIndex& prev = prev_it->second;
+                        if (!ContextualCheckBlockHeader(header, state, m_blockman, *this, &prev)) {
+                            LogPrint(BCLog::VALIDATION, "%s: Consensus::ContextualCheckBlockHeader: %s, %s\n", __func__, hash.ToString(), state.ToString());
+                            CheckBlockIndex();
+                            return false;
+                        }
+                        pow_context = std::make_pair(prev.nHeight + 1, prev.GetBlockTime());
+                    }
+                }
             }
-            if (ppindex) {
-                *ppindex = pindex;
+
+            // Phase 2: expensive RandomX/Etchash work does not hold up every
+            // other validation caller. Only immutable scalar parent context is
+            // used here.
+            if (g_isRandomX && pow_context) {
+                AssertLockNotHeld(cs_main);
+                if (!CheckBlockHeaderAtHeight(header, state, GetConsensus(), pow_context->first, pow_context->second)) {
+                    LogPrint(BCLog::VALIDATION, "%s: Consensus::CheckBlockHeader: %s, %s\n", __func__, hash.ToString(), state.ToString());
+                    LOCK(cs_main);
+                    CheckBlockIndex();
+                    return false;
+                }
             }
+
+            // Phase 3: repeat parent, failure-status and contextual checks under
+            // cs_main. This closes the reorg/invalidation window between FULL
+            // PoW and insertion; only the expensive hash itself is reused.
+            bool accepted{false};
+            bool retry{false};
+            {
+                LOCK(cs_main);
+                // If an unknown parent was inserted between phases 1 and 3, the
+                // header would now reach FULL PoW in AcceptBlockHeader. Retry
+                // with a fresh snapshot instead of ever taking that locked path.
+                if (g_isRandomX && !pow_context && hash != GetConsensus().hashGenesisBlock &&
+                    m_blockman.m_block_index.find(hash) == m_blockman.m_block_index.end()) {
+                    const auto prev_it = m_blockman.m_block_index.find(header.hashPrevBlock);
+                    retry = prev_it != m_blockman.m_block_index.end() &&
+                            !(prev_it->second.nStatus & BLOCK_FAILED_MASK);
+                }
+                if (!retry) {
+                    accepted = AcceptBlockHeader(header, state, &pindex, min_pow_checked,
+                                                 /*pow_already_checked=*/g_isRandomX && pow_context.has_value());
+                    CheckBlockIndex();
+                }
+            }
+            if (retry) continue;
+            if (!accepted) return false;
+            if (ppindex) *ppindex = pindex;
+            break;
         }
     }
     if (NotifyHeaderTip(*this)) {

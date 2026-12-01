@@ -88,7 +88,8 @@ bool CheckProofOfWorkRandomX(const CBlockHeader& block, const Consensus::Params&
  * POW_VERIFY_COMMITMENT_ONLY is the cheap context-free pre-check: it verifies
  * only that the claimed result satisfies the target (respecting the
  * nEtchashBigEndianHeight byte-order rule) and skips hashimoto entirely. Full
- * verification runs exactly once per header in AcceptBlockHeader.
+ * verification in P2P header processing runs outside cs_main before the
+ * locked header-acceptance pass; direct full-block callers keep their path.
  *
  * Semantics mirror CheckProofOfWorkRandomX: in POW_VERIFY_MINING mode the
  * computed result is returned via outHash even when it misses the target, so
