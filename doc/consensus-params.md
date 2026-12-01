@@ -25,7 +25,7 @@ They are listed here so other docs have one place to copy from.
 | Tail emission after height 2,100,000 | ~105,120 RCPU / year | 1 RCPU * 288 blocks/day * 365 |
 | CT activation height | **0** (genesis) | `src/kernel/chainparams.cpp` (`nCTActivationHeight`) |
 | Path A (legacy nonce) ban height | **12748** (mainnet, v1.1.10); testnet: 0; regtest: `INT_MAX` | `src/kernel/chainparams.cpp` (`nBanPathAHeight`) |
-| CT strict rules height (M-1/M-2) | **27326** (frozen from tip 25,310 + 2016; observed tip 25,385 on 2026-11-08, remaining 1,941 blocks ~6.7 days, indicative 2026-11-15; re-check before tag); testnet: 0; regtest: 0; other chains: `INT_MAX` | `src/kernel/chainparams.cpp` (`nCTStrictRulesHeight`) |
+| CT strict rules height (M-1/M-2) | **27326** (mainnet, active since v1.4.x); testnet: 0; regtest: 0; other chains: `INT_MAX` | `src/kernel/chainparams.cpp` (`nCTStrictRulesHeight`) |
 | v3 `SIGHASH_SINGLE` | **rejected immediately** (all heights, v1.4.5) | `src/script/interpreter.cpp` (`SignatureHashSchnorr`) |
 | ASERT activation height | **0** (genesis) | `src/kernel/chainparams.cpp` (`nASERTActivationHeight`) |
 | ASERT anchor block | 0 (genesis) | `src/kernel/chainparams.cpp` (`asertAnchorParams`) |
@@ -84,7 +84,7 @@ They are listed here so other docs have one place to copy from.
 - Default chain is RCPUMAIN; `rcpud` without `-chain` launches the RCPU mainnet.
 - `ChainType::MAIN` (Bitcoin mainnet) is disabled at runtime; `-chain=main` throws an error.
 - The Bitcoin template (`CMainParams`) remains in source for structure/tests but cannot be selected as the live chain.
-- `nMinimumChainWork` is the chainwork at **height 10,000** (`000000000000000000000000000000000000000000000000000000084efb7f04`), measured from a real synced node on **2026-09-29** and raised to that value in **v1.1.8** (v1.1.4 used the height-5072 value `0x…` measured 2026-09-17, and v1.0.8 the original height-100 value). Raise it only from a synced node's `getblockchaininfo.chainwork` — never by hand from an old document. Every time a hardening tier is advanced, **this table, this note and the `checkpointData` list must be updated in the same change**, or the doc/code drift reappears.
+- `nMinimumChainWork` is the chainwork at **height 21,000** (`0000000000000000000000000000000000000000000000000000004c8001cf40`), the dual-algo activation point (2026-11-02). The old height-10,000 value `000000000000000000000000000000000000000000000000000000084efb7f04` is obsolete. Raise it only from a synced node's `getblockchaininfo.chainwork` — never by hand from an old document. Every time a hardening tier is advanced, **this table, this note and the `checkpointData` list must be updated in the same change**, or the doc/code drift reappears.
 
 ## Genesis Block
 
