@@ -1,7 +1,8 @@
 # Design: moving full-block PoW validation out of `cs_main`
 
-Status: draft, not implemented. Target: a future minor release (v1.5), not a
-patch release.
+Status: implemented in v1.5.0 for `ProcessNewBlock`. Direct `CheckBlock`
+callers (tests/benchmarks) remain under the lock. A block-PoW budget for
+unsolicited blocks remains a follow-up.
 
 ## Problem
 
@@ -17,24 +18,26 @@ the full-block path unchanged.
 - Run the expensive RandomX/Etchash FULL computation without holding `cs_main`.
 - Preserve all contextual checks and the existing chain reorg semantics.
 - Keep `CheckBlock`'s `fChecked` cache thread-safe.
-- Bound work for unsolicited blocks before paying for PoW.
+- (Follow-up) Bound work for unsolicited blocks before paying for PoW; the
+  v1.5.0 implementation removes the lock hold but does not add a block budget.
 
-## Proposed flow
+## Implemented flow
 
 For each block entering `ProcessNewBlock`:
 
 1. **Phase 1 — under `cs_main`:** look up the parent, reject unknown/failed
    parents, run `ContextualCheckBlockHeader(header, ..., pindex_prev)` and
-   capture the parent hash, height, expected `nBits` and timestamp context.
-2. **Phase 2 — without `cs_main`:** run `CheckProofOfWork` for the header with
-   the captured height/params. Use the existing global header-PoW budget (or a
-   block-specific budget) so unsolicited blocks cannot force unbounded work.
+   capture the parent pointer/height.
+2. **Phase 2 — without `cs_main`:** run `CheckBlockHeader` with
+   `fCheckPOW=true` for the header with the captured height/params. This is a
+   pure PoW check and does not touch `CBlock::fChecked`.
 3. **Phase 3 — re-acquire `cs_main`:** verify the parent is still present and
    not failed, re-run the contextual check, then call
-   `CheckBlock(..., fCheckPOW=false)` and `AcceptBlock`.
+   `CheckBlock(..., fCheckPOW=false)` and `AcceptBlock(..., pow_already_checked=true)`.
 
-If the parent disappeared or the contextual check changed between phases,
-discard the result and retry from phase 1 (bounded retries).
+If the parent disappeared or the contextual check changed between phases, the
+block is rejected. The caller may retry through the normal download path; this
+implementation does not spin inside `ProcessNewBlock`.
 
 ## `CBlock::fChecked` and concurrency
 
@@ -46,10 +49,10 @@ Before moving PoW out:
 - only call `CheckBlock` under `cs_main` and keep the PoW-only phase outside;
   the PoW phase must not write `fChecked` (it is a pure header check).
 
-The second option is the minimal change: phase 2 calls `CheckProofOfWork`, not
-`CheckBlock`; `CheckBlock` remains under the lock with `fCheckPOW=false`.
-`CheckBlock` must not re-run PoW and must not cache a failure from the
-unlocked phase.
+The second option is the one implemented: phase 2 calls `CheckBlockHeader`
+(PoW only), not `CheckBlock`; `CheckBlock` remains under the lock with
+`fCheckPOW=false`. `AcceptBlock` is told the PoW was already checked so
+`AcceptBlockHeader` does not repeat the FULL hash.
 
 ## Block path versus header path
 
