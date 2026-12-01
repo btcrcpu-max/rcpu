@@ -19,15 +19,17 @@ per-peer header budget is charged only for the unknown suffix.
 The new unit test `blockmanager_tests/blockmanager_find_first_unknown_header`
 covers: all known, known prefix + one unknown child, and none known.
 
-### 2. H-3 — fail closed when Windows signing is unavailable
+### 2. H-3 — explicit `-unsigned` degrade when Windows signing is unavailable
 
 File: `.github/workflows/release-full.yml`.
 
-- A missing `WINDOWS_SIGNING_CERT` now fails the tag release instead of
-  printing a warning and publishing unsigned binaries.
+- A missing `WINDOWS_SIGNING_CERT` does **not** silently publish a normal-looking
+  Windows build: the workflow appends an explicit `-unsigned` suffix to the
+  installer and portable ZIP and records it in the release notes.
 - A release with no `*-win64-setup.exe` fails.
-- The portable ZIP is unpacked, every `*.exe` is Authenticode-signed,
-  verified, and the ZIP is rebuilt; a portable ZIP with no EXE fails.
+- When a certificate is configured, the portable ZIP is unpacked, every `*.exe`
+  is Authenticode-signed, verified, and the ZIP is rebuilt; a portable ZIP with
+  no EXE fails.
 - `SHA256SUMS-windows.txt` is regenerated after all signing, before the GPG
   signature is produced.
 - `osslsigncode`/`unzip` are installed in a separate step that has no signing

@@ -2,6 +2,12 @@
 Description=RCPU Daemon
 After=network.target
 
+# WARNING: this sample runs as root and passes -rpcuser/-rpcpassword in
+# ExecStop, which exposes the credentials in /proc/<pid>/cmdline to local
+# users. For production, run rcpud as a dedicated user (User=/Group=) with a
+# datadir owned by that user, and use -rpcauth or the cookie file instead of
+# plaintext RPC credentials on the command line.
+
 [Service]
 Type=forking
 PIDFile=/root/.rcpu/rcpud.pid

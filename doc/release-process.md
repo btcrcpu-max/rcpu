@@ -49,7 +49,8 @@ and `configure.ac`.
    #   ./src/test/test_bitcoin --run_test=blind_tests,confidential_validation_tests,\
    #     randomx_tests,dualalgo_tests,logging_tests,coinbase_confidential_tests,\
    #     group_outputs_tests,pow_tests,argsman_tests,tx_verify_tests,\
-   #     validation_block_tests,serialize_tests
+   #     transaction_tests/ct_taproot_sighash_single_is_rejected:transaction_tests/ct_nonce_shape_validation,\
+   #     validation_block_tests,serialize_tests,bip324_tests,wallet_tests
    # Plain `make check` still cannot pass: the Bitcoin-legacy data-driven suites
    # (sighash, transaction, txpackage, script_standard) assume upstream
    # serialization, and several suites select ChainType::MAIN, which RCPU
