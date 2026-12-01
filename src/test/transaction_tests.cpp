@@ -394,6 +394,23 @@ BOOST_AUTO_TEST_CASE(basic_transaction_tests)
     BOOST_CHECK_MESSAGE(!CheckTransaction(CTransaction(tx), state) || !state.IsValid(), "Transaction with duplicate txins should be invalid.");
 }
 
+BOOST_AUTO_TEST_CASE(oversized_rangeproof_has_specific_deserialization_error)
+{
+    CMutableTransaction tx;
+    tx.nVersion = CT_VERSION;
+    tx.vin.emplace_back(COutPoint(Txid::FromUint256(uint256::ONE), 0));
+    tx.vout.emplace_back(1, CScript{} << OP_TRUE);
+    tx.vout[0].vchRangeproof.assign(MAX_RANGEPROOF_SIZE + 1, 0x00);
+
+    DataStream stream;
+    stream << TX_WITH_WITNESS(tx);
+    CMutableTransaction decoded;
+    BOOST_CHECK_EXCEPTION(stream >> TX_WITH_WITNESS(decoded), RangeproofTooLargeError,
+        [](const RangeproofTooLargeError& e) {
+            return std::string{e.what()}.find("rangeproof too large (5135 > 5134)") != std::string::npos;
+        });
+}
+
 BOOST_AUTO_TEST_CASE(test_Get)
 {
     FillableSigningProvider keystore;

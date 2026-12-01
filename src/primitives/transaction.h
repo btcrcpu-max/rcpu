@@ -212,6 +212,12 @@ public:
     std::string ToString() const;
 };
 
+class RangeproofTooLargeError : public std::ios_base::failure
+{
+public:
+    explicit RangeproofTooLargeError(const std::string& message) : std::ios_base::failure(message) {}
+};
+
 /** An output of a transaction.  It contains the public key that the next input
  * must be able to sign with to claim it.
  */
@@ -259,7 +265,7 @@ public:
             // a hardening guard; correctness already has a duplicate check in
             // CheckTxInputs / VerifyAmounts.
             if (vchRangeproof.size() > MAX_RANGEPROOF_SIZE) {
-                throw std::ios_base::failure(
+                throw RangeproofTooLargeError(
                     std::string{"rangeproof too large ("} +
                     std::to_string(vchRangeproof.size()) + " > " +
                     std::to_string(MAX_RANGEPROOF_SIZE) + ")");
