@@ -57,6 +57,31 @@ make -j$(nproc)
 make check
 ```
 
+## Migrating an existing root-run node to the systemd template
+
+The `rcpud.service` template runs as the dedicated `rcpu` user with
+`-datadir=/var/lib/rcpu`. If an older installation ran as root with its data in
+`/root/.rcpu`, do not start the new service against an empty directory: it would
+see no existing chain state and begin a fresh synchronization.
+
+Stop the old daemon first, then move the **complete** data directory, including
+`rcpu.conf`, the chain-specific `rcpu/` subdirectory, wallets, and any optional
+indexes. Preserve a backup until the migrated node has started and reported the
+expected block count:
+
+```bash
+sudo -u root rcpu-cli -chain=rcpu -datadir=/root/.rcpu stop
+sudo install -d -o rcpu -g rcpu -m 0750 /var/lib/rcpu
+sudo cp -a /root/.rcpu/. /var/lib/rcpu/
+sudo chown -R rcpu:rcpu /var/lib/rcpu
+```
+
+Check `/var/lib/rcpu/rcpu.conf` for absolute paths that still refer to
+`/root/.rcpu`, then enable and start the service. After confirming the chain and
+wallet state, remove the old copy only through your normal backup-retention
+process. A `StateDirectory=rcpu` directive creates an empty directory when none
+exists; it does not migrate `/root/.rcpu` automatically.
+
 ## Configuration
 
 Create `~/.rcpu/rcpu.conf` (the chain data subdirectory `~/.rcpu/rcpu/` is created automatically):

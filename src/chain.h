@@ -461,7 +461,7 @@ public:
         READWRITE(obj.nBits);
         READWRITE(obj.nNonce);
         // !RCPU
-        if (g_isRandomX) {
+        if (HasRandomXHeaderField()) {
             READWRITE(obj.hashRandomX);
         }
         // !RCPU END
