@@ -190,4 +190,42 @@ BOOST_AUTO_TEST_CASE(zero_fee_output_still_rejected)
     BOOST_CHECK(!VerifyAmounts(inputs, tx, txfee, /*allow_zero_explicit=*/true));
 }
 
+BOOST_AUTO_TEST_CASE(commitment_input_balanced_with_fee)
+{
+    constexpr CAmount input_amount{100000};
+    constexpr CAmount fee_amount{30000};
+
+    CTxOut input;
+    uint256 blind_in;
+    uint256 nonce_in;
+    BOOST_REQUIRE(BlindOutput(input.nValue, input.nNonce, input.vchRangeproof, blind_in, nonce_in, input_amount));
+    input.scriptPubKey = CScript() << OP_TRUE;
+
+    CMutableTransaction mtx;
+    mtx.nVersion = CT_VERSION;
+    mtx.vin.emplace_back(CTxIn(COutPoint(TxidFromString("0x8888"), 0), CScript(), 0xffffffff));
+
+    // The wallet-style path: blind the spendable output and leave the fee
+    // output explicit. The input blind must balance the output commitment.
+    CTxOut spend_out;
+    spend_out.nValue.SetToAmount(input_amount - fee_amount);
+    spend_out.scriptPubKey = CScript() << OP_TRUE;
+    mtx.vout.push_back(spend_out);
+    CTxOut fee_out;
+    fee_out.nValue.SetToAmount(fee_amount);
+    fee_out.scriptPubKey = CScript();
+    mtx.vout.push_back(fee_out);
+
+    std::vector<uint256> input_blinds{blind_in};
+    std::vector<uint256> output_blinds;
+    std::vector<uint256> output_nonces;
+    BOOST_REQUIRE(BlindTransaction(input_blinds, mtx, output_blinds, output_nonces));
+
+    const CTransaction tx(mtx);
+    const std::vector<CTxOut> inputs{input};
+    CAmount txfee = -1;
+    BOOST_CHECK(VerifyAmounts(inputs, tx, txfee));
+    BOOST_CHECK_EQUAL(txfee, fee_amount);
+}
+
 BOOST_AUTO_TEST_SUITE_END()

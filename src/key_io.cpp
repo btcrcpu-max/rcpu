@@ -65,18 +65,31 @@ static uint32_t ConfBech32mPolymod(const std::vector<unsigned char>& values)
 /// addresses (BIP-350 checksum constant 0x2bc830a3 is used).
 static bool ConfBech32mDecode(std::string& hrp, std::vector<unsigned char>& data, const std::string& str)
 {
-    const size_t sep = str.rfind('1');
-    if (sep == std::string::npos || sep < 1 || sep + 7 > str.size()) {
+    // BIP-173: accept all-lowercase or all-uppercase, reject mixed case. The
+    // checksum is case-insensitive, so normalize before decoding.
+    bool has_lower{false};
+    bool has_upper{false};
+    for (unsigned char c : str) {
+        if (c >= 'a' && c <= 'z') has_lower = true;
+        else if (c >= 'A' && c <= 'Z') has_upper = true;
+    }
+    if (has_lower && has_upper) {
         return false;
     }
-    hrp = str.substr(0, sep);
+    const std::string normalized = ToLower(str);
+
+    const size_t sep = normalized.rfind('1');
+    if (sep == std::string::npos || sep < 1 || sep + 7 > normalized.size()) {
+        return false;
+    }
+    hrp = normalized.substr(0, sep);
     for (char c : hrp) {
         const unsigned char uc = static_cast<unsigned char>(c);
         if (uc < 33 || uc > 126) return false;
     }
     data.clear();
-    for (size_t i = sep + 1; i < str.size(); ++i) {
-        const char* found = strchr(CONF_BECH32M_CHARSET, str[i]);
+    for (size_t i = sep + 1; i < normalized.size(); ++i) {
+        const char* found = strchr(CONF_BECH32M_CHARSET, normalized[i]);
         if (found == nullptr) {
             return false;
         }

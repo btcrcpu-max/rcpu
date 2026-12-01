@@ -16,6 +16,9 @@
 
 #include <stdexcept>
 
+#include <algorithm>
+#include <cctype>
+
 #include <boost/test/unit_test.hpp>
 
 #include <univalue.h>
@@ -194,6 +197,18 @@ BOOST_AUTO_TEST_CASE(confidential_address_roundtrip)
 
     // Re-encode must produce the same address.
     BOOST_CHECK_EQUAL(EncodeDestination(decoded), addr);
+
+    // BIP-173: all-uppercase is valid, mixed case is not.
+    std::string upper = addr;
+    std::transform(upper.begin(), upper.end(), upper.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
+    CTxDestination decoded_upper = DecodeDestination(upper, error_str);
+    BOOST_CHECK_MESSAGE(IsValidDestination(decoded_upper), error_str);
+    BOOST_CHECK_EQUAL(EncodeDestination(decoded_upper), addr);
+
+    std::string mixed = addr;
+    mixed[3] = static_cast<char>(std::toupper(static_cast<unsigned char>(mixed[3])));
+    BOOST_CHECK(!IsValidDestination(DecodeDestination(mixed, error_str)));
 
     // Regtest HRP must differ.
     SelectParams(ChainType::RCPUREGTEST);

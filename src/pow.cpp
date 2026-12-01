@@ -797,7 +797,9 @@ bool PermittedDifficultyTransition(const Consensus::Params& params, int64_t heig
     // heuristic below only makes sense for the legacy retarget DAA. The exact
     // nBits of every block is still enforced against the formula at block
     // validation time (GetNextWorkRequired), so relaxing this presync-only
-    // check does not loosen consensus rules.
+    // check does not loosen consensus rules. Presync anti-DoS note: this
+    // deliberately removes one difficulty-transition heuristic; the remaining
+    // bounds are the commitment limit and the final GetNextWorkRequired check.
     if (params.asertAnchorParams && height >= params.nASERTActivationHeight) {
         return true;
     }

@@ -720,10 +720,11 @@ def main():
     )
     parser.add_argument(
         '--allow-unsigned', action='store_true',
-        default=bool_from_env('BINVERIFY_ALLOW_UNSIGNED'),
+        default=False,
         help=(
             'accept checksum entries for explicitly unsigned assets. Without '
-            'this flag an "-unsigned" asset fails verification.'),
+            'this flag an "-unsigned" asset fails verification; the flag must '
+            'be passed explicitly (no environment-variable default).'),
     )
     parser.add_argument(
         '--require-platforms', action='store', nargs='?',

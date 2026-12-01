@@ -46,6 +46,8 @@ bool PermittedDifficultyTransition(const Consensus::Params& params, int64_t heig
 typedef enum POWVerifyMode_t
 {
     POW_VERIFY_FULL = 0,
+    // TARGET_CLAIM_ONLY: verifies only the cheap claimed-target/commitment
+    // fields, not a full PoW hash. Do not treat a true result as proof of work.
     POW_VERIFY_COMMITMENT_ONLY,
     POW_VERIFY_MINING
 } POWVerifyMode;
