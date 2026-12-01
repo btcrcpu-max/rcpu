@@ -321,9 +321,7 @@ BOOST_AUTO_TEST_CASE(confidential_address_bound_view_key_v2)
     // proof. Constructing or decoding a poisoned v2 address must fail closed.
     std::vector<unsigned char> bad_proof = proof;
     bad_proof[10] ^= 1;
-    const ConfidentialKeyHash bad_signature(spend, view_key.GetPubKey(), bad_proof);
-    BOOST_CHECK(!bad_signature.IsBlindingKeyBound());
-    BOOST_CHECK(EncodeDestination(bad_signature).empty());
+    BOOST_CHECK_THROW(ConfidentialKeyHash(spend, view_key.GetPubKey(), bad_proof), std::invalid_argument);
 
     CKey poisoned_key;
     poisoned_key.MakeNewKey(true);
