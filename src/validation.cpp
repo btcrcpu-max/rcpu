@@ -4538,7 +4538,7 @@ void ChainstateManager::ReportHeadersPresync(const arith_uint256& work, int64_t 
 }
 
 /** Store block on disk. If dbp is non-nullptr, the file is known to already reside on disk */
-bool ChainstateManager::AcceptBlock(const std::shared_ptr<const CBlock>& pblock, BlockValidationState& state, CBlockIndex** ppindex, bool fRequested, const FlatFilePos* dbp, bool* fNewBlock, bool min_pow_checked)
+bool ChainstateManager::AcceptBlock(const std::shared_ptr<const CBlock>& pblock, BlockValidationState& state, CBlockIndex** ppindex, bool fRequested, const FlatFilePos* dbp, bool* fNewBlock, bool min_pow_checked, bool pow_already_checked)
 {
     const CBlock& block = *pblock;
 
@@ -4548,7 +4548,7 @@ bool ChainstateManager::AcceptBlock(const std::shared_ptr<const CBlock>& pblock,
     CBlockIndex *pindexDummy = nullptr;
     CBlockIndex *&pindex = ppindex ? *ppindex : pindexDummy;
 
-    bool accepted_header{AcceptBlockHeader(block, state, &pindex, min_pow_checked)};
+    bool accepted_header{AcceptBlockHeader(block, state, &pindex, min_pow_checked, pow_already_checked)};
     CheckBlockIndex();
 
     if (!accepted_header)
@@ -4635,20 +4635,16 @@ bool ChainstateManager::ProcessNewBlock(const std::shared_ptr<const CBlock>& blo
 {
     AssertLockNotHeld(cs_main);
 
+    CBlockIndex* pindex = nullptr;
+    if (new_block) *new_block = false;
+    BlockValidationState state;
+
+    // Phase 1: duplicate, parent and contextual checks under cs_main. The
+    // expensive FULL PoW hash runs outside the lock in phase 2.
+    const CBlockIndex* pindex_prev{nullptr};
+    bool fGenesis{false};
     {
-        CBlockIndex *pindex = nullptr;
-        if (new_block) *new_block = false;
-        BlockValidationState state;
-
-        // CheckBlock() does not support multi-threaded block validation because CBlock::fChecked can cause data race.
-        // Therefore, the following critical section must include the CheckBlock() call as well.
         LOCK(cs_main);
-
-        // Skipping AcceptBlock() for CheckBlock() failures means that we will never mark a block as invalid if
-        // CheckBlock() fails.  This is protective against consensus failure if there are any unknown forms of block
-        // malleability that cause CheckBlock() to fail; see e.g. CVE-2012-2459 and
-        // https://lists.linuxfoundation.org/pipermail/bitcoin-dev/2019-February/016697.html.  Because CheckBlock() is
-        // not very expensive, the anti-DoS benefits of caching failure (of a definitely-invalid block) are not substantial.
 
         // N-02: short-circuit duplicate blocks that already have their full data
         // on disk, before paying the full RandomX proof-of-work verification
@@ -4669,36 +4665,69 @@ bool ChainstateManager::ProcessNewBlock(const std::shared_ptr<const CBlock>& blo
 
         // !RCPU (dual-algo): supply the candidate height for the
         // second-algorithm dispatch inside CheckBlock.
-        const CBlockIndex* pindex_prev{m_blockman.LookupBlockIndex(block->hashPrevBlock)};
+        pindex_prev = m_blockman.LookupBlockIndex(block->hashPrevBlock);
         // The real genesis block has no parent by definition and is re-processed
         // by some callers/tests; it must still go through CheckBlock/AcceptBlock.
         // Only the actual genesis is exempt: a peer-supplied block with a null
         // hashPrevBlock but a different hash must not bypass the early reject.
-        const bool fGenesis{block->hashPrevBlock.IsNull() &&
-                            block->GetHash() == GetParams().GenesisBlock().GetHash()};
-        bool ret{false};
-        if (pindex_prev == nullptr && !fGenesis) {
+        const bool is_genesis{block->hashPrevBlock.IsNull() &&
+                              block->GetHash() == GetParams().GenesisBlock().GetHash()};
+        fGenesis = is_genesis;
+        if (pindex_prev == nullptr && !is_genesis) {
             // Unknown parent: the block cannot be validated or connected, and
             // AcceptBlockHeader would reject it with BLOCK_MISSING_PREV anyway.
-            // Return before CheckBlock(): on Etchash chains the context-free PoW
-            // check is deferred for bit-30 blocks (height unknown), so running
-            // CheckBlock() first would let an orphan block force the full
-            // merkle/transaction validation path before it is discarded.
+            // Return before the FULL hash: on Etchash chains the context-free
+            // PoW check is deferred for bit-30 blocks (height unknown), so
+            // running it first would let an orphan force a full hash.
             state.Invalid(BlockValidationResult::BLOCK_MISSING_PREV, "prev-blk-not-found");
-        } else {
-            // M-4: check contextual difficulty before CheckBlock performs the
-            // expensive Etchash HashimotoLight. Otherwise a peer can force
-            // repeated full proofs with an invalid nBits header that is only
-            // rejected later by AcceptBlock.
-            if (pindex_prev && !ContextualCheckBlockHeader(block->GetBlockHeader(), state, m_blockman, *this, pindex_prev)) {
-                ret = false;
-            } else {
-                ret = CheckBlock(*block, state, GetConsensus(), /*fCheckPOW=*/true, /*fCheckMerkleRoot=*/true, pindex_prev ? pindex_prev->nHeight + 1 : -1);
-            }
+            GetMainSignals().BlockChecked(*block, state);
+            return error("%s: AcceptBlock FAILED (%s)", __func__, state.ToString());
         }
-        if (ret) {
-            // Store to disk
-            ret = AcceptBlock(block, state, &pindex, force_processing, nullptr, new_block, min_pow_checked);
+        // M-4: check contextual difficulty before the expensive Etchash
+        // HashimotoLight. Otherwise a peer can force repeated full proofs with
+        // an invalid nBits header that is only rejected later by AcceptBlock.
+        if (pindex_prev && !ContextualCheckBlockHeader(block->GetBlockHeader(), state, m_blockman, *this, pindex_prev)) {
+            GetMainSignals().BlockChecked(*block, state);
+            return error("%s: AcceptBlock FAILED (%s)", __func__, state.ToString());
+        }
+    }
+
+    // Phase 2: FULL RandomX/Etchash PoW without cs_main. The parent pointer is
+    // stable block-index storage; phase 3 revalidates it before accepting.
+    // Genesis is exempt from the FULL check (AcceptBlockHeader skips it too).
+    if (!fGenesis && !CheckBlockHeader(block->GetBlockHeader(), state, GetConsensus(), /*fCheckPOW=*/true, pindex_prev)) {
+        GetMainSignals().BlockChecked(*block, state);
+        return error("%s: AcceptBlock FAILED (%s)", __func__, state.ToString());
+    }
+    // CheckBlock(fCheckPOW=false) deliberately skips this signet-only check;
+    // preserve it in the PoW phase for signet chains.
+    if (!fGenesis && GetConsensus().signet_blocks && !CheckSignetBlockSolution(*block, GetConsensus())) {
+        state.Invalid(BlockValidationResult::BLOCK_CONSENSUS, "bad-signet-blksig", "signet block signature validation failure");
+        GetMainSignals().BlockChecked(*block, state);
+        return error("%s: AcceptBlock FAILED (%s)", __func__, state.ToString());
+    }
+
+    // Phase 3: revalidate under cs_main, then run CheckBlock without PoW and
+    // accept the block. CheckBlock still runs under the lock because its
+    // fChecked cache is not thread-safe.
+    bool ret{false};
+    {
+        LOCK(cs_main);
+        const CBlockIndex* pindex_now{m_blockman.LookupBlockIndex(block->hashPrevBlock)};
+        if (pindex_now != pindex_prev) {
+            state.Invalid(BlockValidationResult::BLOCK_MISSING_PREV, "prev-blk-not-found");
+        } else if (pindex_now != nullptr && (pindex_now->nStatus & BLOCK_FAILED_MASK)) {
+            state.Invalid(BlockValidationResult::BLOCK_INVALID_PREV, "bad-prevblk");
+        } else if (pindex_now != nullptr && !ContextualCheckBlockHeader(block->GetBlockHeader(), state, m_blockman, *this, pindex_now)) {
+            ret = false;
+        } else {
+            ret = CheckBlock(*block, state, GetConsensus(), /*fCheckPOW=*/false, /*fCheckMerkleRoot=*/true,
+                             pindex_now ? pindex_now->nHeight + 1 : -1);
+            if (ret) {
+                // Store to disk; the header PoW was already checked in phase 2.
+                ret = AcceptBlock(block, state, &pindex, force_processing, nullptr, new_block, min_pow_checked,
+                                  /*pow_already_checked=*/true);
+            }
         }
         if (!ret) {
             GetMainSignals().BlockChecked(*block, state);
