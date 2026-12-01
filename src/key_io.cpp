@@ -24,8 +24,12 @@ static constexpr unsigned char CONF_ADDR_VERSION_P2WPKH = 0x00;
 // RCPU (WAL-01): version 0x01 carries an independent view/blinding pubkey
 // derived from the spend key instead of the spend key itself.
 static constexpr unsigned char CONF_ADDR_VERSION_VIEWKEY = 0x01;
+// Version 0x02 adds a recoverable signature by the spend key over the spend
+// program and view key, making view-key substitution publicly detectable.
+static constexpr unsigned char CONF_ADDR_VERSION_BOUND_VIEWKEY = 0x02;
 static constexpr std::size_t CONF_ADDR_PROGRAM_LEN = 20;
 static constexpr std::size_t CONF_ADDR_PUBKEY_LEN = CPubKey::COMPRESSED_SIZE;
+static constexpr std::size_t CONF_ADDR_BASE_LEN = 1 + CONF_ADDR_PROGRAM_LEN + CONF_ADDR_PUBKEY_LEN;
 
 static constexpr const char* CONF_BECH32M_CHARSET = "qpzry9x8gf2tvdw0s3jn54khce6mua7l";
 
@@ -160,7 +164,7 @@ public:
     {
         // RCPU CT: encode the spend program hash plus the embedded blinding
         // public key into a single confidential address ("rcpux1...").
-        return EncodeConfidentialAddress(id.GetSpend(), id.GetBlinding(), m_params);
+        return EncodeConfidentialAddress(id, m_params);
     }
 };
 
@@ -417,32 +421,49 @@ bool IsConfidentialAddress(const std::string& str, const CChainParams& params)
            str[hrp.size()] == '1';
 }
 
-std::string EncodeConfidentialAddress(const CTxDestination& dest, const CPubKey& pubkey, const CChainParams& params)
+static std::string EncodeConfidentialPayload(const std::vector<unsigned char>& payload, const CChainParams& params)
 {
-    const WitnessV0KeyHash* keyid = std::get_if<WitnessV0KeyHash>(&dest);
-    if (keyid == nullptr) {
-        return "";
-    }
-    if (!pubkey.IsValid() || !pubkey.IsCompressed()) {
-        return "";
-    }
-    // Version 0x00 (legacy) uses the spend key as the blinding key, so the
-    // embedded key must hash to the witness program. Version 0x01 carries a
-    // derivation-only view key that cannot be checked without the private key.
-    const bool spend_key_matches = pubkey.GetID() == ToKeyID(*keyid);
-
-    std::vector<unsigned char> payload;
-    payload.reserve(1 + CONF_ADDR_PROGRAM_LEN + CONF_ADDR_PUBKEY_LEN);
-    payload.push_back(spend_key_matches ? CONF_ADDR_VERSION_P2WPKH : CONF_ADDR_VERSION_VIEWKEY);
-    payload.insert(payload.end(), keyid->begin(), keyid->end());
-    payload.insert(payload.end(), pubkey.begin(), pubkey.end());
-
     std::vector<unsigned char> data;
     if (!ConvertBits<8, 5, true>([&](unsigned char c) { data.push_back(c); }, payload.begin(), payload.end())) {
         return "";
     }
     // bech32::Encode has no length limit (only bech32::Decode rejects > 90 chars).
     return bech32::Encode(bech32::Encoding::BECH32M, params.ConfidentialBech32HRP(), data);
+}
+
+std::string EncodeConfidentialAddress(const CTxDestination& dest, const CPubKey& pubkey, const CChainParams& params)
+{
+    const WitnessV0KeyHash* keyid = std::get_if<WitnessV0KeyHash>(&dest);
+    if (keyid == nullptr) return "";
+    return EncodeConfidentialAddress(ConfidentialKeyHash(*keyid, pubkey), params);
+}
+
+std::string EncodeConfidentialAddress(const ConfidentialKeyHash& id, const CChainParams& params)
+{
+    const unsigned char version = id.GetConfidentialVersion();
+    const CPubKey& view_key = id.GetBlinding();
+    if (version > CONF_ADDR_VERSION_BOUND_VIEWKEY ||
+        !view_key.IsFullyValid() || !view_key.IsCompressed()) {
+        return "";
+    }
+    const bool spend_key_is_view_key = view_key.GetID() == ToKeyID(id.GetSpend());
+    if ((version == CONF_ADDR_VERSION_P2WPKH && (!id.GetViewKeyProof().empty() || !spend_key_is_view_key)) ||
+        (version == CONF_ADDR_VERSION_VIEWKEY && !id.GetViewKeyProof().empty()) ||
+        (version == CONF_ADDR_VERSION_BOUND_VIEWKEY &&
+         !VerifyConfidentialViewKeyProof(id.GetSpend(), view_key, id.GetViewKeyProof()))) {
+        return "";
+    }
+
+    std::vector<unsigned char> payload;
+    payload.reserve(CONF_ADDR_BASE_LEN +
+                    (version == CONF_ADDR_VERSION_BOUND_VIEWKEY ? CONFIDENTIAL_VIEW_KEY_PROOF_SIZE : 0));
+    payload.push_back(version);
+    payload.insert(payload.end(), id.GetSpend().begin(), id.GetSpend().end());
+    payload.insert(payload.end(), view_key.begin(), view_key.end());
+    if (version == CONF_ADDR_VERSION_BOUND_VIEWKEY) {
+        payload.insert(payload.end(), id.GetViewKeyProof().begin(), id.GetViewKeyProof().end());
+    }
+    return EncodeConfidentialPayload(payload, params);
 }
 
 bool DecodeConfidentialAddress(const std::string& str, const CChainParams& params, CTxDestination& dest, CPubKey& pubkey, std::string& error_str)
@@ -467,30 +488,48 @@ bool DecodeConfidentialAddress(const std::string& str, const CChainParams& param
         error_str = "Invalid padding in confidential address data";
         return false;
     }
-    if (payload.size() != 1 + CONF_ADDR_PROGRAM_LEN + CONF_ADDR_PUBKEY_LEN) {
-        error_str = strprintf("Invalid payload size for confidential address (%d bytes)", payload.size());
+    if (payload.empty()) {
+        error_str = "Invalid payload size for confidential address (0 bytes)";
         return false;
     }
-    if (payload[0] != CONF_ADDR_VERSION_P2WPKH && payload[0] != CONF_ADDR_VERSION_VIEWKEY) {
-        error_str = strprintf("Unsupported confidential address version (%d)", payload[0]);
+    const unsigned char version = payload[0];
+    if (version != CONF_ADDR_VERSION_P2WPKH && version != CONF_ADDR_VERSION_VIEWKEY &&
+        version != CONF_ADDR_VERSION_BOUND_VIEWKEY) {
+        error_str = strprintf("Unsupported confidential address version (%d)", version);
+        return false;
+    }
+    const std::size_t expected_size = CONF_ADDR_BASE_LEN +
+        (version == CONF_ADDR_VERSION_BOUND_VIEWKEY ? CONFIDENTIAL_VIEW_KEY_PROOF_SIZE : 0);
+    if (payload.size() != expected_size) {
+        error_str = strprintf("Invalid payload size for confidential address (%d bytes)", payload.size());
         return false;
     }
 
     WitnessV0KeyHash spend;
     std::copy(payload.begin() + 1, payload.begin() + 1 + CONF_ADDR_PROGRAM_LEN, spend.begin());
-    pubkey = CPubKey(payload.begin() + 1 + CONF_ADDR_PROGRAM_LEN, payload.end());
-    if (!pubkey.IsValid() || !pubkey.IsCompressed()) {
+    pubkey = CPubKey(payload.begin() + 1 + CONF_ADDR_PROGRAM_LEN,
+                     payload.begin() + CONF_ADDR_BASE_LEN);
+    if (!pubkey.IsFullyValid() || !pubkey.IsCompressed()) {
         error_str = "Invalid public key in confidential address";
         return false;
     }
     // Legacy (0x00) addresses still have to satisfy HASH160(pubkey) == program:
-    // the spend key doubles as the blinding key there. Version 0x01 embeds a
-    // derived view key, which is unverifiable without the spend private key.
-    if (payload[0] == CONF_ADDR_VERSION_P2WPKH && pubkey.GetID() != ToKeyID(spend)) {
+    // the spend key doubles as the blinding key there. Version 0x01 remains
+    // decodable for compatibility, but is intentionally reported as unbound.
+    if (version == CONF_ADDR_VERSION_P2WPKH && pubkey.GetID() != ToKeyID(spend)) {
         error_str = "Public key does not match the spend program hash of the confidential address";
         return false;
     }
 
-    dest = ConfidentialKeyHash(spend, pubkey);
+    std::vector<unsigned char> proof;
+    if (version == CONF_ADDR_VERSION_BOUND_VIEWKEY) {
+        proof.assign(payload.begin() + CONF_ADDR_BASE_LEN, payload.end());
+        if (!VerifyConfidentialViewKeyProof(spend, pubkey, proof)) {
+            error_str = "View key proof does not match the spend program of the confidential address";
+            return false;
+        }
+    }
+
+    dest = ConfidentialKeyHash(spend, pubkey, proof, version);
     return true;
 }

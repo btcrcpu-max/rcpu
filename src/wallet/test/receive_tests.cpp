@@ -2,6 +2,7 @@
 // Distributed under the MIT software license, see the accompanying
 // file COPYING or http://www.opensource.org/licenses/mit-license.php.
 
+#include <addresstype.h>
 #include <blind.h>
 #include <key.h>
 #include <primitives/confidential.h>
@@ -145,6 +146,52 @@ BOOST_AUTO_TEST_CASE(ct_output_info_known)
     BOOST_REQUIRE(info.amount.has_value());
     BOOST_CHECK_EQUAL(*info.amount, amount);
     BOOST_CHECK_EQUAL(std::string(CTAmountStatusName(info.status)), "known");
+}
+
+//! Version 0x01 and bound 0x02 addresses use a derived view key. Both public
+//! receive entry points must fall back to that key after spend-key ECDH fails;
+//! this directly covers the balance/history/spend valuation path without any
+//! plaintext amount cache.
+BOOST_AUTO_TEST_CASE(unblind_confidential_output_derived_view_key)
+{
+    m_wallet.SetupLegacyScriptPubKeyMan();
+    CKey spend_key;
+    spend_key.MakeNewKey(true);
+    const CPubKey spend_pub = spend_key.GetPubKey();
+    {
+        LOCK(m_wallet.GetLegacyScriptPubKeyMan()->cs_KeyStore);
+        BOOST_REQUIRE(m_wallet.GetLegacyScriptPubKeyMan()->AddKey(spend_key));
+    }
+    const CKey view_key = DeriveViewKey(spend_key);
+    BOOST_REQUIRE(view_key.IsValid());
+
+    for (const bool path_c : {false, true}) {
+        CTxOut txout;
+        txout.scriptPubKey = GetScriptForDestination(WitnessV0KeyHash(spend_pub));
+        const CAmount amount = path_c ? 777777 : 666666;
+        uint256 expected_blind;
+        if (path_c) {
+            BOOST_REQUIRE(BlindOutputToRecipientV2(txout.nValue, txout.nNonce, txout.vchRangeproof,
+                                                   expected_blind, amount, view_key.GetPubKey(), txout.scriptPubKey));
+        } else {
+            BOOST_REQUIRE(BlindOutputToRecipient(txout.nValue, txout.nNonce, txout.vchRangeproof,
+                                                 expected_blind, amount, view_key.GetPubKey()));
+        }
+        BOOST_REQUIRE_EQUAL(txout.nNonce.vchCommitment.size(), 33U);
+        BOOST_CHECK_EQUAL(txout.nNonce.vchCommitment[0], path_c ? 0x04 : 0x03);
+
+        CAmount value = -1;
+        uint256 blind;
+        BOOST_REQUIRE(UnblindWalletOutput(m_wallet, txout, value, blind));
+        BOOST_CHECK_EQUAL(value, amount);
+        BOOST_CHECK(blind == expected_blind);
+
+        value = -1;
+        blind = uint256();
+        BOOST_REQUIRE(UnblindConfidentialOutput(m_wallet, txout, value, blind));
+        BOOST_CHECK_EQUAL(value, amount);
+        BOOST_CHECK(blind == expected_blind);
+    }
 }
 
 //! P2-G: a locked encrypted wallet cannot value its own CT output. It must

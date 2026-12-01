@@ -2,6 +2,7 @@
 // Distributed under the MIT software license, see the accompanying
 // file COPYING or http://www.opensource.org/licenses/mit-license.php.
 
+#include <addresstype.h>
 #include <key.h>
 #include <test/util/setup_common.h>
 #include <script/solver.h>
@@ -38,6 +39,28 @@ BOOST_AUTO_TEST_CASE(CanProvide)
     BOOST_CHECK(!keyman.CanProvide(p2sh_script, data));
     keyman.AddCScript(multisig_script);
     BOOST_CHECK(keyman.CanProvide(p2sh_script, data));
+}
+
+BOOST_AUTO_TEST_CASE(confidential_destination_has_bound_view_key)
+{
+    CWallet wallet(m_node.chain.get(), "", CreateMockableWalletDatabase());
+    BOOST_CHECK(wallet.LoadWallet() == DBErrors::LOAD_OK);
+    {
+        LOCK(wallet.cs_wallet);
+        wallet.SetWalletFlag(WALLET_FLAG_DESCRIPTORS);
+        wallet.SetupDescriptorScriptPubKeyMans();
+    }
+
+    // ExpandFromCache contains no private keys. The implementation must use
+    // the descriptor's private expansion path instead of silently emitting 0x00.
+    auto result = wallet.GetNewDestination(OutputType::CONFIDENTIAL, "");
+    BOOST_REQUIRE(result.has_value());
+    const auto* conf = std::get_if<ConfidentialKeyHash>(&result.value());
+    BOOST_REQUIRE(conf != nullptr);
+    BOOST_CHECK_EQUAL(static_cast<int>(conf->GetConfidentialVersion()), 2);
+    BOOST_CHECK(conf->IsBlindingKeyBound());
+    BOOST_CHECK(conf->GetBlinding().GetID() != ToKeyID(conf->GetSpend()));
+    BOOST_CHECK(VerifyConfidentialViewKeyProof(conf->GetSpend(), conf->GetBlinding(), conf->GetViewKeyProof()));
 }
 
 BOOST_AUTO_TEST_SUITE_END()

@@ -26,12 +26,14 @@
 #include <validation.h>
 
 #include <array>
+#include <atomic>
 
 #include <memory>
 #include <algorithm>
 #include <cstring>
 #include <limits>
 #include <stdexcept>
+#include <thread>
 #include <vector>
 
 BOOST_FIXTURE_TEST_SUITE(dualalgo_tests, BasicTestingSetup)
@@ -118,6 +120,29 @@ BOOST_AUTO_TEST_CASE(etchash_seed_for_epoch)
         "510e4e770828ddbf7f7b00ab00a9f6adaf81c0dc9cc85f1f8249c256942d61d9");
     BOOST_CHECK_EQUAL(HexStr(etchash::SeedForEpoch(3)),
         "356e5a2cc1eba076e650ac7473fccc37952b46bc2e419a200cec0c451dce2336");
+}
+
+BOOST_AUTO_TEST_CASE(etchash_seed_cache_concurrent)
+{
+    std::array<uint256, 65> expected;
+    for (uint64_t epoch = 0; epoch < expected.size(); ++epoch) {
+        if (epoch > 0) expected[epoch] = Keccak256(expected[epoch - 1]);
+    }
+
+    std::atomic<bool> correct{true};
+    auto worker = [&](unsigned int salt) {
+        for (uint64_t round = 0; round < 4; ++round) {
+            for (uint64_t i = 0; i < expected.size(); ++i) {
+                const uint64_t epoch = (i * 17 + salt * 11 + round * 23) % expected.size();
+                if (etchash::SeedForEpoch(epoch) != expected[epoch]) correct = false;
+            }
+        }
+    };
+
+    std::vector<std::thread> threads;
+    for (unsigned int i = 0; i < 8; ++i) threads.emplace_back(worker, i);
+    for (std::thread& thread : threads) thread.join();
+    BOOST_CHECK(correct);
 }
 
 // !RCPU (dual-algo etchash): full cache generation for epoch 0 must reproduce

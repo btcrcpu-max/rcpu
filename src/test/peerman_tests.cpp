@@ -31,7 +31,7 @@ static void mineBlock(const node::NodeContext& node, std::chrono::seconds block_
     const auto& chainman{*Assert(node.chainman)};
     CBlockHeader header{block.GetBlockHeader()};
     const int64_t height{WITH_LOCK(chainman.GetMutex(), return chainman.ActiveHeight() + 1)};
-    const uint32_t prev_time{WITH_LOCK(chainman.GetMutex(), return chainman.ActiveChain().Tip()->GetBlockTime())};
+    const uint32_t prev_time{static_cast<uint32_t>(WITH_LOCK(chainman.GetMutex(), return chainman.ActiveChain().Tip()->GetBlockTime()))};
     Assert(SolveBlock(header, height, chainman.GetParams().GetConsensus(), prev_time));
     block.nNonce = header.nNonce;
     block.hashRandomX = header.hashRandomX;

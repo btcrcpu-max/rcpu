@@ -127,9 +127,9 @@ bool UnblindWalletOutput(const CWallet& wallet, const CTxOut& txout, CAmount& va
                                        value_out, blind_out);
         };
         if (try_unblind(key)) return true;
-        // WAL-01: version 0x01 addresses blind to the derived view key rather
-        // than to the spend key. Trying both keeps legacy (0x00) outputs
-        // readable; authentication failure is not reported as a zero value.
+        // Version 0x01 and bound 0x02 addresses blind to the derived view key
+        // rather than to the spend key. Trying both keeps legacy (0x00)
+        // outputs readable; authentication failure is not reported as zero.
         const CKey view = DeriveViewKey(key);
         return view.IsValid() && try_unblind(view);
     }
@@ -170,12 +170,12 @@ bool UnblindConfidentialOutput(const CWallet& wallet, const CTxOut& txout,
     if (UnblindValue(txout.nValue, txout.nNonce, txout.vchRangeproof, value, blind)) {
         return true;
     }
-    // Path B: the output was blinded to a recipient public key via ECDH.
+    // Path B/C: the output was blinded to a recipient public key via ECDH.
     // Recover it with this wallet's own private key for the output script, so
     // change / balance / lists / spend inputs show the real amount instead of
     // 0 whenever we own the key. Outputs bound to a script with no single
-    // private key (P2SH / P2WSH / Taproot / pubkey-import-only) and genuinely
-    // foreign outputs stay unblinded -- the caller reports 0 as before.
+    // private key (P2SH / P2WSH / pubkey-import-only) and genuinely foreign
+    // outputs stay unblinded -- the caller reports 0 as before.
     CTxDestination dest;
     // NOTE: ExtractDestination returns false for bare P2PK even though it
     // fills in a valid PubKeyDestination (P2PK has no address form). Only a
@@ -246,13 +246,19 @@ bool UnblindConfidentialOutput(const CWallet& wallet, const CTxOut& txout,
         return false;
     }
     const auto& nc = txout.nNonce.vchCommitment;
-    if (nc.size() == 33 && nc[0] == 0x04) {
-        // Path C: HKDF rewind nonce binds the output scriptPubKey into its
-        // info domain; forward it explicitly.
-        return UnblindValueWithKeyV2(key, txout.nValue, txout.nNonce, txout.vchRangeproof,
-                                     txout.scriptPubKey, value, blind);
-    }
-    return UnblindValueWithKey(key, txout.nValue, txout.nNonce, txout.vchRangeproof, value, blind);
+    const auto try_unblind = [&](const CKey& candidate) {
+        if (nc.size() == 33 && nc[0] == 0x04) {
+            // Path C: HKDF rewind nonce binds the output scriptPubKey into its
+            // info domain; forward it explicitly.
+            return UnblindValueWithKeyV2(candidate, txout.nValue, txout.nNonce, txout.vchRangeproof,
+                                         txout.scriptPubKey, value, blind);
+        }
+        return UnblindValueWithKey(candidate, txout.nValue, txout.nNonce, txout.vchRangeproof, value, blind);
+    };
+    if (try_unblind(key)) return true;
+    // Version 0x01 and bound 0x02 addresses blind to the derived view key.
+    const CKey view = DeriveViewKey(key);
+    return view.IsValid() && try_unblind(view);
 }
 
 const char* CTAmountStatusName(CTAmountStatus status)

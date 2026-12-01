@@ -71,7 +71,7 @@ bool IsUnboundConfidentialAddress(const QString& address)
 {
     const CTxDestination dest = DecodeDestination(address.toStdString());
     if (const auto* conf = std::get_if<ConfidentialKeyHash>(&dest)) {
-        return conf->GetBlinding().GetID() != ToKeyID(conf->GetSpend());
+        return !conf->IsBlindingKeyBound();
     }
     return false;
 }

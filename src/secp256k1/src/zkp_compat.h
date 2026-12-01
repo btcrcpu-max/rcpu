@@ -1,12 +1,11 @@
 /**********************************************************************
- * zkp_compat.h — compatibility shims for the libsecp256k1-zkp
- * generator/rangeproof modules, ported onto libsecp256k1 0.4.1
- * (as vendored by Bitcoin Core 27 / RCPU).
+ * zkp_compat.h — compatibility shims for the generator/rangeproof modules
+ * in the hybrid libsecp256k1 tree vendored by RCPU.
  *
- * libsecp256k1-zkp (upstream 0.7.x) introduced several internal API
- * changes vs 0.4.1. This header re-exposes the small number of
- * functions the CT modules rely on, implemented on top of 0.4.1
- * primitives. The cryptographic semantics are identical.
+ * The generator/rangeproof modules in this hybrid vendored tree use internal
+ * APIs that differ from the libsecp256k1 0.4.1-era core. This header provides
+ * local adaptations required by the CT modules; it does not identify an exact
+ * upstream libsecp256k1-zkp revision.
  **********************************************************************/
 #ifndef SECP256K1_ZKP_COMPAT_H
 #define SECP256K1_ZKP_COMPAT_H

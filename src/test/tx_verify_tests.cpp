@@ -89,6 +89,18 @@ CMutableTransaction MakeLegacySpend(const std::vector<COutPoint>& prevouts, cons
     mtx.vout.push_back(out);
     return mtx;
 }
+
+class CTModeGuard
+{
+    const bool m_old;
+
+public:
+    explicit CTModeGuard(bool enabled) : m_old{g_con_elementsmode}
+    {
+        g_con_elementsmode = enabled;
+    }
+    ~CTModeGuard() { g_con_elementsmode = m_old; }
+};
 } // namespace
 
 BOOST_FIXTURE_TEST_SUITE(tx_verify_tests, BasicTestingSetup)
@@ -599,8 +611,7 @@ BOOST_AUTO_TEST_CASE(strict_nonce_boundary_heights)
     base.Add(prevout, MakeCommitmentCoin(1000 * COIN));
     CCoinsViewCache view{&base};
 
-    const bool old_ct_mode = g_con_elementsmode;
-    g_con_elementsmode = true;
+    const CTModeGuard ct_guard{true};
 
     constexpr int nStrictHeight{200};
     const auto reject_reason = [&](int spend_height, const std::vector<unsigned char>& nonce) {
@@ -622,8 +633,8 @@ BOOST_AUTO_TEST_CASE(strict_nonce_boundary_heights)
         const CTransaction tx{mtx};
         TxValidationState state;
         CAmount fee_out = -1;
-        Consensus::CheckTxInputs(tx, state, view, spend_height, fee_out,
-            /*nCTActivationHeight=*/0, /*nBanPathAHeight=*/0, /*nCTStrictRulesHeight=*/nStrictHeight);
+        static_cast<void>(Consensus::CheckTxInputs(tx, state, view, spend_height, fee_out,
+            /*nCTActivationHeight=*/0, /*nBanPathAHeight=*/0, /*nCTStrictRulesHeight=*/nStrictHeight));
         return state.GetRejectReason();
     };
 
@@ -639,8 +650,6 @@ BOOST_AUTO_TEST_CASE(strict_nonce_boundary_heights)
     BOOST_CHECK_NE(reject_reason(nStrictHeight - 1, off_curve), "bad-ct-nonce-point");
     BOOST_CHECK_EQUAL(reject_reason(nStrictHeight, off_curve), "bad-ct-nonce-point");
     BOOST_CHECK_EQUAL(reject_reason(nStrictHeight + 1, off_curve), "bad-ct-nonce-point");
-
-    g_con_elementsmode = old_ct_mode;
 }
 
 // RCPU CT-01: the legacy shape rule switches exactly at nBanPathAHeight and only
@@ -653,8 +662,7 @@ BOOST_AUTO_TEST_CASE(legacy_nonce_shape_boundary_heights)
     base.Add(prevout, MakeExplicitCoin(1000 * COIN));
     CCoinsViewCache view{&base};
 
-    const bool old_ct_mode = g_con_elementsmode;
-    g_con_elementsmode = true;
+    const CTModeGuard ct_guard{true};
 
     constexpr int nBanHeight{100};
     constexpr int nStrictHeight{200};
@@ -673,16 +681,14 @@ BOOST_AUTO_TEST_CASE(legacy_nonce_shape_boundary_heights)
         const CTransaction tx{mtx};
         TxValidationState state;
         CAmount fee_out = -1;
-        Consensus::CheckTxInputs(tx, state, view, spend_height, fee_out,
-            /*nCTActivationHeight=*/0, /*nBanPathAHeight=*/nBanHeight, /*nCTStrictRulesHeight=*/nStrictHeight);
+        static_cast<void>(Consensus::CheckTxInputs(tx, state, view, spend_height, fee_out,
+            /*nCTActivationHeight=*/0, /*nBanPathAHeight=*/nBanHeight, /*nCTStrictRulesHeight=*/nStrictHeight));
         return state.GetRejectReason();
     };
 
     BOOST_CHECK_NE(reject_reason(nBanHeight - 1), "bad-ct-legacy-nonce");
     BOOST_CHECK_EQUAL(reject_reason(nBanHeight), "bad-ct-legacy-nonce");
     BOOST_CHECK_EQUAL(reject_reason(nBanHeight + 1), "bad-ct-legacy-nonce");
-
-    g_con_elementsmode = old_ct_mode;
 }
 
 // RCPU M-1 positive coverage: both valid nonce encodings (0x03 compressed

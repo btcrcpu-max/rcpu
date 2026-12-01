@@ -114,8 +114,18 @@ must have a pubkey; change outputs use the wallet's own pubkey (Path C).
   the prefix is `rcpux1` (regtest: `rrcpux1`).
 - The sending wallet persists the original confidential address in `mapValue`
   (`vout_addr`), so history/list shows the human-readable address.
-- The on-chain output is an ordinary P2TR script; confidentiality comes from
+- The on-chain output is an ordinary P2WPKH script; confidentiality comes from
   ECDH blinding, not from a new script type (consensus unchanged).
+- Payload 0x00 uses the spend key as the view key. Legacy payload 0x01 carries
+  an independent view key but no proof of its relationship to the spend key;
+  decoding remains compatible, and the sending GUI requires confirmation.
+- Payload 0x02 appends a 65-byte compact recoverable ECDSA signature. The spend
+  private key signs a domain-separated hash of the 20-byte spend program and
+  33-byte view public key. Decoding recovers the spend public key and requires
+  its HASH160 to equal the spend program, so replacing either key or the proof
+  makes the address invalid. Newly generated confidential addresses use 0x02
+  when the wallet has the spend private key. Older software cannot decode 0x02;
+  recipients must upgrade before sharing these addresses.
 
 ## `-ctlegacy` status (mainnet)
 

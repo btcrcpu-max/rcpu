@@ -5,6 +5,7 @@
 #include <test/data/key_io_invalid.json.h>
 #include <test/data/key_io_valid.json.h>
 
+#include <bech32.h>
 #include <key.h>
 #include <key_io.h>
 #include <script/script.h>
@@ -189,6 +190,7 @@ BOOST_AUTO_TEST_CASE(confidential_address_roundtrip)
     BOOST_REQUIRE_MESSAGE(ckh != nullptr, "Decoded is not ConfidentialKeyHash");
     BOOST_CHECK(ckh->GetSpend() == spend);
     BOOST_CHECK(ckh->GetBlinding() == pk);
+    BOOST_CHECK(ckh->IsBlindingKeyBound());
 
     // Re-encode must produce the same address.
     BOOST_CHECK_EQUAL(EncodeDestination(decoded), addr);
@@ -249,12 +251,121 @@ BOOST_AUTO_TEST_CASE(confidential_address_hash_mismatch)
     BOOST_REQUIRE(ckh != nullptr);
     BOOST_CHECK(ckh->GetSpend() == spend);
     BOOST_CHECK(ckh->GetBlinding() == blind_key.GetPubKey());
+    BOOST_CHECK_EQUAL(static_cast<int>(ckh->GetConfidentialVersion()), 1);
+    BOOST_CHECK(!ckh->IsBlindingKeyBound());
 
-    // Legacy version 0x00 still round-trips unchanged.
+    // A normally derived 0x01 view key is also unbound on the wire and must
+    // trigger the same runtime confirmation as an attacker-substituted key.
+    const CKey view_key = DeriveViewKey(spend_key);
+    const std::string view_addr = EncodeConfidentialAddress(spend, view_key.GetPubKey(), Params());
+    CTxDestination view_dest = DecodeDestination(view_addr, error_str);
+    const auto* view_conf = std::get_if<ConfidentialKeyHash>(&view_dest);
+    BOOST_REQUIRE(view_conf != nullptr);
+    BOOST_CHECK_EQUAL(static_cast<int>(view_conf->GetConfidentialVersion()), 1);
+    BOOST_CHECK(!view_conf->IsBlindingKeyBound());
+
+    // Legacy version 0x00 still round-trips unchanged and needs no warning.
     std::string legacy = EncodeConfidentialAddress(spend, spend_key.GetPubKey(), Params());
     BOOST_REQUIRE(!legacy.empty());
     CTxDestination legacy_dest = DecodeDestination(legacy, error_str);
     BOOST_CHECK_MESSAGE(IsValidDestination(legacy_dest), error_str);
+    const auto* legacy_conf = std::get_if<ConfidentialKeyHash>(&legacy_dest);
+    BOOST_REQUIRE(legacy_conf != nullptr);
+    BOOST_CHECK_EQUAL(static_cast<int>(legacy_conf->GetConfidentialVersion()), 0);
+    BOOST_CHECK(legacy_conf->IsBlindingKeyBound());
+
+    // A non-canonical but historically accepted 0x01 payload can also repeat
+    // the spend key. Preserve its wire version instead of re-encoding as 0x00.
+    std::vector<unsigned char> payload{0x01};
+    payload.insert(payload.end(), spend.begin(), spend.end());
+    const CPubKey spend_pub = spend_key.GetPubKey();
+    payload.insert(payload.end(), spend_pub.begin(), spend_pub.end());
+    std::vector<unsigned char> data;
+    const bool converted = ConvertBits<8, 5, true>([&](unsigned char c) { data.push_back(c); }, payload.begin(), payload.end());
+    BOOST_REQUIRE(converted);
+    const std::string same_key_v1 = bech32::Encode(bech32::Encoding::BECH32M, Params().ConfidentialBech32HRP(), data);
+    const CTxDestination same_key_v1_dest = DecodeDestination(same_key_v1, error_str);
+    const auto* same_key_v1_conf = std::get_if<ConfidentialKeyHash>(&same_key_v1_dest);
+    BOOST_REQUIRE_MESSAGE(same_key_v1_conf != nullptr, error_str);
+    BOOST_CHECK_EQUAL(static_cast<int>(same_key_v1_conf->GetConfidentialVersion()), 1);
+    BOOST_CHECK(same_key_v1_conf->IsBlindingKeyBound());
+    BOOST_CHECK_EQUAL(EncodeDestination(same_key_v1_dest), same_key_v1);
+}
+
+BOOST_AUTO_TEST_CASE(confidential_address_bound_view_key_v2)
+{
+    SelectParams(ChainType::RCPUMAIN);
+    CKey spend_key;
+    spend_key.MakeNewKey(true);
+    const CKey view_key = DeriveViewKey(spend_key);
+    const WitnessV0KeyHash spend(spend_key.GetPubKey());
+
+    std::vector<unsigned char> proof;
+    BOOST_REQUIRE(CreateConfidentialViewKeyProof(spend_key, spend, view_key.GetPubKey(), proof));
+    BOOST_REQUIRE_EQUAL(proof.size(), CONFIDENTIAL_VIEW_KEY_PROOF_SIZE);
+    const ConfidentialKeyHash bound(spend, view_key.GetPubKey(), proof);
+    BOOST_CHECK(bound.IsBlindingKeyBound());
+
+    const std::string addr = EncodeDestination(bound);
+    BOOST_REQUIRE(!addr.empty());
+    std::string error_str;
+    const CTxDestination decoded = DecodeDestination(addr, error_str);
+    const auto* conf = std::get_if<ConfidentialKeyHash>(&decoded);
+    BOOST_REQUIRE_MESSAGE(conf != nullptr, error_str);
+    BOOST_CHECK_EQUAL(static_cast<int>(conf->GetConfidentialVersion()), 2);
+    BOOST_CHECK(conf->IsBlindingKeyBound());
+    BOOST_CHECK(conf->GetViewKeyProof() == proof);
+    BOOST_CHECK_EQUAL(EncodeDestination(decoded), addr);
+
+    // Any change to the view key, spend program, or signature invalidates the
+    // proof. Constructing or decoding a poisoned v2 address must fail closed.
+    std::vector<unsigned char> bad_proof = proof;
+    bad_proof[10] ^= 1;
+    const ConfidentialKeyHash bad_signature(spend, view_key.GetPubKey(), bad_proof);
+    BOOST_CHECK(!bad_signature.IsBlindingKeyBound());
+    BOOST_CHECK(EncodeDestination(bad_signature).empty());
+
+    CKey poisoned_key;
+    poisoned_key.MakeNewKey(true);
+    const CPubKey poisoned_view = poisoned_key.GetPubKey();
+    BOOST_CHECK(!VerifyConfidentialViewKeyProof(spend, poisoned_view, proof));
+    std::vector<unsigned char> payload{0x02};
+    payload.insert(payload.end(), spend.begin(), spend.end());
+    payload.insert(payload.end(), poisoned_view.begin(), poisoned_view.end());
+    payload.insert(payload.end(), proof.begin(), proof.end());
+    std::vector<unsigned char> data;
+    BOOST_REQUIRE((ConvertBits<8, 5, true>([&](unsigned char c) { data.push_back(c); }, payload.begin(), payload.end())));
+    const std::string poisoned_addr = bech32::Encode(bech32::Encoding::BECH32M, Params().ConfidentialBech32HRP(), data);
+    CTxDestination poisoned_dest;
+    CPubKey poisoned_pub;
+    BOOST_CHECK(!DecodeConfidentialAddress(poisoned_addr, Params(), poisoned_dest, poisoned_pub, error_str));
+    BOOST_CHECK_EQUAL(error_str, "View key proof does not match the spend program of the confidential address");
+    BOOST_CHECK(!IsValidDestination(poisoned_dest));
+}
+
+BOOST_AUTO_TEST_CASE(confidential_address_rejects_invalid_view_pubkey)
+{
+    SelectParams(ChainType::RCPUMAIN);
+    CKey spend_key;
+    spend_key.MakeNewKey(true);
+    const WitnessV0KeyHash spend(spend_key.GetPubKey());
+
+    // Valid compressed-key shape, but X is greater than the secp256k1 field
+    // modulus. IsValid() alone would accept this; address decoding must not.
+    std::vector<unsigned char> payload{0x01};
+    payload.insert(payload.end(), spend.begin(), spend.end());
+    payload.push_back(0x02);
+    payload.insert(payload.end(), CPubKey::COMPRESSED_SIZE - 1, 0xff);
+    std::vector<unsigned char> data;
+    BOOST_REQUIRE((ConvertBits<8, 5, true>([&](unsigned char c) { data.push_back(c); }, payload.begin(), payload.end())));
+    const std::string addr = bech32::Encode(bech32::Encoding::BECH32M, Params().ConfidentialBech32HRP(), data);
+
+    CTxDestination decoded;
+    CPubKey pubkey;
+    std::string error_str;
+    BOOST_CHECK(!DecodeConfidentialAddress(addr, Params(), decoded, pubkey, error_str));
+    BOOST_CHECK_EQUAL(error_str, "Invalid public key in confidential address");
+    BOOST_CHECK(!IsValidDestination(decoded));
 }
 
 BOOST_AUTO_TEST_CASE(confidential_derive_view_key)

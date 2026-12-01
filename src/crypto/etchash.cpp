@@ -6,13 +6,28 @@
 
 #include <crypto/keccak.h>
 
+#include <array>
 #include <cstring>
 #include <limits>
+#include <mutex>
 #include <stdexcept>
 
 namespace etchash {
 
 namespace {
+
+// FULL verification requests many headers from the same epoch. Keep a small,
+// fixed-size cache so reorgs and concurrent requests cannot grow memory without
+// bound. Hashing is performed outside the mutex; duplicate work is harmless and
+// every published entry is immutable once its lock-protected store completes.
+struct SeedCacheEntry {
+    uint64_t epoch{0};
+    uint256 seed{};
+    bool valid{false};
+};
+constexpr std::size_t SEED_CACHE_SIZE = 16;
+std::mutex seed_cache_mutex;
+std::array<SeedCacheEntry, SEED_CACHE_SIZE> seed_cache;
 
 inline uint32_t fnv1a(uint32_t a, uint32_t b)
 {
@@ -129,10 +144,28 @@ uint64_t CalcDatasetSize(uint64_t epoch)
 
 uint256 SeedForEpoch(uint64_t epoch)
 {
+    uint64_t start_epoch{0};
     uint256 seed; // 32 zero bytes
-    for (uint64_t i = 0; i < epoch; ++i) {
+    {
+        std::lock_guard<std::mutex> lock(seed_cache_mutex);
+        const SeedCacheEntry& exact = seed_cache[epoch % SEED_CACHE_SIZE];
+        if (exact.valid && exact.epoch == epoch) return exact.seed;
+
+        // Resume from the closest cached lower epoch, not only from epoch zero.
+        for (const SeedCacheEntry& entry : seed_cache) {
+            if (entry.valid && entry.epoch < epoch && entry.epoch >= start_epoch) {
+                start_epoch = entry.epoch;
+                seed = entry.seed;
+            }
+        }
+    }
+
+    for (uint64_t i = start_epoch; i < epoch; ++i) {
         seed = Keccak256(seed);
     }
+
+    std::lock_guard<std::mutex> lock(seed_cache_mutex);
+    seed_cache[epoch % SEED_CACHE_SIZE] = SeedCacheEntry{epoch, seed, true};
     return seed;
 }
 

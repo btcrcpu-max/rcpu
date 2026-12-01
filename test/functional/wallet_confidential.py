@@ -10,8 +10,9 @@ remain spendable):
  1. A fresh descriptor wallet generates a confidential address
     (rrcpux1... on regtest) whose validateaddress reports confidential=true.
  2. A payment sent to that address credits the correct amount after unlock
-    (not a zeroed balance). The sender's default send path is Path C
-    (nonce 0x04 || X), so this exercises UnblindValueWithKeyV2 scanning.
+    (not a zeroed balance), and the received v2 output can be spent. The
+    sender's default send path is Path C (nonce 0x04 || X), so this exercises
+    UnblindValueWithKeyV2 scanning and confidential-input valuation.
  3. A wallet that only holds bech32 (84h) descriptors cannot issue
     confidential addresses before it is reloaded.
  4. After reloading, the missing confidential SPK managers are backfilled
@@ -78,6 +79,8 @@ class WalletConfidentialTest(BitcoinTestFramework):
         info = receiver.validateaddress(addr)
         assert_equal(info["isvalid"], True)
         assert_equal(info["confidential"], True)
+        assert_equal(info["confidential_version"], 2)
+        assert_equal(info["view_key_bound"], True)
         # Non-regression: plain bech32 receive addresses still work.
         bech32_addr = receiver.getnewaddress("", "bech32")
         assert receiver.validateaddress(bech32_addr)["isvalid"]
@@ -90,13 +93,24 @@ class WalletConfidentialTest(BitcoinTestFramework):
         assert_equal(receiver.getbalance(), Decimal("0.8"))
 
         receiver.encryptwallet("pass")
-        # After encryption the wallet is locked; unlock to verify Path-B
+        # After encryption the wallet is locked; unlock to verify Path-C
         # unblinding still works with the encrypted wallet.
         receiver.walletpassphrase("pass", 100)
         assert_equal(receiver.getbalance(), Decimal("0.8"))
+
+        # Spend the only received output. Besides signing, transaction creation
+        # must recover its blinded value through UnblindConfidentialOutput using
+        # the derived view key. Use the mempool fee for an exact balance
+        # expectation without making fee-subtraction policy part of this test.
+        payer_conf = payer.getnewaddress("", "confidential")
+        spend_txid = receiver.sendtoaddress(payer_conf, Decimal("0.1"))
+        spend_fee = node.getmempoolentry(spend_txid)["fees"]["base"]
+        assert spend_fee > 0
+        self.generatetoaddress(node, 1, payer.getnewaddress("", "bech32"))
+        assert_equal(receiver.getbalance(), Decimal("0.7") - spend_fee)
         receiver.walletlock()
         # Note: cached balance is retained after locking; the wallet does not
-        # actively re-unblind, so getbalance() may still report 0.8.
+        # actively re-unblind, so getbalance() may retain the pre-lock balance.
 
         # ---- 3. Only-bech32 wallet cannot issue confidential addresses ----
         self.log.info("Building a wallet with only bech32 (84h) descriptors")
@@ -130,7 +144,10 @@ class WalletConfidentialTest(BitcoinTestFramework):
         oldw = node.get_wallet_rpc("oldw")
         addr2 = oldw.getnewaddress("", "confidential")
         assert addr2.startswith("rrcpux1"), addr2
-        assert_equal(oldw.validateaddress(addr2)["confidential"], True)
+        addr2_info = oldw.validateaddress(addr2)
+        assert_equal(addr2_info["confidential"], True)
+        assert_equal(addr2_info["confidential_version"], 2)
+        assert_equal(addr2_info["view_key_bound"], True)
 
         # ---- 5. Disabled-private-keys wallet still fails ----
         self.log.info("A private-keys-disabled wallet keeps failing")

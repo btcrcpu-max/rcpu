@@ -978,7 +978,7 @@ private:
 
     // !RCPU
     // Process-wide budget for unknown RandomX headers whose FULL hash is
-    // verified under cs_main in AcceptBlockHeader. The commitment-only precheck
+    // verified outside cs_main in ProcessNewBlockHeaders. The commitment-only precheck
     // is forgeable (hashRandomX is attacker-controlled), so the per-peer header
     // budget alone does not bound this expensive work: a peer can drain its
     // own budget with cheap commitment-valid headers, and multiple peers can
@@ -2666,8 +2666,8 @@ bool PeerManagerImpl::CheckHeadersPoW(const std::vector<CBlockHeader>& headers, 
     // a batch as unconnecting headers immediately after this check (getheaders
     // or misbehavior 10), so skipping the commitment pass here costs nothing
     // and reduces the per-batch RandomX load from 2000 commitments to zero for
-    // fake batches. The single full RandomX verification happens exactly once
-    // per header, inside AcceptBlockHeader.
+    // fake batches. FULL RandomX verification happens exactly once per new
+    // header in ProcessNewBlockHeaders, outside cs_main.
     const CBlockIndex* chain_start{WITH_LOCK(::cs_main, return m_chainman.m_blockman.LookupBlockIndex(headers[0].hashPrevBlock))};
     if (chain_start == nullptr) {
         return true; // unknown ancestor: zero RandomX here, handled downstream
@@ -2721,8 +2721,8 @@ bool PeerManagerImpl::CheckHeadersPoW(const std::vector<CBlockHeader>& headers, 
     // Etchash is weighted 10× because every Etchash header in P2P forces a full
     // HashimotoLight (~1-2 ms). RandomX's commitment-only precheck here is
     // cheap, but it is forgeable; the FULL RandomX verification happens later
-    // in AcceptBlockHeader under cs_main and is bounded by the process-wide
-    // RandomX budget below, not by this per-peer weight.
+    // in ProcessNewBlockHeaders outside cs_main and is bounded by the
+    // process-wide RandomX budget below, not by this per-peer weight.
     static constexpr int64_t HEADER_WEIGHT_ETCHASH{10};
     int64_t weighted_cost = 0;
     int64_t randomx_headers = 0;
@@ -2778,8 +2778,8 @@ bool PeerManagerImpl::CheckHeadersPoW(const std::vector<CBlockHeader>& headers, 
 
     // The per-peer budget above accounts for the Etchash HashimotoLight work
     // and for the cheap RandomX commitment precheck, but it cannot bound the
-    // FULL RandomX verification that AcceptBlockHeader performs under cs_main
-    // for each unknown RandomX header: the commitment precheck is forgeable,
+    // FULL RandomX verification that ProcessNewBlockHeaders performs outside
+    // cs_main for each unknown RandomX header: the commitment precheck is forgeable,
     // and an attacker with many peers can multiply the cost. Charge a
     // process-wide budget only after the commitment precheck passed (those
     // headers will reach the expensive FULL path); invalid headers never
@@ -5437,6 +5437,9 @@ bool PeerManagerImpl::ProcessMessages(CNode* pfrom, std::atomic<bool>& interrupt
         //  the extra work may not be noticed, possibly resulting in an
         //  unnecessary 100ms delay)
         if (m_orphanage.HaveTxToReconsider(peer->m_id)) fMoreWork = true;
+    } catch (const RangeproofTooLargeError& e) {
+        LogPrint(BCLog::NET, "%s(%s, %u bytes): %s\n", __func__, SanitizeString(msg.m_type), msg.m_message_size, e.what());
+        Misbehaving(*peer, 100, "bad-txns-rangeproof-too-large");
     } catch (const std::exception& e) {
         LogPrint(BCLog::NET, "%s(%s, %u bytes): Exception '%s' (%s) caught\n", __func__, SanitizeString(msg.m_type), msg.m_message_size, e.what(), typeid(e).name());
     } catch (...) {

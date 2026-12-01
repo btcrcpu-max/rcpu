@@ -6,6 +6,7 @@
 
 #include <crypto/sha256.h>
 #include <hash.h>
+#include <key.h>
 #include <pubkey.h>
 #include <script/script.h>
 #include <script/solver.h>
@@ -34,6 +35,51 @@ CKeyID ToKeyID(const PKHash& key_hash)
 CKeyID ToKeyID(const WitnessV0KeyHash& key_hash)
 {
     return CKeyID{uint160{key_hash}};
+}
+
+namespace {
+uint256 ConfidentialViewKeyProofHash(const WitnessV0KeyHash& spend, const CPubKey& view_key)
+{
+    HashWriter hasher;
+    hasher << std::string{"RCPU confidential view-key binding v2"};
+    hasher.write(MakeByteSpan(spend));
+    hasher << view_key;
+    return hasher.GetHash();
+}
+} // namespace
+
+bool CreateConfidentialViewKeyProof(const CKey& spend_key, const WitnessV0KeyHash& spend,
+                                    const CPubKey& view_key, std::vector<unsigned char>& proof)
+{
+    proof.clear();
+    if (!spend_key.IsValid() || !spend_key.IsCompressed() ||
+        spend_key.GetPubKey().GetID() != ToKeyID(spend) ||
+        !view_key.IsFullyValid() || !view_key.IsCompressed()) {
+        return false;
+    }
+    return spend_key.SignCompact(ConfidentialViewKeyProofHash(spend, view_key), proof);
+}
+
+bool VerifyConfidentialViewKeyProof(const WitnessV0KeyHash& spend, const CPubKey& view_key,
+                                    const std::vector<unsigned char>& proof)
+{
+    // Compact signatures for compressed keys have headers 31 through 34.
+    // Check the header explicitly: RecoverCompact otherwise masks its bits.
+    if (proof.size() != CONFIDENTIAL_VIEW_KEY_PROOF_SIZE || proof[0] < 31 || proof[0] > 34 ||
+        !view_key.IsFullyValid() || !view_key.IsCompressed()) {
+        return false;
+    }
+    CPubKey recovered;
+    return recovered.RecoverCompact(ConfidentialViewKeyProofHash(spend, view_key), proof) &&
+           recovered.IsCompressed() && recovered.GetID() == ToKeyID(spend);
+}
+
+bool ConfidentialKeyHash::IsBlindingKeyBound() const
+{
+    if (GetConfidentialVersion() > 2) return false;
+    return GetBlinding().GetID() == ToKeyID(GetSpend()) ||
+           (GetConfidentialVersion() == 2 &&
+            VerifyConfidentialViewKeyProof(GetSpend(), GetBlinding(), GetViewKeyProof()));
 }
 
 CScriptID ToScriptID(const ScriptHash& script_hash)

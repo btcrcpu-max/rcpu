@@ -1396,11 +1396,10 @@ bool CheckProofOfWorkEtchash(const CBlockHeader& block, int64_t nHeight, const C
         // Cheap context-free pre-check (the analogue of the RandomX commitment
         // check): only verify that the claimed result satisfies the target.
         // Etchash has no separate commitment, so the expensive hashimoto-light
-        // recomputation is skipped here; it runs exactly once per header in
-        // AcceptBlockHeader (POW_VERIFY_FULL). CheckBlock and the headers
-        // precheck (HasValidProofOfWork) both call this mode, so without this
-        // fast path every Etchash block pays for up to three full hashimoto
-        // runs before entering the block index.
+        // recomputation is skipped here. P2P headers instead run FULL once in
+        // HasValidProofOfWork and once in ProcessNewBlockHeaders; both calls
+        // are outside cs_main. Other callers choose the mode appropriate to
+        // their context and must not treat this target-only check as PoW.
         if (block.hashRandomX.IsNull()) {
             LogPrintf("Error: proof of work failed: etchash block=%s has null hashRandomX field\n",
                       block.GetHash().GetHex());
