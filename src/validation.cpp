@@ -70,6 +70,7 @@
 #include <cassert>
 #include <chrono>
 #include <deque>
+#include <mutex>
 #include <numeric>
 #include <optional>
 #include <string>
@@ -4631,12 +4632,48 @@ bool ChainstateManager::AcceptBlock(const std::shared_ptr<const CBlock>& pblock,
     return true;
 }
 
+namespace {
+// M-02 follow-up: process-wide budget for FULL PoW on unsolicited blocks.
+// 20 burst / 4 per second: normal block relay never hits it, while an attacker
+// cannot force a full RandomX/Etchash hash on every new connection.
+bool ConsumeBlockPoWBudget()
+{
+    static std::mutex mutex;
+    static int64_t tokens{20};
+    static auto last{std::chrono::steady_clock::now()};
+
+    std::lock_guard<std::mutex> lock(mutex);
+    const auto now = std::chrono::steady_clock::now();
+    const int64_t elapsed_us = std::chrono::duration_cast<std::chrono::microseconds>(now - last).count();
+    if (elapsed_us > 0) {
+        const int64_t refill = elapsed_us * 4 / 1'000'000;
+        tokens = std::min<int64_t>(20, tokens + refill);
+        last = now;
+    }
+    if (tokens < 1) return false;
+    --tokens;
+    return true;
+}
+} // namespace
+
 bool ChainstateManager::ProcessNewBlock(const std::shared_ptr<const CBlock>& block, bool force_processing, bool min_pow_checked, bool* new_block)
 {
     AssertLockNotHeld(cs_main);
 
-    CBlockIndex* pindex = nullptr;
     if (new_block) *new_block = false;
+
+    // M-02 follow-up: bound FULL block PoW work for *unsolicited* blocks.
+    // Requested/forced blocks (IBD, getdata, compact-block reconstruction, own
+    // mined blocks) bypass the budget. The bucket is intentionally small: a
+    // normal node sees one block every ten minutes, while an attacker must not
+    // be able to force full RandomX/Etchash hashes on every connection.
+    if (!force_processing && !ConsumeBlockPoWBudget()) {
+        LogPrint(BCLog::VALIDATION, "%s: block PoW budget exhausted; dropping unsolicited block %s\n",
+                 __func__, block->GetHash().ToString());
+        return false;
+    }
+
+    CBlockIndex* pindex = nullptr;
     BlockValidationState state;
 
     // Phase 1: duplicate, parent and contextual checks under cs_main. The
@@ -6003,6 +6040,14 @@ bool ChainstateManager::PopulateAndValidateSnapshot(
         }
         if (coin.out.nValue.IsExplicit() && !MoneyRange(coin.out.nValue.GetAmount())) {
             LogPrintf("[snapshot] bad snapshot data after deserializing %d coins - bad tx out value\n",
+                      coins_count - coins_left);
+            return false;
+        }
+        // RCPU CT: a fee-shaped output must never become a UTXO. AddCoin()
+        // already skips it; reject it explicitly in the snapshot path so a
+        // snapshot cannot produce a different UTXO set from a replay.
+        if (coin.out.IsFee()) {
+            LogPrintf("[snapshot] bad snapshot data after deserializing %d coins - fee-shaped output\n",
                       coins_count - coins_left);
             return false;
         }
