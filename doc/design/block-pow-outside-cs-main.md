@@ -1,8 +1,8 @@
 # Design: moving full-block PoW validation out of `cs_main`
 
-Status: implemented in v1.5.0 for `ProcessNewBlock`. Direct `CheckBlock`
-callers (tests/benchmarks) remain under the lock. A block-PoW budget for
-unsolicited blocks remains a follow-up.
+Status: implemented in v1.5.0 for `ProcessNewBlock`; the unsolicited-block PoW
+budget was added in v1.5.1 (20 burst / 4 per second; requested/forced blocks
+bypass it). Direct `CheckBlock` callers (tests/benchmarks) remain under the lock.
 
 ## Problem
 
@@ -18,8 +18,8 @@ the full-block path unchanged.
 - Run the expensive RandomX/Etchash FULL computation without holding `cs_main`.
 - Preserve all contextual checks and the existing chain reorg semantics.
 - Keep `CheckBlock`'s `fChecked` cache thread-safe.
-- (Follow-up) Bound work for unsolicited blocks before paying for PoW; the
-  v1.5.0 implementation removes the lock hold but does not add a block budget.
+- Bound work for unsolicited blocks before paying for PoW; implemented in
+  v1.5.1 as a 20-burst / 4-per-second process-wide bucket.
 
 ## Implemented flow
 
