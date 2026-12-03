@@ -1232,6 +1232,24 @@ bool EvalScript(std::vector<std::vector<unsigned char> >& stack, const CScript& 
                 }
                 break;
 
+                case OP_CHECKPQCSIG_SPIKE:
+                {
+                    // SPIKE ONLY: consume 67 witness shards + 32-byte pk hash,
+                    // then push true. No ML-DSA verification is performed.
+                    if (stack.size() < 68) {
+                        return set_error(serror, SCRIPT_ERR_INVALID_STACK_OPERATION);
+                    }
+                    const size_t first = stack.size() - 68;
+                    for (size_t i = first; i < stack.size(); ++i) {
+                        if (stack[i].size() > 80) {
+                            return set_error(serror, SCRIPT_ERR_PUSH_SIZE);
+                        }
+                    }
+                    stack.erase(stack.begin() + first, stack.end());
+                    stack.push_back(vchTrue);
+                }
+                break;
+
                 default:
                     return set_error(serror, SCRIPT_ERR_BAD_OPCODE);
             }

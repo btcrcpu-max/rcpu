@@ -208,6 +208,9 @@ enum opcodetype
     // Opcode added by BIP 342 (Tapscript)
     OP_CHECKSIGADD = 0xba,
 
+    // SPIKE ONLY: PQ P2WSH chunked-signature opcode. Not for merge/release.
+    OP_CHECKPQCSIG_SPIKE = 0xbb,
+
     OP_INVALIDOPCODE = 0xff,
 };
 
