@@ -13,7 +13,10 @@
 #include <common/system.h>
 #include <core_io.h>
 #include <key.h>
+#include <policy/policy.h>
 #include <rpc/util.h>
+#include <consensus/validation.h>
+#include <script/interpreter.h>
 #include <script/script.h>
 #include <script/script_error.h>
 #include <script/sigcache.h>
@@ -33,6 +36,8 @@
 #endif
 
 #include <cstdint>
+#include <algorithm>
+#include <tuple>
 #include <fstream>
 #include <string>
 #include <vector>
@@ -1946,6 +1951,61 @@ BOOST_AUTO_TEST_CASE(compute_tapleaf)
 
     BOOST_CHECK_EQUAL(ComputeTapleafHash(0xc0, Span(script)), tlc0);
     BOOST_CHECK_EQUAL(ComputeTapleafHash(0xc2, Span(script)), tlc2);
+}
+
+BOOST_AUTO_TEST_CASE(pq_p2wsh_chunked_spike)
+{
+    // 25 ML-DSA-65 pubkey shards + 42 signature shards, each <= 80 bytes.
+    std::vector<std::vector<unsigned char>> shards;
+    const auto append_chunks = [&](size_t bytes, unsigned char fill) {
+        while (bytes > 0) {
+            const size_t n = std::min<size_t>(80, bytes);
+            shards.emplace_back(n, fill);
+            bytes -= n;
+        }
+    };
+    append_chunks(1952, 0x11);
+    append_chunks(3309, 0x22);
+    BOOST_REQUIRE_EQUAL(shards.size(), 67U);
+
+    const auto run = [&](opcodetype opcode, ScriptError& err) {
+        const CScript witness_script = CScript() << std::vector<unsigned char>(32, 0x33) << opcode;
+        uint256 script_hash;
+        CSHA256().Write(witness_script.data(), witness_script.size()).Finalize(script_hash.begin());
+        const CScript script_pubkey = CScript() << OP_0 << ToByteVector(script_hash);
+
+        CMutableTransaction mtx;
+        mtx.nVersion = 2;
+        mtx.vin.emplace_back(COutPoint(TxidFromString("0xabcdef"), 0));
+        mtx.vout.emplace_back(1000, CScript() << OP_TRUE);
+        mtx.vin[0].scriptWitness.stack = shards;
+        mtx.vin[0].scriptWitness.stack.emplace_back(witness_script.begin(), witness_script.end());
+
+        BaseSignatureChecker checker;
+        const bool ok = VerifyScript(CScript(), script_pubkey, &mtx.vin[0].scriptWitness,
+                                     SCRIPT_VERIFY_P2SH | SCRIPT_VERIFY_WITNESS, checker, &err);
+        return std::make_tuple(ok, GetTransactionWeight(CTransaction(mtx)), mtx.vin[0].scriptWitness.stack.size());
+    };
+
+    BOOST_CHECK_LE(shards.size() + 1, MAX_STANDARD_P2WSH_STACK_ITEMS);
+    for (const auto& shard : shards) {
+        BOOST_CHECK_LE(shard.size(), MAX_STANDARD_P2WSH_STACK_ITEM_SIZE);
+    }
+
+    ScriptError err{};
+    const auto [ok, weight, stack_size] = run(OP_CHECKPQCSIG_SPIKE, err);
+    BOOST_CHECK_MESSAGE(ok, ScriptErrorString(err));
+    BOOST_CHECK_EQUAL(stack_size, 68U);
+    BOOST_CHECK_GT(weight, 5000);
+    BOOST_CHECK_LT(weight, 7000);
+
+    // An old node has no case for the opcode and must fail with BAD_OPCODE.
+    ScriptError old_err{};
+    const auto [old_ok, old_weight, old_stack_size] = run(static_cast<opcodetype>(0xbc), old_err);
+    BOOST_CHECK(!old_ok);
+    BOOST_CHECK(old_err == SCRIPT_ERR_BAD_OPCODE);
+    static_cast<void>(old_weight);
+    BOOST_CHECK_EQUAL(old_stack_size, 68U);
 }
 
 BOOST_AUTO_TEST_SUITE_END()
