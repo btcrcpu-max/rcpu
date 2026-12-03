@@ -10,10 +10,31 @@
 #include <consensus/amount.h>
 #include <consensus/consensus.h>
 #include <consensus/validation.h>
+#include <pq/pq_script.h>
 #include <primitives/transaction.h>
 #include <script/interpreter.h>
+#include <script/script.h>
+#include <script/solver.h>
 #include <util/check.h>
 #include <util/moneystr.h>
+
+namespace {
+bool IsPQWitnessSpend(const CTransaction& tx, unsigned int input_index, const CTxOut& prevout)
+{
+    if (!prevout.scriptPubKey.IsPayToWitnessScriptHash()) return false;
+    const auto& stack = tx.vin[input_index].scriptWitness.stack;
+    if (stack.empty()) return false;
+    const auto& witness_script = stack.back();
+    return pq::IsPQWitnessScript(CScript(witness_script.begin(), witness_script.end()));
+}
+} // namespace
+
+bool Consensus::IsLegacyHighRiskOutput(const CScript& scriptPubKey)
+{
+    std::vector<std::vector<unsigned char>> solutions;
+    const TxoutType type = Solver(scriptPubKey, solutions);
+    return type == TxoutType::PUBKEY || type == TxoutType::WITNESS_V1_TAPROOT;
+}
 
 bool IsFinalTx(const CTransaction &tx, int nBlockHeight, int64_t nBlockTime)
 {
@@ -166,7 +187,7 @@ int64_t GetTransactionSigOpCost(const CTransaction& tx, const CCoinsViewCache& i
     return nSigOps;
 }
 
-bool Consensus::CheckTxInputs(const CTransaction& tx, TxValidationState& state, const CCoinsViewCache& inputs, int nSpendHeight, CAmount& txfee, int nCTActivationHeight, int nBanPathAHeight, int nCTStrictRulesHeight)
+bool Consensus::CheckTxInputs(const CTransaction& tx, TxValidationState& state, const CCoinsViewCache& inputs, int nSpendHeight, CAmount& txfee, int nCTActivationHeight, int nBanPathAHeight, int nCTStrictRulesHeight, int nCTSunsetHeight, int nPQActivationHeight, int nECDSASunsetHeight)
 {
     // RCPU: single predicate for "is this a confidential transaction". The
     // serialization format keys off nVersion == CT_VERSION, so the consensus
@@ -211,6 +232,47 @@ bool Consensus::CheckTxInputs(const CTransaction& tx, TxValidationState& state, 
         }
 
         prevouts.push_back(coin.out);
+    }
+
+    // RCPU PQ migration framework. Every height defaults to INT_MAX, so a
+    // chain that does not schedule the migration keeps the old behavior.
+    if (nSpendHeight >= nCTSunsetHeight) {
+        for (const CTxOut& out : tx.vout) {
+            if (out.nValue.IsCommitment()) {
+                return state.Invalid(TxValidationResult::TX_CONSENSUS,
+                    "bad-ct-sunset-output",
+                    "confidential output created after the CT sunset height");
+            }
+        }
+        for (unsigned int i = 0; i < tx.vin.size(); ++i) {
+            const Coin& coin = inputs.AccessCoin(tx.vin[i].prevout);
+            if (coin.nHeight < nCTSunsetHeight && coin.out.nValue.IsCommitment()) {
+                return state.Invalid(TxValidationResult::TX_CONSENSUS,
+                    "bad-ct-sunset-spend",
+                    "old confidential output spent after the CT sunset height");
+            }
+        }
+    }
+
+    if (nSpendHeight >= nPQActivationHeight) {
+        for (const CTxOut& out : tx.vout) {
+            if (IsLegacyHighRiskOutput(out.scriptPubKey)) {
+                return state.Invalid(TxValidationResult::TX_CONSENSUS,
+                    "bad-pq-legacy-output",
+                    "legacy P2PK/P2TR output created after PQ activation");
+            }
+        }
+    }
+
+    if (nSpendHeight >= nECDSASunsetHeight) {
+        for (unsigned int i = 0; i < tx.vin.size(); ++i) {
+            const Coin& coin = inputs.AccessCoin(tx.vin[i].prevout);
+            if (!IsPQWitnessSpend(tx, i, coin.out)) {
+                return state.Invalid(TxValidationResult::TX_CONSENSUS,
+                    "bad-ecdsa-sunset",
+                    "legacy ECDSA output spent after the ECDSA sunset height");
+            }
+        }
     }
 
 // B2: non-CT version must not spend a confidential commitment.
