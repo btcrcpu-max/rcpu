@@ -13,6 +13,7 @@
 #include <common/system.h>
 #include <core_io.h>
 #include <key.h>
+#include <pq/pq_script.h>
 #include <rpc/util.h>
 #include <script/script.h>
 #include <script/script_error.h>
@@ -1946,6 +1947,24 @@ BOOST_AUTO_TEST_CASE(compute_tapleaf)
 
     BOOST_CHECK_EQUAL(ComputeTapleafHash(0xc0, Span(script)), tlc0);
     BOOST_CHECK_EQUAL(ComputeTapleafHash(0xc2, Span(script)), tlc2);
+}
+
+BOOST_AUTO_TEST_CASE(pq_witness_script_template)
+{
+    const CScript valid = CScript() << std::vector<unsigned char>(32, 0x11) << OP_CHECKPQCSIG;
+    BOOST_CHECK(pq::IsPQWitnessScript(valid));
+
+    const CScript short_hash = CScript() << std::vector<unsigned char>(31, 0x11) << OP_CHECKPQCSIG;
+    BOOST_CHECK(!pq::IsPQWitnessScript(short_hash));
+
+    const CScript wrong_opcode = CScript() << std::vector<unsigned char>(32, 0x11) << OP_CHECKSIG;
+    BOOST_CHECK(!pq::IsPQWitnessScript(wrong_opcode));
+
+    CScript trailing = valid;
+    trailing << OP_TRUE;
+    BOOST_CHECK(!pq::IsPQWitnessScript(trailing));
+
+    BOOST_CHECK(!pq::IsPQWitnessScript(CScript()));
 }
 
 BOOST_AUTO_TEST_SUITE_END()

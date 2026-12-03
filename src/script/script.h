@@ -208,6 +208,10 @@ enum opcodetype
     // Opcode added by BIP 342 (Tapscript)
     OP_CHECKSIGADD = 0xba,
 
+    // Reserved for the PQ transparent-output template. Not implemented in
+    // EvalScript yet: until activation it remains an unknown opcode.
+    OP_CHECKPQCSIG = 0xbb,
+
     OP_INVALIDOPCODE = 0xff,
 };
 
