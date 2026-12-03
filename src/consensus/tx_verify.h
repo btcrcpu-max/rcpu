@@ -14,6 +14,7 @@
 class CBlockIndex;
 class CCoinsViewCache;
 class CTransaction;
+class CScript;
 class TxValidationState;
 
 /** Transaction validation functions */
@@ -30,7 +31,10 @@ namespace Consensus {
  *   the strict CT nonce rule (M-1) and allow explicit zero values (M-2).
  * Preconditions: tx.IsCoinBase() is false.
  */
-[[nodiscard]] bool CheckTxInputs(const CTransaction& tx, TxValidationState& state, const CCoinsViewCache& inputs, int nSpendHeight, CAmount& txfee, int nCTActivationHeight = 0, int nBanPathAHeight = std::numeric_limits<int>::max(), int nCTStrictRulesHeight = std::numeric_limits<int>::max());
+[[nodiscard]] bool CheckTxInputs(const CTransaction& tx, TxValidationState& state, const CCoinsViewCache& inputs, int nSpendHeight, CAmount& txfee, int nCTActivationHeight = 0, int nBanPathAHeight = std::numeric_limits<int>::max(), int nCTStrictRulesHeight = std::numeric_limits<int>::max(), int nCTSunsetHeight = std::numeric_limits<int>::max(), int nPQActivationHeight = std::numeric_limits<int>::max(), int nECDSASunsetHeight = std::numeric_limits<int>::max());
+
+/** True for P2PK or P2TR outputs whose public key is exposed at creation. */
+bool IsLegacyHighRiskOutput(const CScript& scriptPubKey);
 } // namespace Consensus
 
 /** Auxiliary functions for transaction validation (ideally should not be exposed) */

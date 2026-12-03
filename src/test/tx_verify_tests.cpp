@@ -11,12 +11,14 @@
 #include <consensus/tx_verify.h>
 #include <consensus/validation.h>
 #include <confidential_validation.h>
+#include <crypto/sha256.h>
 #include <key.h>
 #include <primitives/transaction.h>
 #include <script/script.h>
 #include <test/util/setup_common.h>
 #include <util/transaction_identifier.h>
 
+#include <limits>
 #include <map>
 #include <vector>
 
@@ -715,6 +717,115 @@ BOOST_AUTO_TEST_CASE(strict_nonce_rules_accept_valid_points)
     BOOST_CHECK(IsValidConfidentialNonce(out.nNonce));
 
     g_con_elementsmode = old_ct_mode;
+}
+
+BOOST_AUTO_TEST_CASE(pq_migration_framework)
+{
+    const auto max_height = std::numeric_limits<int>::max();
+
+    // Old CT commitment spend is rejected at the CT sunset height.
+    {
+        const COutPoint prevout{TxidFromString("0x9001"), 0};
+        CCoinsViewTest base;
+        base.Add(prevout, MakeCommitmentCoin(1000, 100));
+        CCoinsViewCache view{&base};
+
+        CMutableTransaction mtx;
+        mtx.nVersion = CT_VERSION;
+        mtx.vin.emplace_back(prevout, CScript(), 0xffffffff);
+        mtx.vout.emplace_back(1000, CScript() << OP_TRUE);
+        const CTransaction tx{mtx};
+
+        TxValidationState state;
+        CAmount fee = -1;
+        BOOST_CHECK(!Consensus::CheckTxInputs(tx, state, view, 200, fee,
+            0, max_height, max_height, /*nCTSunsetHeight=*/200, max_height, max_height));
+        BOOST_CHECK_EQUAL(state.GetRejectReason(), "bad-ct-sunset-spend");
+    }
+
+    // A new commitment output is rejected at the CT sunset height.
+    {
+        const COutPoint prevout{TxidFromString("0x9002"), 0};
+        CCoinsViewTest base;
+        base.Add(prevout, MakeExplicitCoin(1000, 100));
+        CCoinsViewCache view{&base};
+
+        CMutableTransaction mtx;
+        mtx.nVersion = CT_VERSION;
+        mtx.vin.emplace_back(prevout, CScript(), 0xffffffff);
+        CTxOut committed;
+        uint256 blind, nonce;
+        BOOST_REQUIRE(BlindOutput(committed.nValue, committed.nNonce, committed.vchRangeproof, blind, nonce, 500));
+        committed.scriptPubKey = CScript() << OP_TRUE;
+        mtx.vout.push_back(committed);
+        mtx.vout.emplace_back(500, CScript());
+        const CTransaction tx{mtx};
+
+        TxValidationState state;
+        CAmount fee = -1;
+        BOOST_CHECK(!Consensus::CheckTxInputs(tx, state, view, 200, fee,
+            0, max_height, max_height, /*nCTSunsetHeight=*/200, max_height, max_height));
+        BOOST_CHECK_EQUAL(state.GetRejectReason(), "bad-ct-sunset-output");
+    }
+
+    // PQ P2WSH is allowed after the ECDSA sunset; legacy P2WSH is not.
+    const auto make_p2wsh_coin = [](const CScript& witness_script) {
+        uint256 hash;
+        CSHA256().Write(witness_script.data(), witness_script.size()).Finalize(hash.begin());
+        CTxOut out;
+        out.nValue.SetToAmount(1000);
+        out.scriptPubKey = CScript() << OP_0 << ToByteVector(hash);
+        return Coin(std::move(out), 100, false);
+    };
+    const auto run_p2wsh = [&](const CScript& witness_script) {
+        const COutPoint prevout{TxidFromString("0x9003"), 0};
+        CCoinsViewTest base;
+        base.Add(prevout, make_p2wsh_coin(witness_script));
+        CCoinsViewCache view{&base};
+
+        CMutableTransaction mtx;
+        mtx.nVersion = 2;
+        mtx.vin.emplace_back(prevout, CScript(), 0xffffffff);
+        mtx.vout.emplace_back(1000, CScript() << OP_TRUE);
+        mtx.vin[0].scriptWitness.stack.emplace_back(witness_script.begin(), witness_script.end());
+        const CTransaction tx{mtx};
+
+        TxValidationState state;
+        CAmount fee = -1;
+        const bool ok = Consensus::CheckTxInputs(tx, state, view, 200, fee,
+            0, max_height, max_height, max_height, /*nPQActivationHeight=*/100, /*nECDSASunsetHeight=*/200);
+        return std::make_pair(ok, state.GetRejectReason());
+    };
+
+    const CScript pq_script = CScript() << std::vector<unsigned char>(32, 0x11) << OP_CHECKPQCSIG;
+    const auto [pq_ok, pq_reason] = run_p2wsh(pq_script);
+    BOOST_CHECK_MESSAGE(pq_ok, pq_reason);
+
+    const auto [legacy_ok, legacy_reason] = run_p2wsh(CScript() << OP_TRUE);
+    BOOST_CHECK(!legacy_ok);
+    BOOST_CHECK_EQUAL(legacy_reason, "bad-ecdsa-sunset");
+
+    // P2TR and P2PK creation is rejected at PQ activation.
+    const CScript p2tr_script = CScript() << OP_1 << std::vector<unsigned char>(32, 0x11);
+    const CScript p2pk_script = CScript() << std::vector<unsigned char>(33, 0x02) << OP_CHECKSIG;
+    for (const CScript& output_script : {p2tr_script, p2pk_script}) {
+        const COutPoint prevout{TxidFromString("0x9004"), 0};
+        CCoinsViewTest base;
+        base.Add(prevout, MakeExplicitCoin(1000, 100));
+        CCoinsViewCache view{&base};
+
+        CMutableTransaction mtx;
+        mtx.nVersion = 2;
+        mtx.vin.emplace_back(prevout, CScript(), 0xffffffff);
+        mtx.vout.emplace_back(1000, output_script);
+        const CTransaction tx{mtx};
+
+        TxValidationState state;
+        CAmount fee = -1;
+        BOOST_CHECK(!Consensus::CheckTxInputs(tx, state, view, 200, fee,
+            0, max_height, max_height, max_height, /*nPQActivationHeight=*/200, max_height));
+        BOOST_CHECK_EQUAL(state.GetRejectReason(), "bad-pq-legacy-output");
+    }
 }
 
 BOOST_AUTO_TEST_SUITE_END()

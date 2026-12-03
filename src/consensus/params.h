@@ -254,6 +254,19 @@ struct Params {
     int nCTStrictRulesHeight{std::numeric_limits<int>::max()};
 
     /**
+     * RCPU PQ migration (inactive by default): height at which CT is retired,
+     * PQ transparent outputs become valid, and legacy high-risk outputs stop
+     * being created. INT_MAX means "not scheduled".
+     */
+    int nPQActivationHeight{std::numeric_limits<int>::max()};
+
+    /** Height at which old CT commitments can no longer be spent or created. */
+    int nCTSunsetHeight{std::numeric_limits<int>::max()};
+
+    /** Height at which legacy ECDSA outputs can no longer be spent. */
+    int nECDSASunsetHeight{std::numeric_limits<int>::max()};
+
+    /**
      * RCPU: block height from which the canonical 112-byte hash domain
      * (serialized header including hashRandomX) is used for RandomX inputs and
      * block-header hashing. The canonical serialization is byte-identical to

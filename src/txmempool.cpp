@@ -649,7 +649,8 @@ void CTxMemPool::removeForBlock(const std::vector<CTransactionRef>& vtx, unsigne
 }
 
 void CTxMemPool::check(const CCoinsViewCache& active_coins_tip, int64_t spendheight,
-                       int nCTStrictRulesHeight, int nCTActivationHeight, int nBanPathAHeight) const
+                       int nCTStrictRulesHeight, int nCTActivationHeight, int nBanPathAHeight,
+                       int nCTSunsetHeight, int nPQActivationHeight, int nECDSASunsetHeight) const
 {
     if (m_check_ratio == 0) return;
 
@@ -738,7 +739,8 @@ void CTxMemPool::check(const CCoinsViewCache& active_coins_tip, int64_t spendhei
         CAmount txfee = 0;
         assert(!tx.IsCoinBase());
         assert(Consensus::CheckTxInputs(tx, dummy_state, mempoolDuplicate, spendheight, txfee,
-            nCTActivationHeight, nBanPathAHeight, nCTStrictRulesHeight));
+            nCTActivationHeight, nBanPathAHeight, nCTStrictRulesHeight,
+            nCTSunsetHeight, nPQActivationHeight, nECDSASunsetHeight));
         for (const auto& input: tx.vin) mempoolDuplicate.SpendCoin(input.prevout);
         AddCoins(mempoolDuplicate, tx, std::numeric_limits<int>::max());
     }
