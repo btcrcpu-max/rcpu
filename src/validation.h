@@ -290,6 +290,9 @@ PackageMempoolAcceptResult ProcessNewPackage(Chainstate& active_chainstate, CTxM
  */
 bool CheckFinalTxAtTip(const CBlockIndex& active_chain_tip, const CTransaction& tx) EXCLUSIVE_LOCKS_REQUIRED(::cs_main);
 
+/** Script verification flags for a block height (also used by mempool). */
+unsigned int GetBlockScriptFlags(const CBlockIndex& block_index, const ChainstateManager& chainman, int nHeight = -1);
+
 /**
  * Calculate LockPoints required to check if transaction will be BIP68 final in the next block
  * to be created on top of tip.

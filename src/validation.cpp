@@ -269,7 +269,7 @@ bool CheckSequenceLocksAtTip(CBlockIndex* tip,
 
 // Returns the script flags which should be checked for a given block. nHeight
 // overrides block_index.nHeight for mempool callers evaluating the next block.
-static unsigned int GetBlockScriptFlags(const CBlockIndex& block_index, const ChainstateManager& chainman, int nHeight = -1);
+unsigned int GetBlockScriptFlags(const CBlockIndex& block_index, const ChainstateManager& chainman, int nHeight);
 
 static void LimitMempoolSize(CTxMemPool& pool, CCoinsViewCache& coins_cache)
     EXCLUSIVE_LOCKS_REQUIRED(::cs_main, pool.cs)
@@ -2180,10 +2180,9 @@ public:
     }
 };
 
-static unsigned int GetBlockScriptFlags(const CBlockIndex& block_index, const ChainstateManager& chainman, int nHeight)
+unsigned int GetBlockScriptFlags(const CBlockIndex& block_index, const ChainstateManager& chainman, int nHeight)
 {
-    const Consensus::Params& consensusparams = chainman.GetConsensus();
-    const int height = nHeight >= 0 ? nHeight : block_index.nHeight;
+    const Consensus::Params& consensusparams = chainman.GetConsensus();    const int height = nHeight >= 0 ? nHeight : block_index.nHeight;
 
     // BIP16 didn't become active until Apr 1 2012 (on mainnet, and
     // retroactively applied to testnet)

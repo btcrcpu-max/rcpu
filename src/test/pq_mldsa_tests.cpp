@@ -14,6 +14,7 @@ extern "C" {
 #include <script/script.h>
 #include <script/script_error.h>
 #include <util/strencodings.h>
+#include <validation.h>
 
 #include <test/util/setup_common.h>
 
@@ -177,6 +178,26 @@ BOOST_AUTO_TEST_CASE(pq_p2wsh_script_verification)
     const auto [tampered_ok, tampered_err] = verify(tampered);
     BOOST_CHECK(!tampered_ok);
     BOOST_CHECK(tampered_err == SCRIPT_ERR_PQ_SIGNATURE);
+}
+
+BOOST_AUTO_TEST_SUITE_END()
+
+BOOST_FIXTURE_TEST_SUITE(pq_regtest_tests, RegTestingSetup)
+
+BOOST_AUTO_TEST_CASE(regtest_pq_activation_at_500)
+{
+    const auto& consensus = Params().GetConsensus();
+    BOOST_CHECK_EQUAL(consensus.nPQActivationHeight, 500);
+    BOOST_CHECK_EQUAL(consensus.nCTSunsetHeight, 500);
+    BOOST_CHECK_EQUAL(consensus.nECDSASunsetHeight, 600);
+
+    const CBlockIndex* tip = m_node.chainman->ActiveChain().Tip();
+    BOOST_REQUIRE(tip != nullptr);
+
+    const unsigned int before = GetBlockScriptFlags(*tip, *m_node.chainman, 499);
+    const unsigned int at = GetBlockScriptFlags(*tip, *m_node.chainman, 500);
+    BOOST_CHECK((before & SCRIPT_VERIFY_PQ) == 0);
+    BOOST_CHECK((at & SCRIPT_VERIFY_PQ) != 0);
 }
 
 BOOST_AUTO_TEST_SUITE_END()
