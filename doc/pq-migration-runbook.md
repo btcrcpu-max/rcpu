@@ -55,6 +55,21 @@ CT outputs must be migrated with the CT wallet before `nCTSunsetHeight`.
 This runbook intentionally does not automate that path; using a transparent
 sweep on a CT output will fail.
 
+A candidate CT path is to use explicit `sendct` inputs and the PQ address as
+the recipient:
+
+```powershell
+rcpu-cli sendct `
+  '[{"txid":"<ct_txid>","vout":0}]' `
+  '{"<pq_address>": 1.0}'
+```
+
+Before relying on this, inspect the raw transaction and confirm the PQ output
+is explicit P2WSH, not a blinded output. This path has **not** been validated
+on a live wallet in this branch; it must be tested on regtest/testnet before
+mainnet activation. If the wallet cannot produce an explicit PQ output from a
+CT input, do not activate mainnet.
+
 ## 5. Activation constraints
 
 - regtest: 500 (test only)
