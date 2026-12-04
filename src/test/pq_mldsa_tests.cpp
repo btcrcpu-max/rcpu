@@ -311,3 +311,27 @@ BOOST_AUTO_TEST_CASE(mainnet_schedule_at_40000)
 }
 
 BOOST_AUTO_TEST_SUITE_END()
+
+struct PQTestnetSetup : public TestingSetup {
+    PQTestnetSetup() : TestingSetup{ChainType::RCPUTESTNET} {}
+};
+
+BOOST_FIXTURE_TEST_SUITE(pq_testnet_tests, PQTestnetSetup)
+
+BOOST_AUTO_TEST_CASE(testnet_schedule_at_35000)
+{
+    const auto& consensus = Params().GetConsensus();
+    BOOST_CHECK_EQUAL(consensus.nPQActivationHeight, 35000);
+    BOOST_CHECK_EQUAL(consensus.nCTSunsetHeight, 35000);
+    BOOST_CHECK_EQUAL(consensus.nECDSASunsetHeight, 45000);
+
+    const CBlockIndex* tip = m_node.chainman->ActiveChain().Tip();
+    BOOST_REQUIRE(tip != nullptr);
+
+    const unsigned int before = GetBlockScriptFlags(*tip, *m_node.chainman, 34999);
+    const unsigned int at = GetBlockScriptFlags(*tip, *m_node.chainman, 35000);
+    BOOST_CHECK((before & SCRIPT_VERIFY_PQ) == 0);
+    BOOST_CHECK((at & SCRIPT_VERIFY_PQ) != 0);
+}
+
+BOOST_AUTO_TEST_SUITE_END()
