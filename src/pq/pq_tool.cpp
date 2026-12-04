@@ -24,9 +24,12 @@ extern "C" {
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
+#include <functional>
 #include <iostream>
 #include <string>
 #include <vector>
+
+const std::function<std::string(const char*)> G_TRANSLATION_FUN = nullptr;
 
 namespace {
 
