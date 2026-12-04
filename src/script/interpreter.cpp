@@ -1273,10 +1273,11 @@ bool EvalScript(std::vector<std::vector<unsigned char> >& stack, const CScript& 
                         return set_error(serror, SCRIPT_ERR_PQ_SIGNATURE);
                     }
 
+                    const CScript script_code(pbegincodehash, pend);
                     if (!checker.CheckPQSignature(
                             Span<const unsigned char>{signature.data(), signature.size()},
                             Span<const unsigned char>{pubkey.data(), pubkey.size()},
-                            script, sigversion, execdata, serror)) {
+                            script_code, sigversion, execdata, serror)) {
                         return false;
                     }
 

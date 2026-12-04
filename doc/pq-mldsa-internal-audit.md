@@ -51,6 +51,10 @@ authorize mainnet or testnet activation.
    transactions remain replayable across both chains as before; after the
    ECDSA sunset the new chain rejects them. No new replay class was found,
    but this needs review alongside the migration tool.
+10. **Code-separator scriptCode:** the first version passed the whole
+    witness script to `CheckPQSignature`; it now passes
+    `CScript(pbegincodehash, pend)`, matching `EvalChecksigPreTapscript`.
+    This matters if a PQ opcode is used after `OP_CODESEPARATOR`.
 
 ## Release gates
 
