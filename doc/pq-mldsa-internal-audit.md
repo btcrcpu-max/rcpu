@@ -55,6 +55,13 @@ authorize mainnet or testnet activation.
     witness script to `CheckPQSignature`; it now passes
     `CScript(pbegincodehash, pend)`, matching `EvalChecksigPreTapscript`.
     This matters if a PQ opcode is used after `OP_CODESEPARATOR`.
+11. **CT migration gap (blocking for mainnet):** `sweep-to-pq.ps1` handles
+    transparent UTXOs only. At `nCTSunsetHeight` old confidential outputs
+    freeze. There is no tested CT-to-PQ migration path in this branch. Do
+    not activate mainnet until either a CT migration tool exists or the CT
+    sunset is deliberately moved with a reviewed plan.
+12. **Testnet tip check:** the 35000 testnet schedule must be compared with
+    the live testnet tip before release. If it is already past, move it.
 
 ## Release gates
 
