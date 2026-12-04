@@ -148,6 +148,10 @@ enum : uint32_t {
     // !RCPU
     // Use of dead code patterns are non-standard
     SCRIPT_VERIFY_DISCOURAGE_ORDINALS = (1U << 21),
+
+    // Enable the PQ transparent-output opcode. Not part of the standard
+    // flags until the activation height is wired by consensus.
+    SCRIPT_VERIFY_PQ = (1U << 22),
     // !RCPU END
 
     // Constants to point to the highest flag in use. Add new flags above this line.
@@ -281,6 +285,11 @@ public:
         return false;
     }
 
+    virtual bool CheckPQSignature(Span<const unsigned char> sig, Span<const unsigned char> pubkey, const CScript& scriptCode, SigVersion sigversion, ScriptExecutionData& execdata, ScriptError* serror = nullptr) const
+    {
+        return false;
+    }
+
     virtual bool CheckLockTime(const CScriptNum& nLockTime) const
     {
          return false;
@@ -326,6 +335,7 @@ public:
     GenericTransactionSignatureChecker(const T* txToIn, unsigned int nInIn, const CAmount& amountIn, const PrecomputedTransactionData& txdataIn, MissingDataBehavior mdb) : txTo(txToIn), m_mdb(mdb), nIn(nInIn), amount(amountIn), txdata(&txdataIn) {}
     bool CheckECDSASignature(const std::vector<unsigned char>& scriptSig, const std::vector<unsigned char>& vchPubKey, const CScript& scriptCode, SigVersion sigversion) const override;
     bool CheckSchnorrSignature(Span<const unsigned char> sig, Span<const unsigned char> pubkey, SigVersion sigversion, ScriptExecutionData& execdata, ScriptError* serror = nullptr) const override;
+    bool CheckPQSignature(Span<const unsigned char> sig, Span<const unsigned char> pubkey, const CScript& scriptCode, SigVersion sigversion, ScriptExecutionData& execdata, ScriptError* serror = nullptr) const override;
     bool CheckLockTime(const CScriptNum& nLockTime) const override;
     bool CheckSequence(const CScriptNum& nSequence) const override;
 };
@@ -349,6 +359,11 @@ public:
     bool CheckSchnorrSignature(Span<const unsigned char> sig, Span<const unsigned char> pubkey, SigVersion sigversion, ScriptExecutionData& execdata, ScriptError* serror = nullptr) const override
     {
         return m_checker.CheckSchnorrSignature(sig, pubkey, sigversion, execdata, serror);
+    }
+
+    bool CheckPQSignature(Span<const unsigned char> sig, Span<const unsigned char> pubkey, const CScript& scriptCode, SigVersion sigversion, ScriptExecutionData& execdata, ScriptError* serror = nullptr) const override
+    {
+        return m_checker.CheckPQSignature(sig, pubkey, scriptCode, sigversion, execdata, serror);
     }
 
     bool CheckLockTime(const CScriptNum& nLockTime) const override
