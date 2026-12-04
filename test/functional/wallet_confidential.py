@@ -332,13 +332,13 @@ class WalletConfidentialTest(BitcoinTestFramework):
         assert any(vout["value"] == 0 for vout in decoded["vout"]), decoded
         self.sync_all()
 
-        # ---- 7f. sendall to a bare address must fail closed; confidential target works ----
+        # ---- 7f. sendall to a bare address now uses zero-value change ----
         # Regression for the reported wallet bug: sendall counted confidential
         # (blinded) inputs as 0, so a wallet whose UTXOs were confidential
         # always failed with "Total value of UTXO pool too low". sendall now
-        # resolves real values, but an explicit bare target with no change is
-        # still rejected by M-3 rather than silently reducing the payee.
-        self.log.info("sendall sweeps a confidential-only wallet")
+        # resolves real values, and an exact explicit target gets a zero-value
+        # confidential balancing change instead of the old M-3 rejection.
+        self.log.info("sendall sweeps a confidential-only wallet to a bare address")
         node.createwallet(wallet_name="sweepall", descriptors=True)
         sweepall = node.get_wallet_rpc("sweepall")
         sweepall_conf = sweepall.getnewaddress("", "confidential")
@@ -346,11 +346,17 @@ class WalletConfidentialTest(BitcoinTestFramework):
         mixer.sendtoaddress(sweepall_conf, Decimal("0.2"))
         self.generatetoaddress(node, 1, mixer.getnewaddress("", "bech32"))
         assert_equal(sweepall.getbalance(), Decimal("0.2"))
-        assert_raises_rpc_error(
-            -4,
-            "Confidential inputs cannot pay an explicit recipient without a confidential change output",
-            sweepall.sendall, [mixer.getnewaddress("", "bech32")],
-        )
+        bare_sweep_res = sweepall.sendall([mixer.getnewaddress("", "bech32")])
+        assert_equal(bare_sweep_res["complete"], True)
+        bare_sweep_tx = sweepall.gettransaction(bare_sweep_res["txid"])
+        assert any(o["value"] == 0 for o in bare_sweep_tx["vout"]), bare_sweep_tx
+        self.generatetoaddress(node, 1, mixer.getnewaddress("", "bech32"))
+        assert_equal(sweepall.getbalance(), Decimal("0"))
+
+        # Fund the same wallet again for the confidential-target sweep.
+        mixer.sendtoaddress(sweepall_conf, Decimal("0.2"))
+        self.generatetoaddress(node, 1, mixer.getnewaddress("", "bech32"))
+        assert_equal(sweepall.getbalance(), Decimal("0.2"))
         # Sweep to a confidential address: the payee output itself is blinded,
         # so the wallet can balance without an explicit M-3 fallback.
         sweep_conf_res = sweepall.sendall([mixer.getnewaddress("", "confidential")])
