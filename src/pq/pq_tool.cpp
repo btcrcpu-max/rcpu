@@ -29,7 +29,7 @@ extern "C" {
 #include <string>
 #include <vector>
 
-const std::function<std::string(const char*)> G_TRANSLATION_FUN = nullptr;
+extern const std::function<std::string(const char*)> G_TRANSLATION_FUN = nullptr;
 
 namespace {
 
