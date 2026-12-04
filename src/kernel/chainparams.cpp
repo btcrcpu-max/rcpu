@@ -582,6 +582,11 @@ public:
         // RCPU audit 2026-11-08: exercise the strict CT rules in regtest from
         // genesis; mainnet schedules them at nCTStrictRulesHeight.
         consensus.nCTStrictRulesHeight = 0;
+        // PQ test schedule: only regtest activates. Mainnet/testnet remain
+        // INT_MAX until the ML-DSA audit and ecosystem upgrade.
+        consensus.nPQActivationHeight = 500;
+        consensus.nCTSunsetHeight = 500;
+        consensus.nECDSASunsetHeight = 600;
         consensus.nRandomXEpochDuration = 24 * 60 * 60;     // one day
         // !RCPU (dual-algo): regtest activates dual-algo early (height 150) so
         // unit and functional tests exercise both algorithms. Difficulty is
