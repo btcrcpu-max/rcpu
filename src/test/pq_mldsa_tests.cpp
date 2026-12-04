@@ -355,9 +355,8 @@ BOOST_AUTO_TEST_CASE(pq_spend_at_regtest_block_500)
 
     // Fund a P2WSH PQ output at height 101.
     const CAmount pq_amount = 1 * COIN;
-    auto tx1 = CreateValidTransaction(
-        {m_coinbase_txns[0]}, {COutPoint(m_coinbase_txns[0]->GetHash(), 0)},
-        1, coinbaseKey, pq_spk, pq_amount, /*submit=*/false).first;
+    auto tx1 = CreateValidMempoolTransaction(
+        m_coinbase_txns[0], 0, 1, coinbaseKey, pq_spk, pq_amount, /*submit=*/false);
     const CBlock block1 = CreateAndProcessBlock({tx1}, CScript() << OP_TRUE);
     BOOST_REQUIRE_EQUAL(block1.vtx.size(), 2);
     BOOST_REQUIRE_EQUAL(m_node.chainman->ActiveChain().Height(), 101);
