@@ -462,6 +462,12 @@ consensus.fPowRandomX = true;
         // RCPU audit 2026-11-08: exercise the stricter CT rules on testnet
         // from genesis; mainnet uses a scheduled height.
         consensus.nCTStrictRulesHeight = 0;
+        // Provisional testnet schedule: PQ/CT at 100000, ECDSA ten thousand
+        // blocks later. Testnet only; mainnet stays INT_MAX until the ML-DSA
+        // audit and a separate release decision.
+        consensus.nPQActivationHeight = 100000;
+        consensus.nCTSunsetHeight = 100000;
+        consensus.nECDSASunsetHeight = 110000;
         // RCPU (P1-1): testnet uses the canonical 112-byte hash domain from
         // genesis height (byte-identical to the legacy domain).
         g_isRandomX = true; // !RCPU: 112-byte RCPU header from genesis on
