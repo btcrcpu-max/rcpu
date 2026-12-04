@@ -55,13 +55,13 @@ authorize mainnet or testnet activation.
     witness script to `CheckPQSignature`; it now passes
     `CScript(pbegincodehash, pend)`, matching `EvalChecksigPreTapscript`.
     This matters if a PQ opcode is used after `OP_CODESEPARATOR`.
-11. **CT migration gap (blocking for mainnet):** `sweep-to-pq.ps1` handles
-    transparent UTXOs only. At `nCTSunsetHeight` old confidential outputs
-    freeze. The wallet currently rejects a confidential input paying only an
-    explicit recipient without confidential change (M-3), so an exact final
-    CT-to-PQ sweep fails closed and residual change has no complete migration
-    path. Do not activate mainnet until either a reviewed exact CT-to-PQ
-    spend or a deliberately moved CT sunset exists.
+11. **CT migration path:** `sweep-to-pq.ps1` handles transparent UTXOs only.
+    At `nCTSunsetHeight` old confidential outputs freeze. The wallet now
+    supports an exact confidential-input to explicit-PQ spend by adding a
+    zero-value confidential balancing change; `wallet_confidential.py` covers
+    the explicit-recipient case. The remaining operational requirement is to
+    run the CT sweep on testnet and confirm the decoded PQ output is explicit
+    P2WSH before mainnet.
 12. **Testnet tip check:** the 35000 testnet schedule must be compared with
     the live testnet tip before release. If it is already past, move it.
 

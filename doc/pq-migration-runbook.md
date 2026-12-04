@@ -55,31 +55,21 @@ CT outputs must be migrated with the CT wallet before `nCTSunsetHeight`.
 This runbook intentionally does not automate that path; using a transparent
 sweep on a CT output will fail.
 
-A candidate CT path is to use `send` with the PQ address as an explicit
-recipient and a **confidential change address**:
+The current wallet now supports an exact confidential-input to explicit-PQ
+spend: it adds a **zero-value confidential change output** to carry the input
+blind, so the recipient is not reduced and the Pedersen tally balances. The
+regtest wallet test `wallet_confidential.py` covers this path with a bare
+explicit recipient; the same explicit-P2WSH path applies to a PQ address.
+
+For a CT sweep:
 
 ```text
 send outputs=[{pq_address: amount}] options={change_address: <confidential change>}
 ```
 
-The current wallet rejects a confidential input paying only an explicit
-recipient when there is no confidential change (`M-3`: "Confidential inputs
-cannot pay an explicit recipient without a confidential change output").
-That means:
-
-- a partial sweep can work only if it leaves confidential change;
-- the final exact sweep of the residual CT change fails closed;
-- the residual would freeze at `nCTSunsetHeight`.
-
-Therefore CT migration is **not complete** with the current wallet. Do not
-activate mainnet until either:
-
-1. the wallet supports a reviewed exact confidential-input to explicit-PQ
-   spend, or
-2. the CT sunset is deliberately moved with a reviewed plan.
-
-Do not use `sendct` as a blind exact-sweep command; verify the change path on
-regtest first.
+Keep a confidential change address available for partial sweeps. The final
+exact sweep creates only the zero-value balancing change. Confirm the PQ
+output is explicit P2WSH in the decoded transaction before broadcast.
 
 ## 5. Activation constraints
 
