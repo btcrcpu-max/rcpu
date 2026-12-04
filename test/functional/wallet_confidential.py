@@ -313,12 +313,11 @@ class WalletConfidentialTest(BitcoinTestFramework):
             options={"change_address": bech32_addr},
         )
 
-        # ---- 7e. Exact spend to a bare address must fail closed ----
-        # M-3: a confidential input paying an explicit recipient with no
-        # change has no blinded output to absorb the input's blind factor.
-        # The old wallet injected a dust output funded by silently reducing
-        # the payee; now it returns a clear error instead.
-        self.log.info("Exact spend from a confidential UTXO to a bare address fails closed")
+        # ---- 7e. Exact spend to a bare address must succeed with zero change ----
+        # M-3 used to reject a confidential input paying an explicit recipient
+        # with no change. The wallet now adds a zero-value confidential change
+        # output, which balances the input blind without reducing the recipient.
+        self.log.info("Exact spend from a confidential UTXO to a bare address uses zero-value confidential change")
         self.restart_node(0, extra_args=["-changetype=confidential"])
         node.loadwallet("mixer")
         mixer = node.get_wallet_rpc("mixer")
@@ -328,11 +327,9 @@ class WalletConfidentialTest(BitcoinTestFramework):
         mixer.sendtoaddress(sweeper_conf, Decimal("0.2"))
         self.generatetoaddress(node, 1, mixer.getnewaddress("", "bech32"))
         assert_equal(sweeper.getbalance(), Decimal("0.2"))
-        assert_raises_rpc_error(
-            -6,
-            "Confidential inputs cannot pay an explicit recipient without a confidential change output",
-            sweeper.sendtoaddress, bech32_addr, Decimal("0.2"), "", "", True,
-        )
+        txid = sweeper.sendtoaddress(bech32_addr, Decimal("0.2"), "", "", True)
+        decoded = sweeper.gettransaction(txid)
+        assert any(vout["value"] == 0 for vout in decoded["vout"]), decoded
         self.sync_all()
 
         # ---- 7f. sendall to a bare address must fail closed; confidential target works ----

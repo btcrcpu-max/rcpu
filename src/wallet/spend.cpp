@@ -1460,6 +1460,18 @@ CTxOut txout(recipient.nAmount, GetScriptForDestination(recipient.dest));
         change_pos = std::nullopt;
     }
 
+    // Exact confidential-input -> explicit-output spend. There is no value
+    // change, but a non-zero input blind still needs a blinded output to
+    // balance the Pedersen tally. Add a zero-value confidential change output
+    // using the change key we already reserved. This is what makes an exact
+    // CT -> PQ P2WSH sweep possible without reducing the recipient.
+    if (change_amount == 0 && change_blinded && !has_conf_recipient && change_key_dest.has_value() &&
+        !scriptChange.empty()) {
+        const size_t zero_change_pos = change_pos.value_or(txNew.vout.size());
+        txNew.vout.insert(txNew.vout.begin() + zero_change_pos, CTxOut(0, scriptChange));
+        change_pos = zero_change_pos;
+    }
+
     // Shuffle selected coins and fill in final vin
     if (coin_control.HasSelected() && coin_control.HasSelectedOrder()) {
         // When there are preselected inputs, we need to move them to be the first UTXOs
