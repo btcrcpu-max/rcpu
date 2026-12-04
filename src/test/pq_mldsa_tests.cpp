@@ -8,6 +8,7 @@ extern "C" {
 #include <pq/mldsa65/api.h>
 }
 
+#include <chainparams.h>
 #include <crypto/sha256.h>
 #include <primitives/transaction.h>
 #include <script/interpreter.h>
