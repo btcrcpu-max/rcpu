@@ -201,4 +201,67 @@ BOOST_AUTO_TEST_CASE(regtest_pq_activation_at_500)
     BOOST_CHECK((at & SCRIPT_VERIFY_PQ) != 0);
 }
 
+BOOST_AUTO_TEST_CASE(regtest_500_pq_spend_gate)
+{
+    std::vector<unsigned char> pk(pq::MLDSA65_PUBKEY_SIZE);
+    std::vector<unsigned char> sk(PQCLEAN_MLDSA65_CLEAN_CRYPTO_SECRETKEYBYTES);
+    BOOST_REQUIRE_EQUAL(PQCLEAN_MLDSA65_CLEAN_crypto_sign_keypair(pk.data(), sk.data()), 0);
+
+    uint256 pk_hash;
+    CSHA256().Write(pk.data(), pk.size()).Finalize(pk_hash.begin());
+    const CScript witness_script = CScript() << ToByteVector(pk_hash) << OP_CHECKPQCSIG;
+    uint256 script_hash;
+    CSHA256().Write(witness_script.data(), witness_script.size()).Finalize(script_hash.begin());
+    const CScript script_pubkey = CScript() << OP_0 << ToByteVector(script_hash);
+
+    CMutableTransaction mtx;
+    mtx.nVersion = 2;
+    mtx.vin.emplace_back(COutPoint(TxidFromString("0x9200"), 0));
+    mtx.vout.emplace_back(1000, CScript() << OP_TRUE);
+    const CTransaction unsigned_tx{mtx};
+    PrecomputedTransactionData unsigned_txdata(unsigned_tx);
+    const uint256 sighash = SignatureHash(witness_script, unsigned_tx, 0, SIGHASH_ALL, 1000,
+                                          SigVersion::WITNESS_V0, &unsigned_txdata);
+
+    const std::vector<unsigned char> context{'R', 'C', 'P', 'U', '-', 'P', 'Q', '-', 'T', 'X', '-', 'v', '1'};
+    std::vector<unsigned char> signature(pq::MLDSA65_SIGNATURE_SIZE);
+    size_t signature_len{0};
+    BOOST_REQUIRE_EQUAL(PQCLEAN_MLDSA65_CLEAN_crypto_sign_signature_ctx(
+                            signature.data(), &signature_len,
+                            sighash.begin(), sighash.size(),
+                            context.data(), context.size(), sk.data()),
+                        0);
+    BOOST_REQUIRE_EQUAL(signature_len, signature.size());
+
+    CScriptWitness witness;
+    const auto append_shards = [&](const std::vector<unsigned char>& data) {
+        for (size_t offset = 0; offset < data.size(); offset += 80) {
+            const size_t count = std::min<size_t>(80, data.size() - offset);
+            witness.stack.emplace_back(data.begin() + offset, data.begin() + offset + count);
+        }
+    };
+    append_shards(pk);
+    append_shards(signature);
+    witness.stack.emplace_back(witness_script.begin(), witness_script.end());
+
+    const CBlockIndex* tip = m_node.chainman->ActiveChain().Tip();
+    BOOST_REQUIRE(tip != nullptr);
+    const unsigned int before = GetBlockScriptFlags(*tip, *m_node.chainman, 499);
+    const unsigned int at = GetBlockScriptFlags(*tip, *m_node.chainman, 500);
+
+    const auto verify = [&](unsigned int flags, ScriptError& err) {
+        const CTransaction tx{mtx};
+        PrecomputedTransactionData txdata(tx);
+        const TransactionSignatureChecker checker(&tx, 0, 1000, txdata, MissingDataBehavior::FAIL);
+        return VerifyScript(CScript(), script_pubkey, &witness, flags, checker, &err);
+    };
+
+    ScriptError before_err{};
+    BOOST_CHECK(!verify(before, before_err));
+    BOOST_CHECK(before_err == SCRIPT_ERR_BAD_OPCODE);
+
+    ScriptError at_err{};
+    BOOST_CHECK_MESSAGE(verify(at, at_err), ScriptErrorString(at_err));
+}
+
 BOOST_AUTO_TEST_SUITE_END()
