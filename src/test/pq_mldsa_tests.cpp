@@ -291,3 +291,23 @@ BOOST_AUTO_TEST_CASE(regtest_500_pq_spend_gate)
 }
 
 BOOST_AUTO_TEST_SUITE_END()
+
+BOOST_FIXTURE_TEST_SUITE(pq_mainnet_tests, TestingSetup)
+
+BOOST_AUTO_TEST_CASE(mainnet_schedule_at_40000)
+{
+    const auto& consensus = Params().GetConsensus();
+    BOOST_CHECK_EQUAL(consensus.nPQActivationHeight, 40000);
+    BOOST_CHECK_EQUAL(consensus.nCTSunsetHeight, 40000);
+    BOOST_CHECK_EQUAL(consensus.nECDSASunsetHeight, 145120);
+
+    const CBlockIndex* tip = m_node.chainman->ActiveChain().Tip();
+    BOOST_REQUIRE(tip != nullptr);
+
+    const unsigned int before = GetBlockScriptFlags(*tip, *m_node.chainman, 39999);
+    const unsigned int at = GetBlockScriptFlags(*tip, *m_node.chainman, 40000);
+    BOOST_CHECK((before & SCRIPT_VERIFY_PQ) == 0);
+    BOOST_CHECK((at & SCRIPT_VERIFY_PQ) != 0);
+}
+
+BOOST_AUTO_TEST_SUITE_END()
