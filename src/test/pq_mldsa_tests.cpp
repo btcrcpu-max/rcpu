@@ -179,6 +179,32 @@ BOOST_AUTO_TEST_CASE(pq_p2wsh_script_verification)
     const auto [tampered_ok, tampered_err] = verify(tampered);
     BOOST_CHECK(!tampered_ok);
     BOOST_CHECK(tampered_err == SCRIPT_ERR_PQ_SIGNATURE);
+
+    // Truncated and extended signatures must fail the exact-size check.
+    const auto [truncated_ok, truncated_err] = verify(
+        std::vector<unsigned char>(signature.begin(), signature.end() - 1));
+    BOOST_CHECK(!truncated_ok);
+    BOOST_CHECK(truncated_err == SCRIPT_ERR_PQ_SIGNATURE);
+
+    std::vector<unsigned char> extended = signature;
+    extended.push_back(0x00);
+    const auto [extended_ok, extended_err] = verify(extended);
+    BOOST_CHECK(!extended_ok);
+    BOOST_CHECK(extended_err == SCRIPT_ERR_PQ_SIGNATURE);
+
+    // 41 signature shards + 25 pubkey shards leaves the opcode one item short.
+    const auto [short_ok, short_err] = verify(
+        std::vector<unsigned char>(signature.begin(), signature.begin() + 41 * 80));
+    BOOST_CHECK(!short_ok);
+    BOOST_CHECK(short_err == SCRIPT_ERR_INVALID_STACK_OPERATION);
+
+    // Context is part of the domain separation.
+    const std::vector<unsigned char> wrong_context{'R', 'C', 'P', 'U', '-', 'P', 'Q', '-', 'T', 'X', '-', 'v', '2'};
+    BOOST_CHECK(!pq::VerifyMLDSA65(
+        Span<const unsigned char>{pk.data(), pk.size()},
+        Span<const unsigned char>{signature.data(), signature.size()},
+        Span<const unsigned char>{sighash.begin(), sighash.size()},
+        Span<const unsigned char>{wrong_context.data(), wrong_context.size()}));
 }
 
 BOOST_AUTO_TEST_SUITE_END()
