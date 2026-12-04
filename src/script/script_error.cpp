@@ -119,6 +119,8 @@ std::string ScriptErrorString(const ScriptError serror)
         // !RCPU
         case SCRIPT_ERR_ORDINALS:
             return "Ordinals pattern detected";
+        case SCRIPT_ERR_PQ_SIGNATURE:
+            return "Invalid ML-DSA PQ signature";
         // !RCPU END
         case SCRIPT_ERR_UNKNOWN_ERROR:
         case SCRIPT_ERR_ERROR_COUNT:

@@ -651,6 +651,17 @@ libbitcoin_consensus_a_SOURCES = \
   primitives/confidential.h \
   primitives/transaction.cpp \
   primitives/transaction.h \
+  pq/mldsa65/fips202.c \
+  pq/mldsa65/mldsa65.cpp \
+  pq/mldsa65/ntt.c \
+  pq/mldsa65/packing.c \
+  pq/mldsa65/poly.c \
+  pq/mldsa65/polyvec.c \
+  pq/mldsa65/randombytes.c \
+  pq/mldsa65/reduce.c \
+  pq/mldsa65/rounding.c \
+  pq/mldsa65/sign.c \
+  pq/mldsa65/symmetric-shake.c \
   pubkey.cpp \
   pubkey.h \
   script/bitcoinconsensus.cpp \
