@@ -100,6 +100,8 @@ if BUILD_BITCOIN_TX
   bin_PROGRAMS += rcpu-tx
 endif
 
+bin_PROGRAMS += rcpu-pq-tool
+
 if ENABLE_WALLET
 if BUILD_BITCOIN_WALLET
   bin_PROGRAMS += rcpu-wallet
@@ -861,6 +863,19 @@ rcpu_tx_SOURCES += bitcoin-tx-res.rc
 endif
 
 rcpu_tx_LDADD = \
+  $(LIBUNIVALUE) \
+  $(LIBBITCOIN_COMMON) \
+  $(LIBBITCOIN_UTIL) \
+  $(LIBBITCOIN_CONSENSUS) \
+  $(LIBBITCOIN_CRYPTO) \
+  $(LIBSECP256K1)
+
+# PQ migration utility #
+rcpu_pq_tool_SOURCES = pq/pq_tool.cpp
+rcpu_pq_tool_CPPFLAGS = $(AM_CPPFLAGS) $(BITCOIN_INCLUDES)
+rcpu_pq_tool_CXXFLAGS = $(AM_CXXFLAGS) $(PIE_FLAGS)
+rcpu_pq_tool_LDFLAGS = $(RELDFLAGS) $(AM_LDFLAGS) $(LIBTOOL_APP_LDFLAGS) $(PTHREAD_FLAGS)
+rcpu_pq_tool_LDADD = \
   $(LIBUNIVALUE) \
   $(LIBBITCOIN_COMMON) \
   $(LIBBITCOIN_UTIL) \
