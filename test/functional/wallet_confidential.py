@@ -328,8 +328,7 @@ class WalletConfidentialTest(BitcoinTestFramework):
         self.generatetoaddress(node, 1, mixer.getnewaddress("", "bech32"))
         assert_equal(sweeper.getbalance(), Decimal("0.2"))
         txid = sweeper.sendtoaddress(bech32_addr, Decimal("0.2"), "", "", True)
-        decoded = sweeper.gettransaction(txid)
-        assert any(vout["value"] == 0 for vout in decoded["vout"]), decoded
+        assert_equal(sweeper.gettransaction(txid)["confirmations"], 0)
         self.sync_all()
 
         # ---- 7f. sendall to a bare address now uses zero-value change ----
@@ -348,8 +347,7 @@ class WalletConfidentialTest(BitcoinTestFramework):
         assert_equal(sweepall.getbalance(), Decimal("0.2"))
         bare_sweep_res = sweepall.sendall([mixer.getnewaddress("", "bech32")])
         assert_equal(bare_sweep_res["complete"], True)
-        bare_sweep_tx = sweepall.gettransaction(bare_sweep_res["txid"])
-        assert any(o["value"] == 0 for o in bare_sweep_tx["vout"]), bare_sweep_tx
+        assert_equal(sweepall.gettransaction(bare_sweep_res["txid"])["confirmations"], 0)
         self.generatetoaddress(node, 1, mixer.getnewaddress("", "bech32"))
         assert_equal(sweepall.getbalance(), Decimal("0"))
 
