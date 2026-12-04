@@ -55,20 +55,31 @@ CT outputs must be migrated with the CT wallet before `nCTSunsetHeight`.
 This runbook intentionally does not automate that path; using a transparent
 sweep on a CT output will fail.
 
-A candidate CT path is to use explicit `sendct` inputs and the PQ address as
-the recipient:
+A candidate CT path is to use `send` with the PQ address as an explicit
+recipient and a **confidential change address**:
 
-```powershell
-rcpu-cli sendct `
-  '[{"txid":"<ct_txid>","vout":0}]' `
-  '{"<pq_address>": 1.0}'
+```text
+send outputs=[{pq_address: amount}] options={change_address: <confidential change>}
 ```
 
-Before relying on this, inspect the raw transaction and confirm the PQ output
-is explicit P2WSH, not a blinded output. This path has **not** been validated
-on a live wallet in this branch; it must be tested on regtest/testnet before
-mainnet activation. If the wallet cannot produce an explicit PQ output from a
-CT input, do not activate mainnet.
+The current wallet rejects a confidential input paying only an explicit
+recipient when there is no confidential change (`M-3`: "Confidential inputs
+cannot pay an explicit recipient without a confidential change output").
+That means:
+
+- a partial sweep can work only if it leaves confidential change;
+- the final exact sweep of the residual CT change fails closed;
+- the residual would freeze at `nCTSunsetHeight`.
+
+Therefore CT migration is **not complete** with the current wallet. Do not
+activate mainnet until either:
+
+1. the wallet supports a reviewed exact confidential-input to explicit-PQ
+   spend, or
+2. the CT sunset is deliberately moved with a reviewed plan.
+
+Do not use `sendct` as a blind exact-sweep command; verify the change path on
+regtest first.
 
 ## 5. Activation constraints
 

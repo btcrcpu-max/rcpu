@@ -57,9 +57,11 @@ authorize mainnet or testnet activation.
     This matters if a PQ opcode is used after `OP_CODESEPARATOR`.
 11. **CT migration gap (blocking for mainnet):** `sweep-to-pq.ps1` handles
     transparent UTXOs only. At `nCTSunsetHeight` old confidential outputs
-    freeze. There is no tested CT-to-PQ migration path in this branch. Do
-    not activate mainnet until either a CT migration tool exists or the CT
-    sunset is deliberately moved with a reviewed plan.
+    freeze. The wallet currently rejects a confidential input paying only an
+    explicit recipient without confidential change (M-3), so an exact final
+    CT-to-PQ sweep fails closed and residual change has no complete migration
+    path. Do not activate mainnet until either a reviewed exact CT-to-PQ
+    spend or a deliberately moved CT sunset exists.
 12. **Testnet tip check:** the 35000 testnet schedule must be compared with
     the live testnet tip before release. If it is already past, move it.
 
