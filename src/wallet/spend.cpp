@@ -1765,7 +1765,13 @@ CTxOut txout(recipient.nAmount, GetScriptForDestination(recipient.dest));
                 if (change_pos && *change_pos == vi) {
                     if (change_key_dest) {
                         pubkey = change_key;
-                        vout_addr[vi] = EncodeDestination(*change_key_dest);
+                        // A zero-value balancing change has no sender-visible
+                        // amount/address worth persisting; omitting it also
+                        // keeps the vout_addr_N/vout_amount_N map in sync with
+                        // the RPC result schema.
+                        if (!(txNew.vout[vi].nValue.IsExplicit() && txNew.vout[vi].nValue.GetAmount() == 0)) {
+                            vout_addr[vi] = EncodeDestination(*change_key_dest);
+                        }
                     }
                 } else {
                     const size_t ri = vi - (change_pos && *change_pos < vi ? 1 : 0);
