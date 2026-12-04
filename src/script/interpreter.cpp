@@ -6,9 +6,11 @@
 
 #include <script/interpreter.h>
 
+#include <algorithm>
 #include <crypto/ripemd160.h>
 #include <crypto/sha1.h>
 #include <crypto/sha256.h>
+#include <pq/mldsa65/mldsa65.h>
 #include <pubkey.h>
 #include <script/script.h>
 #include <uint256.h>
@@ -1232,6 +1234,58 @@ bool EvalScript(std::vector<std::vector<unsigned char> >& stack, const CScript& 
                 }
                 break;
 
+                case OP_CHECKPQCSIG:
+                {
+                    if (!(flags & SCRIPT_VERIFY_PQ)) {
+                        return set_error(serror, SCRIPT_ERR_BAD_OPCODE);
+                    }
+                    if (stack.size() != 68) {
+                        return set_error(serror, SCRIPT_ERR_INVALID_STACK_OPERATION);
+                    }
+                    const size_t first = stack.size() - 68;
+                    const valtype& pk_hash = stack.back();
+                    if (pk_hash.size() != 32) {
+                        return set_error(serror, SCRIPT_ERR_PUSH_SIZE);
+                    }
+
+                    valtype pubkey;
+                    valtype signature;
+                    pubkey.reserve(pq::MLDSA65_PUBKEY_SIZE);
+                    signature.reserve(pq::MLDSA65_SIGNATURE_SIZE);
+                    for (size_t i = 0; i < 25; ++i) {
+                        const valtype& shard = stack[first + i];
+                        if (shard.size() > 80) return set_error(serror, SCRIPT_ERR_PUSH_SIZE);
+                        pubkey.insert(pubkey.end(), shard.begin(), shard.end());
+                    }
+                    for (size_t i = 25; i < 67; ++i) {
+                        const valtype& shard = stack[first + i];
+                        if (shard.size() > 80) return set_error(serror, SCRIPT_ERR_PUSH_SIZE);
+                        signature.insert(signature.end(), shard.begin(), shard.end());
+                    }
+                    if (pubkey.size() != pq::MLDSA65_PUBKEY_SIZE ||
+                        signature.size() != pq::MLDSA65_SIGNATURE_SIZE) {
+                        return set_error(serror, SCRIPT_ERR_PQ_SIGNATURE);
+                    }
+
+                    uint256 computed_hash;
+                    CSHA256().Write(pubkey.data(), pubkey.size()).Finalize(computed_hash.begin());
+                    if (!std::equal(computed_hash.begin(), computed_hash.end(), pk_hash.begin())) {
+                        return set_error(serror, SCRIPT_ERR_PQ_SIGNATURE);
+                    }
+
+                    const CScript script_code(pbegincodehash, pend);
+                    if (!checker.CheckPQSignature(
+                            Span<const unsigned char>{signature.data(), signature.size()},
+                            Span<const unsigned char>{pubkey.data(), pubkey.size()},
+                            script_code, sigversion, execdata, serror)) {
+                        return false;
+                    }
+
+                    stack.erase(stack.begin() + first, stack.end());
+                    stack.push_back(vchTrue);
+                }
+                break;
+
                 default:
                     return set_error(serror, SCRIPT_ERR_BAD_OPCODE);
             }
@@ -1801,6 +1855,23 @@ bool GenericTransactionSignatureChecker<T>::CheckSchnorrSignature(Span<const uns
         return set_error(serror, SCRIPT_ERR_SCHNORR_SIG_HASHTYPE);
     }
     if (!VerifySchnorrSignature(sig, pubkey, sighash)) return set_error(serror, SCRIPT_ERR_SCHNORR_SIG);
+    return true;
+}
+
+template <class T>
+bool GenericTransactionSignatureChecker<T>::CheckPQSignature(Span<const unsigned char> sig, Span<const unsigned char> pubkey, const CScript& scriptCode, SigVersion sigversion, ScriptExecutionData& execdata, ScriptError* serror) const
+{
+    if (sigversion != SigVersion::WITNESS_V0) return set_error(serror, SCRIPT_ERR_PQ_SIGNATURE);
+    if (sig.size() != pq::MLDSA65_SIGNATURE_SIZE || pubkey.size() != pq::MLDSA65_PUBKEY_SIZE) {
+        return set_error(serror, SCRIPT_ERR_PQ_SIGNATURE);
+    }
+    static constexpr unsigned char context_bytes[]{"RCPU-PQ-TX-v1"};
+    const Span<const unsigned char> context{context_bytes, sizeof(context_bytes) - 1};
+    const uint256 sighash = SignatureHash(scriptCode, *txTo, nIn, SIGHASH_ALL, amount, sigversion, txdata, &m_sighash_cache);
+    const Span<const unsigned char> message{sighash.begin(), sighash.size()};
+    if (!pq::VerifyMLDSA65(pubkey, sig, message, context)) {
+        return set_error(serror, SCRIPT_ERR_PQ_SIGNATURE);
+    }
     return true;
 }
 

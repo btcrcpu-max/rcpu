@@ -313,6 +313,14 @@ consensus.fPowRandomX = true;
         // activation 2026-11-15). Recompute on release day if tip moves:
         // H = final_tip + 2016.
         consensus.nCTStrictRulesHeight = 27326;
+        // PQ schedule: H=40000 (tip at schedule time was 33177; ~47 days at
+        // 10-minute blocks). CT freezes at H; ECDSA gets the full two-year
+        // window, 105120 blocks, so ECDSA freezes at 145120.
+        // This is a hard deadline: if the ML-DSA audit or wallet work is not
+        // ready, move H forward before the chain reaches it.
+        consensus.nPQActivationHeight = 40000;
+        consensus.nCTSunsetHeight = 40000;
+        consensus.nECDSASunsetHeight = 145120;
         // RCPU (P1-1): canonical hash domain is byte-identical to the live
         // raw-memory domain (static_asserts in primitives/block.h), so no
         // consensus change occurs at this height; it is the versioning guard
@@ -462,6 +470,12 @@ consensus.fPowRandomX = true;
         // RCPU audit 2026-11-08: exercise the stricter CT rules on testnet
         // from genesis; mainnet uses a scheduled height.
         consensus.nCTStrictRulesHeight = 0;
+        // Provisional testnet schedule: PQ/CT at 35000, ECDSA ten thousand
+        // blocks later. Testnet runs ahead of mainnet (40000); if its tip is
+        // already at or above this height, move it forward before release.
+        consensus.nPQActivationHeight = 35000;
+        consensus.nCTSunsetHeight = 35000;
+        consensus.nECDSASunsetHeight = 45000;
         // RCPU (P1-1): testnet uses the canonical 112-byte hash domain from
         // genesis height (byte-identical to the legacy domain).
         g_isRandomX = true; // !RCPU: 112-byte RCPU header from genesis on
@@ -582,6 +596,11 @@ public:
         // RCPU audit 2026-11-08: exercise the strict CT rules in regtest from
         // genesis; mainnet schedules them at nCTStrictRulesHeight.
         consensus.nCTStrictRulesHeight = 0;
+        // PQ test schedule: only regtest activates. Mainnet/testnet remain
+        // INT_MAX until the ML-DSA audit and ecosystem upgrade.
+        consensus.nPQActivationHeight = 500;
+        consensus.nCTSunsetHeight = 500;
+        consensus.nECDSASunsetHeight = 600;
         consensus.nRandomXEpochDuration = 24 * 60 * 60;     // one day
         // !RCPU (dual-algo): regtest activates dual-algo early (height 150) so
         // unit and functional tests exercise both algorithms. Difficulty is

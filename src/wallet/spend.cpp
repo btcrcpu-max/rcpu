@@ -1460,6 +1460,18 @@ CTxOut txout(recipient.nAmount, GetScriptForDestination(recipient.dest));
         change_pos = std::nullopt;
     }
 
+    // Exact confidential-input -> explicit-output spend. There is no value
+    // change, but a non-zero input blind still needs a blinded output to
+    // balance the Pedersen tally. Add a zero-value confidential change output
+    // using the change key we already reserved. This is what makes an exact
+    // CT -> PQ P2WSH sweep possible without reducing the recipient.
+    if (change_amount == 0 && change_blinded && !has_conf_recipient && change_key_dest.has_value() &&
+        !scriptChange.empty()) {
+        const size_t zero_change_pos = change_pos.value_or(txNew.vout.size());
+        txNew.vout.insert(txNew.vout.begin() + zero_change_pos, CTxOut(0, scriptChange));
+        change_pos = zero_change_pos;
+    }
+
     // Shuffle selected coins and fill in final vin
     if (coin_control.HasSelected() && coin_control.HasSelectedOrder()) {
         // When there are preselected inputs, we need to move them to be the first UTXOs
@@ -1562,8 +1574,14 @@ CTxOut txout(recipient.nAmount, GetScriptForDestination(recipient.dest));
     }
 
     // If there is a change output, adjust change to match the fee needed
-    // (increase change if we overpay, decrease change if we underpay due to CT overhead)
-    if (change_pos && fee_needed != current_fee) {
+    // (increase change if we overpay, decrease change if we underpay due to CT overhead).
+    // A zero-value confidential balancing change must stay zero; an exact
+    // CT -> explicit spend settles the fee on the subtract-fee recipient
+    // below instead of driving this output negative.
+    const bool change_is_zero = change_pos &&
+        txNew.vout.at(*change_pos).nValue.IsExplicit() &&
+        txNew.vout.at(*change_pos).nValue.GetAmount() == 0;
+    if (change_pos && fee_needed != current_fee && !change_is_zero) {
         auto& change = txNew.vout.at(*change_pos);
         CAmount fee_diff = current_fee - fee_needed;
         // fee_diff > 0: overpaying, increase change
@@ -1640,6 +1658,17 @@ CTxOut txout(recipient.nAmount, GetScriptForDestination(recipient.dest));
     // oscillate (fee up -> proof grows -> fee up ...) and the transaction
     // either diverges or the change goes negative.
     std::optional<size_t> injected_change_funding_pos;
+
+    // A zero-value balancing change cannot absorb CT fee overhead. Settle it
+    // against the first subtract-fee recipient when one exists.
+    if (change_pos && change_is_zero) {
+        for (size_t i = 0; i < vecSend.size(); ++i) {
+            if (vecSend[i].fSubtractFeeFromAmount) {
+                injected_change_funding_pos = i;
+                break;
+            }
+        }
+    }
 
 // RCPU CT: blind outputs when confidential-transactions mode is enabled.
     std::map<unsigned int, std::string> vout_addr; // vout -> encoded recipient dest (rcpux1...)
@@ -1736,7 +1765,13 @@ CTxOut txout(recipient.nAmount, GetScriptForDestination(recipient.dest));
                 if (change_pos && *change_pos == vi) {
                     if (change_key_dest) {
                         pubkey = change_key;
-                        vout_addr[vi] = EncodeDestination(*change_key_dest);
+                        // A zero-value balancing change has no sender-visible
+                        // amount/address worth persisting; omitting it also
+                        // keeps the vout_addr_N/vout_amount_N map in sync with
+                        // the RPC result schema.
+                        if (!(txNew.vout[vi].nValue.IsExplicit() && txNew.vout[vi].nValue.GetAmount() == 0)) {
+                            vout_addr[vi] = EncodeDestination(*change_key_dest);
+                        }
                     }
                 } else {
                     const size_t ri = vi - (change_pos && *change_pos < vi ? 1 : 0);

@@ -4,9 +4,18 @@
 #ifndef RCPU_PQ_SCRIPT_H
 #define RCPU_PQ_SCRIPT_H
 
-class CScript;
+#include <script/script.h>
+#include <span.h>
 
 namespace pq {
+
+/**
+ * Build the PQ transparent-output witness template for an ML-DSA-65 pubkey:
+ * <SHA256(pubkey)> OP_CHECKPQCSIG.
+ *
+ * Returns an empty script if the pubkey is not exactly ML-DSA-65 sized.
+ */
+CScript BuildPQWitnessScript(Span<const unsigned char> pubkey);
 
 /**
  * Return true iff the script is exactly the PQ transparent-output witness

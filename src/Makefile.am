@@ -100,6 +100,8 @@ if BUILD_BITCOIN_TX
   bin_PROGRAMS += rcpu-tx
 endif
 
+bin_PROGRAMS += rcpu-pq-tool
+
 if ENABLE_WALLET
 if BUILD_BITCOIN_WALLET
   bin_PROGRAMS += rcpu-wallet
@@ -651,6 +653,17 @@ libbitcoin_consensus_a_SOURCES = \
   primitives/confidential.h \
   primitives/transaction.cpp \
   primitives/transaction.h \
+  pq/mldsa65/fips202.c \
+  pq/mldsa65/mldsa65.cpp \
+  pq/mldsa65/ntt.c \
+  pq/mldsa65/packing.c \
+  pq/mldsa65/poly.c \
+  pq/mldsa65/polyvec.c \
+  pq/mldsa65/randombytes.c \
+  pq/mldsa65/reduce.c \
+  pq/mldsa65/rounding.c \
+  pq/mldsa65/sign.c \
+  pq/mldsa65/symmetric-shake.c \
   pubkey.cpp \
   pubkey.h \
   script/bitcoinconsensus.cpp \
@@ -855,6 +868,19 @@ rcpu_tx_LDADD = \
   $(LIBBITCOIN_UTIL) \
   $(LIBBITCOIN_CONSENSUS) \
   $(LIBBITCOIN_CRYPTO) \
+  $(LIBSECP256K1)
+
+# PQ migration utility #
+rcpu_pq_tool_SOURCES = pq/pq_tool.cpp
+rcpu_pq_tool_CPPFLAGS = $(AM_CPPFLAGS) $(BITCOIN_INCLUDES)
+rcpu_pq_tool_CXXFLAGS = $(AM_CXXFLAGS) $(PIE_FLAGS)
+rcpu_pq_tool_LDFLAGS = $(RELDFLAGS) $(AM_LDFLAGS) $(LIBTOOL_APP_LDFLAGS) $(PTHREAD_FLAGS)
+rcpu_pq_tool_LDADD = \
+  $(LIBBITCOIN_COMMON) \
+  $(LIBBITCOIN_UTIL) \
+  $(LIBBITCOIN_CONSENSUS) \
+  $(LIBBITCOIN_CRYPTO) \
+  $(LIBUNIVALUE) \
   $(LIBSECP256K1)
 #
 

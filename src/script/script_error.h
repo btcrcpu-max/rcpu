@@ -86,6 +86,8 @@ typedef enum ScriptError_t
     // !RCPU
     /* Ordinals inscriptions */
     SCRIPT_ERR_ORDINALS,
+    /* PQ transparent output */
+    SCRIPT_ERR_PQ_SIGNATURE,
     // !RCPU END
 
     SCRIPT_ERR_ERROR_COUNT
