@@ -9,12 +9,14 @@ extern "C" {
 }
 
 #include <chainparams.h>
+#include <consensus/consensus.h>
 #include <crypto/sha256.h>
 #include <primitives/transaction.h>
 #include <script/interpreter.h>
 #include <script/script.h>
 #include <script/script_error.h>
 #include <util/strencodings.h>
+#include <util/time.h>
 #include <validation.h>
 
 #include <test/util/setup_common.h>
@@ -23,6 +25,7 @@ extern "C" {
 
 #include <algorithm>
 #include <cstdint>
+#include <memory>
 #include <utility>
 #include <string>
 #include <vector>
@@ -332,6 +335,80 @@ BOOST_AUTO_TEST_CASE(testnet_schedule_at_35000)
     const unsigned int at = GetBlockScriptFlags(*tip, *m_node.chainman, 35000);
     BOOST_CHECK((before & SCRIPT_VERIFY_PQ) == 0);
     BOOST_CHECK((at & SCRIPT_VERIFY_PQ) != 0);
+}
+
+BOOST_AUTO_TEST_SUITE_END()
+
+BOOST_FIXTURE_TEST_SUITE(pq_block_tests, TestChain100Setup)
+
+BOOST_AUTO_TEST_CASE(pq_spend_at_regtest_block_500)
+{
+    std::vector<unsigned char> pk(pq::MLDSA65_PUBKEY_SIZE);
+    std::vector<unsigned char> sk(PQCLEAN_MLDSA65_CLEAN_CRYPTO_SECRETKEYBYTES);
+    BOOST_REQUIRE_EQUAL(PQCLEAN_MLDSA65_CLEAN_crypto_sign_keypair(pk.data(), sk.data()), 0);
+    uint256 pk_hash;
+    CSHA256().Write(pk.data(), pk.size()).Finalize(pk_hash.begin());
+    const CScript witness_script = CScript() << ToByteVector(pk_hash) << OP_CHECKPQCSIG;
+    uint256 script_hash;
+    CSHA256().Write(witness_script.data(), witness_script.size()).Finalize(script_hash.begin());
+    const CScript pq_spk = CScript() << OP_0 << ToByteVector(script_hash);
+
+    // Fund a P2WSH PQ output at height 101.
+    const CAmount pq_amount = 1 * COIN;
+    auto tx1 = CreateValidTransaction(
+        {m_coinbase_txns[0]}, {COutPoint(m_coinbase_txns[0]->GetHash(), 0)},
+        1, coinbaseKey, pq_spk, pq_amount, /*submit=*/false).first;
+    const CBlock block1 = CreateAndProcessBlock({tx1}, CScript() << OP_TRUE);
+    BOOST_REQUIRE_EQUAL(block1.vtx.size(), 2);
+    BOOST_REQUIRE_EQUAL(m_node.chainman->ActiveChain().Height(), 101);
+
+    // Mine to 499; block 500 is the activation block.
+    mineBlocks(398);
+    BOOST_REQUIRE_EQUAL(m_node.chainman->ActiveChain().Height(), 499);
+
+    CMutableTransaction tx2;
+    tx2.nVersion = 2;
+    tx2.vin.emplace_back(COutPoint(tx1.GetHash(), 0));
+    tx2.vout.emplace_back(pq_amount - 1000, CScript() << OP_TRUE);
+
+    const CTransaction tx2_unsigned{tx2};
+    PrecomputedTransactionData tx2_data(tx2_unsigned);
+    const uint256 sighash = SignatureHash(witness_script, tx2_unsigned, 0, SIGHASH_ALL, pq_amount,
+                                          SigVersion::WITNESS_V0, &tx2_data);
+    const std::vector<unsigned char> context{'R', 'C', 'P', 'U', '-', 'P', 'Q', '-', 'T', 'X', '-', 'v', '1'};
+    std::vector<unsigned char> signature(pq::MLDSA65_SIGNATURE_SIZE);
+    size_t signature_len{0};
+    BOOST_REQUIRE_EQUAL(PQCLEAN_MLDSA65_CLEAN_crypto_sign_signature_ctx(
+                            signature.data(), &signature_len,
+                            sighash.begin(), sighash.size(),
+                            context.data(), context.size(), sk.data()),
+                        0);
+    BOOST_REQUIRE_EQUAL(signature_len, signature.size());
+
+    CScriptWitness witness;
+    const auto append_shards = [&](const std::vector<unsigned char>& data) {
+        for (size_t offset = 0; offset < data.size(); offset += 80) {
+            const size_t count = std::min<size_t>(80, data.size() - offset);
+            witness.stack.emplace_back(data.begin() + offset, data.begin() + offset + count);
+        }
+    };
+    append_shards(pk);
+    append_shards(signature);
+    witness.stack.emplace_back(witness_script.begin(), witness_script.end());
+    tx2.vin[0].scriptWitness = witness;
+
+    // A block at height 500 mined before activation must reject the PQ spend.
+    const CBlock pre_activation = CreateBlock({tx2}, CScript() << OP_TRUE, m_node.chainman->ActiveChainstate());
+    const bool pre_ok = m_node.chainman->ProcessNewBlock(
+        std::make_shared<const CBlock>(pre_activation), /*force_processing=*/true, /*min_pow_checked=*/true, nullptr);
+    BOOST_CHECK(!pre_ok);
+    BOOST_CHECK_EQUAL(m_node.chainman->ActiveChain().Height(), 499);
+
+    // Advance the mock time so the valid block has a distinct hash.
+    SetMockTime(GetTime() + 1);
+    const CBlock activation_block = CreateAndProcessBlock({tx2}, CScript() << OP_TRUE);
+    BOOST_REQUIRE_EQUAL(activation_block.vtx.size(), 2);
+    BOOST_CHECK_EQUAL(m_node.chainman->ActiveChain().Height(), 500);
 }
 
 BOOST_AUTO_TEST_SUITE_END()
