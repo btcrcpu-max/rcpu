@@ -3,9 +3,23 @@
 
 #include <pq/pq_script.h>
 
+#include <crypto/sha256.h>
+#include <pq/mldsa65/mldsa65.h>
 #include <script/script.h>
+#include <uint256.h>
 
 namespace pq {
+
+CScript BuildPQWitnessScript(Span<const unsigned char> pubkey)
+{
+    if (pubkey.size() != MLDSA65_PUBKEY_SIZE) {
+        return {};
+    }
+    uint256 pubkey_hash;
+    CSHA256().Write(pubkey.data(), pubkey.size()).Finalize(pubkey_hash.begin());
+    return CScript() << std::vector<unsigned char>(pubkey_hash.begin(), pubkey_hash.end())
+                     << OP_CHECKPQCSIG;
+}
 
 bool IsPQWitnessScript(const CScript& script)
 {

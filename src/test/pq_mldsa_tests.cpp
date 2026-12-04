@@ -8,9 +8,11 @@ extern "C" {
 #include <pq/mldsa65/api.h>
 }
 
+#include <addresstype.h>
 #include <chainparams.h>
 #include <consensus/consensus.h>
 #include <crypto/sha256.h>
+#include <key_io.h>
 #include <primitives/transaction.h>
 #include <script/interpreter.h>
 #include <script/script.h>
@@ -124,9 +126,14 @@ BOOST_AUTO_TEST_CASE(pq_p2wsh_script_verification)
     CSHA256().Write(pk.data(), pk.size()).Finalize(pk_hash.begin());
     const std::vector<unsigned char> pk_hash_bytes = ToByteVector(pk_hash);
     const CScript witness_script = CScript() << pk_hash_bytes << OP_CHECKPQCSIG;
+    BOOST_CHECK(pq::BuildPQWitnessScript(Span<const unsigned char>{pk.data(), pk.size()}) == witness_script);
     uint256 script_hash;
     CSHA256().Write(witness_script.data(), witness_script.size()).Finalize(script_hash.begin());
     const CScript script_pubkey = CScript() << OP_0 << ToByteVector(script_hash);
+
+    const CTxDestination pq_destination{WitnessV0ScriptHash(script_hash)};
+    const std::string pq_address = EncodeDestination(pq_destination);
+    BOOST_CHECK(DecodeDestination(pq_address) == pq_destination);
 
     CMutableTransaction mtx;
     mtx.nVersion = 2;
