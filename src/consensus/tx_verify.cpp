@@ -4,12 +4,14 @@
 
 #include <consensus/tx_verify.h>
 
+#include <algorithm>
 #include <chain.h>
 #include <coins.h>
 #include <confidential_validation.h>
 #include <consensus/amount.h>
 #include <consensus/consensus.h>
 #include <consensus/validation.h>
+#include <hash.h>
 #include <pq/pq_script.h>
 #include <primitives/transaction.h>
 #include <script/interpreter.h>
@@ -48,6 +50,9 @@ bool IsPQWitnessSpend(const CTransaction& tx, unsigned int input_index, const CT
         if (!redeem_script.IsPayToWitnessScriptHash()) {
             return false;
         }
+        // Full block validation binds the redeem script to the P2SH prevout in
+        // VerifyScript. CheckTxInputs is classification-only here; keep the
+        // accepted path narrow to a P2WSH redeem script plus a PQ witness.
         return is_pq_witness();
     }
 
