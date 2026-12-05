@@ -1112,7 +1112,7 @@ static util::Result<CreatedTransactionResult> CreateTransactionInternal(
         if (ct_sunset) {
             return util::Error{strprintf(_("Confidential outputs are frozen at block %d; they can no longer be migrated"), consensus.nCTSunsetHeight)};
         }
-        return util::Error{strprintf(_("Only %d blocks remain before the CT sunset at %d; migrate confidential funds now"), consensus.nCTSunsetHeight - spend_height, consensus.nCTSunsetHeight)};
+        return util::Error{strprintf(_("The confidential migration window closed at block %d, %d blocks before the CT sunset at %d; confidential funds not migrated by then are frozen"), consensus.nCTSunsetHeight - CT_SUNSET_MARGIN, CT_SUNSET_MARGIN, consensus.nCTSunsetHeight)};
     }
     // A legacy/imported-key wallet has no confidential descriptor manager and
     // therefore cannot derive a blinded change destination. Do not force a
@@ -1445,7 +1445,7 @@ CTxOut txout(recipient.nAmount, GetScriptForDestination(recipient.dest));
                     if (ct_sunset) {
                         return util::Error{strprintf(_("Confidential outputs are frozen at block %d; they can no longer be migrated"), consensus.nCTSunsetHeight)};
                     }
-                    return util::Error{strprintf(_("Only %d blocks remain before the CT sunset at %d; migrate confidential funds now"), consensus.nCTSunsetHeight - spend_height, consensus.nCTSunsetHeight)};
+                    return util::Error{strprintf(_("The confidential migration window closed at block %d, %d blocks before the CT sunset at %d; confidential funds not migrated by then are frozen"), consensus.nCTSunsetHeight - CT_SUNSET_MARGIN, CT_SUNSET_MARGIN, consensus.nCTSunsetHeight)};
                 }
             }
         }
@@ -1474,7 +1474,7 @@ CTxOut txout(recipient.nAmount, GetScriptForDestination(recipient.dest));
                 if (ct_sunset) {
                     return util::Error{strprintf(_("Confidential outputs are frozen at block %d; they can no longer be migrated"), consensus.nCTSunsetHeight)};
                 }
-                return util::Error{strprintf(_("Only %d blocks remain before the CT sunset at %d; migrate confidential funds now"), consensus.nCTSunsetHeight - spend_height, consensus.nCTSunsetHeight)};
+                return util::Error{strprintf(_("The confidential migration window closed at block %d, %d blocks before the CT sunset at %d; confidential funds not migrated by then are frozen"), consensus.nCTSunsetHeight - CT_SUNSET_MARGIN, CT_SUNSET_MARGIN, consensus.nCTSunsetHeight)};
             }
         }
     }

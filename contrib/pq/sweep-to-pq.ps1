@@ -53,6 +53,7 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 $utxos = & $RcpuCli @cliNetwork listunspent $MinConf | ConvertFrom-Json
+# Taproot outputs are intentionally skipped by this pre-activation helper.
 $spendable = @($utxos | Where-Object {
     $_.spendable -eq $true -and
     $_.safe -eq $true -and
@@ -60,13 +61,33 @@ $spendable = @($utxos | Where-Object {
     $_.scriptPubKey.type -notmatch "witness_v1_taproot"
 })
 
+$taprootSkipped = @($utxos | Where-Object {
+    $_.spendable -eq $true -and $_.scriptPubKey.type -eq "witness_v1_taproot"
+})
+if ($taprootSkipped.Count -gt 0) {
+    Write-Warning ("skipping {0} taproot UTXO(s); spend them from the wallet separately" -f $taprootSkipped.Count)
+}
+
 if ($spendable.Count -eq 0) {
     throw "no safe transparent UTXOs found at minconf=$MinConf"
 }
 
 $total = ($spendable | Measure-Object -Property amount -Sum).Sum
-# 10 vB overhead + 148 vB/input + 34 vB/PQ output. Conservative for P2WPKH.
-$vsize = 10 + (148 * $spendable.Count) + 34
+# Estimate the signed size per input type instead of assuming P2WPKH, then add
+# a 10% buffer so a legacy or P2SH input cannot leave the sweep underpaid.
+$inputVsize = 0
+foreach ($utxo in $spendable) {
+    switch -Regex ([string]$utxo.scriptPubKey.type) {
+        'witness_v0_keyhash' { $inputVsize += 68; break }
+        'witness_v0_scripthash' { $inputVsize += 105; break }
+        'pubkeyhash' { $inputVsize += 148; break }
+        'scripthash' { $inputVsize += 91; break }
+        'pubkey' { $inputVsize += 114; break }
+        default { $inputVsize += 148 }
+    }
+}
+# 10 vB overhead + inputs + ~43 vB for the P2WSH PQ output.
+$vsize = [math]::Ceiling((10 + $inputVsize + 43) * 1.1)
 $fee = [math]::Ceiling([decimal]$vsize * $FeeRate) / 100000000
 $send = [decimal]$total - [decimal]$fee
 

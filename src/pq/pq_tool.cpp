@@ -102,6 +102,12 @@ SecureString ReadPassword(const std::string& prompt, bool confirm)
     } else {
         int ch;
         while ((ch = _getch()) != '\r' && ch != '\n') {
+            if (ch == 0 || ch == 0xE0) {
+                // Arrow and function keys arrive as a two-byte sequence; drop
+                // the second byte so it cannot be appended to the password.
+                _getch();
+                continue;
+            }
             if (ch == 3) { // Ctrl-C
                 std::cerr << "\n";
                 std::exit(2);

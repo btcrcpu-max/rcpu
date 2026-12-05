@@ -208,16 +208,45 @@ bool ParseHexField(const UniValue& obj, const char* name, std::vector<unsigned c
 bool ReadFile(const std::string& path, std::string& content, std::string& error)
 {
 #ifndef _WIN32
+    // Inspect the opened inode instead of stat()-ing the path first: a
+    // stat()/open() pair is racy (the file could be swapped in between) and
+    // would also accept FIFOs or device nodes, both of which can block.
+    const int fd = open(path.c_str(), O_RDONLY);
+    if (fd < 0) {
+        error = "cannot open PQ key file";
+        return false;
+    }
     struct stat st {};
-    if (stat(path.c_str(), &st) != 0) {
-        error = "cannot stat PQ key file";
+    if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode)) {
+        close(fd);
+        error = "PQ key file is not a regular file";
         return false;
     }
     if ((st.st_mode & (S_IRWXG | S_IRWXO)) != 0) {
+        close(fd);
         error = "PQ key file permissions are too open; chmod 600 it before use";
         return false;
     }
-#endif
+    if (st.st_size <= 0 || st.st_size > MAX_KEYFILE_SIZE) {
+        close(fd);
+        error = "PQ key file has an invalid size";
+        return false;
+    }
+    std::string data(static_cast<size_t>(st.st_size), '\0');
+    size_t offset = 0;
+    while (offset < data.size()) {
+        const ssize_t read_bytes = read(fd, data.data() + offset, data.size() - offset);
+        if (read_bytes <= 0) {
+            close(fd);
+            error = "cannot read PQ key file";
+            return false;
+        }
+        offset += static_cast<size_t>(read_bytes);
+    }
+    close(fd);
+    content = std::move(data);
+    return true;
+#else
     std::ifstream file(path, std::ios::binary);
     if (!file) {
         error = "cannot open PQ key file";
@@ -236,6 +265,7 @@ bool ReadFile(const std::string& path, std::string& content, std::string& error)
         return false;
     }
     return true;
+#endif
 }
 
 bool WriteAll(int fd, const std::string& data)
@@ -487,7 +517,7 @@ bool ReadPQKeyFile(const std::string& path, const SecureString& password, PQKeyF
     std::string derived_address;
     if (!PQAddressForKey(pubkey, derived_address, error)) return false;
     if (derived_address != address) {
-        error = "PQ key file address does not match the public key";
+        error = "PQ key file address does not match the public key (wrong network? pass --testnet if the key was created on testnet)";
         return false;
     }
     if (!SelfCheck(pubkey, plaintext, error)) {
