@@ -53,20 +53,49 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 $utxos = & $RcpuCli @cliNetwork listunspent $MinConf | ConvertFrom-Json
+# Only script types whose signed size is predictable are swept automatically.
+# P2SH and P2WSH are skipped: a P2SH multisig input can be several hundred vB,
+# so a fixed estimate could leave the sweep below the minimum relay fee.
+$sweptTypes = @("witness_v0_keyhash", "pubkeyhash", "pubkey")
 $spendable = @($utxos | Where-Object {
     $_.spendable -eq $true -and
     $_.safe -eq $true -and
-    $_.scriptPubKey.type -notmatch "confidential" -and
-    $_.scriptPubKey.type -notmatch "witness_v1_taproot"
+    $sweptTypes -contains $_.scriptPubKey.type
 })
+
+$scriptSkipped = @($utxos | Where-Object {
+    $_.spendable -eq $true -and $_.safe -eq $true -and
+    (@("scripthash", "witness_v0_scripthash") -contains $_.scriptPubKey.type)
+})
+if ($scriptSkipped.Count -gt 0) {
+    Write-Warning ("skipping {0} P2SH/P2WSH UTXO(s); their signed size depends on the script, spend them separately" -f $scriptSkipped.Count)
+}
+
+$taprootSkipped = @($utxos | Where-Object {
+    $_.spendable -eq $true -and $_.safe -eq $true -and $_.scriptPubKey.type -eq "witness_v1_taproot"
+})
+if ($taprootSkipped.Count -gt 0) {
+    Write-Warning ("skipping {0} taproot UTXO(s); spend them from the wallet separately" -f $taprootSkipped.Count)
+}
 
 if ($spendable.Count -eq 0) {
     throw "no safe transparent UTXOs found at minconf=$MinConf"
 }
 
 $total = ($spendable | Measure-Object -Property amount -Sum).Sum
-# 10 vB overhead + 148 vB/input + 34 vB/PQ output. Conservative for P2WPKH.
-$vsize = 10 + (148 * $spendable.Count) + 34
+# Estimate the signed size per input type instead of assuming P2WPKH, then add
+# a 10% buffer so a legacy or P2SH input cannot leave the sweep underpaid.
+$inputVsize = 0
+foreach ($utxo in $spendable) {
+    switch ([string]$utxo.scriptPubKey.type) {
+        'witness_v0_keyhash' { $inputVsize += 68; break }
+        'pubkeyhash' { $inputVsize += 148; break }
+        'pubkey' { $inputVsize += 114; break }
+        default { $inputVsize += 148 }
+    }
+}
+# 10 vB overhead + inputs + ~43 vB for the P2WSH PQ output.
+$vsize = [math]::Ceiling((10 + $inputVsize + 43) * 1.1)
 $fee = [math]::Ceiling([decimal]$vsize * $FeeRate) / 100000000
 $send = [decimal]$total - [decimal]$fee
 

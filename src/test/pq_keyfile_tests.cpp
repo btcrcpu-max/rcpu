@@ -101,6 +101,24 @@ BOOST_AUTO_TEST_CASE(encrypt_decrypt_and_tamper_detection)
         BOOST_CHECK(legacy.legacy_format);
         BOOST_CHECK(legacy.seckey == key.seckey);
 
+        // Legacy -> v2 rewrite: the library half of `rekey`. The rewritten
+        // file must be v2, readable with the new password only, and keep the
+        // same key material.
+        {
+            const std::filesystem::path rekeyed = path.string() + ".rekeyed";
+            std::filesystem::remove(rekeyed);
+            const SecureString new_password = MakePassword("new password");
+            BOOST_REQUIRE_MESSAGE(pq::WritePQKeyFile(rekeyed.string(), legacy, new_password, error), error);
+            pq::PQKeyFile migrated;
+            BOOST_REQUIRE_MESSAGE(pq::ReadPQKeyFile(rekeyed.string(), new_password, migrated, error), error);
+            BOOST_CHECK(!migrated.legacy_format);
+            BOOST_CHECK(migrated.pubkey == key.pubkey);
+            BOOST_CHECK(migrated.seckey == key.seckey);
+            pq::PQKeyFile old_password;
+            BOOST_CHECK(!pq::ReadPQKeyFile(rekeyed.string(), password, old_password, error));
+            std::filesystem::remove(rekeyed);
+        }
+
         std::string tampered = ReadFile(path);
         BOOST_REQUIRE(ReplaceOnce(tampered, HexStr(key.pubkey), HexStr(other.pubkey)));
         BOOST_REQUIRE(ReplaceOnce(tampered, key.address, other.address));
