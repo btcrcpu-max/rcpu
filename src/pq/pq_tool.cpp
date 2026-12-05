@@ -29,6 +29,7 @@ extern "C" {
 
 #ifdef _WIN32
 #include <conio.h>
+#include <io.h>
 #else
 #include <termios.h>
 #include <unistd.h>
@@ -47,6 +48,8 @@ void Usage()
         << "  genkey --keyfile <path>\n"
         << "  address <pubkey_hex>\n"
         << "  pubkey --keyfile <path>\n"
+        << "  check --keyfile <path> --address <pq_address>\n"
+        << "  rekey --keyfile <old> --out <new>\n"
         << "  sign --keyfile <path> <digest_hex> [context]\n"
         << "  verify <pubkey_hex> <signature_hex> <digest_hex> [context]\n"
         << "\n"
@@ -81,22 +84,36 @@ std::string DefaultContext()
     return "RCPU-PQ-TX-v1";
 }
 
-std::string ReadPassword(const std::string& prompt, bool confirm)
+void WarnLegacy(const pq::PQKeyFile& key)
+{
+    if (key.legacy_format) {
+        std::cerr << "WARNING: legacy v1.6.5 key file; its header was not authenticated. "
+                     "Verify the address against your backup and run `rekey` now.\n";
+    }
+}
+
+SecureString ReadPassword(const std::string& prompt, bool confirm)
 {
     std::cerr << prompt << std::flush;
-    std::string password;
+    SecureString password;
 #ifdef _WIN32
-    int ch;
-    while ((ch = _getch()) != '\r' && ch != '\n') {
-        if (ch == 3) { // Ctrl-C
-            std::cerr << "\n";
-            std::exit(2);
+    if (!_isatty(_fileno(stdin))) {
+        std::getline(std::cin, password);
+    } else {
+        int ch;
+        while ((ch = _getch()) != '\r' && ch != '\n') {
+            if (ch == 3) { // Ctrl-C
+                std::cerr << "\n";
+                std::exit(2);
+            }
+            if (ch == '\b') {
+                if (!password.empty()) password.pop_back();
+                continue;
+            }
+            // _getch returns the console code page byte; accept all printable
+            // bytes so UTF-8 / legacy code pages are not silently truncated.
+            if (ch >= 32 && ch <= 255) password.push_back(static_cast<char>(ch));
         }
-        if (ch == '\b') {
-            if (!password.empty()) password.pop_back();
-            continue;
-        }
-        if (ch >= 32 && ch < 127) password.push_back(static_cast<char>(ch));
     }
 #else
     termios oldt{};
@@ -128,14 +145,11 @@ std::string ReadPassword(const std::string& prompt, bool confirm)
 #endif
     std::cerr << "\n";
     if (confirm) {
-        std::string again = ReadPassword("Confirm password: ", false);
+        SecureString again = ReadPassword("Confirm password: ", false);
         if (again != password) {
-            memory_cleanse(password.data(), password.size());
-            memory_cleanse(again.data(), again.size());
             std::cerr << "passwords do not match\n";
             std::exit(2);
         }
-        memory_cleanse(again.data(), again.size());
     }
     return password;
 }
@@ -185,14 +199,12 @@ int main(int argc, char** argv)
             memory_cleanse(key.seckey.data(), key.seckey.size());
             return 1;
         }
-        std::string password = ReadPassword("Key file password: ", true);
+        SecureString password = ReadPassword("Key file password: ", true);
         if (!pq::WritePQKeyFile(keyfile, key, password, error)) {
-            memory_cleanse(password.data(), password.size());
             memory_cleanse(key.seckey.data(), key.seckey.size());
             std::cerr << error << "\n";
             return 1;
         }
-        memory_cleanse(password.data(), password.size());
         memory_cleanse(key.seckey.data(), key.seckey.size());
         std::cout << "pubkey=" << HexStr(key.pubkey) << "\n";
         std::cout << "address=" << key.address << "\n";
@@ -217,18 +229,82 @@ int main(int argc, char** argv)
             Usage();
             return 2;
         }
-        std::string password = ReadPassword("Key file password: ", false);
+        SecureString password = ReadPassword("Key file password: ", false);
         pq::PQKeyFile key;
         std::string error;
         const bool ok = pq::ReadPQKeyFile(keyfile, password, key, error);
-        memory_cleanse(password.data(), password.size());
         if (!ok) {
             std::cerr << error << "\n";
             return 1;
         }
+        WarnLegacy(key);
         memory_cleanse(key.seckey.data(), key.seckey.size());
         std::cout << "pubkey=" << HexStr(key.pubkey) << "\n";
         std::cout << "address=" << key.address << "\n";
+        return 0;
+    }
+    if (command == "check") {
+        std::string keyfile;
+        if (!ParseKeyfileOption(argi, argc, argv, keyfile)) {
+            std::cerr << "check requires --keyfile <path>\n";
+            Usage();
+            return 2;
+        }
+        if (argi + 1 >= argc || std::string(argv[argi]) != "--address") {
+            std::cerr << "check requires --address <pq_address>\n";
+            return 2;
+        }
+        ++argi;
+        const std::string expected_address = argv[argi++];
+        if (argi != argc) { Usage(); return 2; }
+
+        SecureString password = ReadPassword("Key file password: ", false);
+        pq::PQKeyFile key;
+        std::string error;
+        if (!pq::ReadPQKeyFile(keyfile, password, key, error)) {
+            std::cerr << error << "\n";
+            return 1;
+        }
+        WarnLegacy(key);
+        memory_cleanse(key.seckey.data(), key.seckey.size());
+        if (key.address != expected_address) {
+            std::cerr << "address does not match the key file\n";
+            return 1;
+        }
+        std::cout << "match\n";
+        return 0;
+    }
+    if (command == "rekey") {
+        std::string keyfile;
+        if (!ParseKeyfileOption(argi, argc, argv, keyfile)) {
+            std::cerr << "rekey requires --keyfile <path>\n";
+            Usage();
+            return 2;
+        }
+        if (argi + 1 >= argc || std::string(argv[argi]) != "--out") {
+            std::cerr << "rekey requires --out <new_keyfile>\n";
+            return 2;
+        }
+        ++argi;
+        const std::string out_path = argv[argi++];
+        if (argi != argc) { Usage(); return 2; }
+
+        SecureString password = ReadPassword("Current key file password: ", false);
+        pq::PQKeyFile key;
+        std::string error;
+        if (!pq::ReadPQKeyFile(keyfile, password, key, error)) {
+            std::cerr << error << "\n";
+            return 1;
+        }
+        WarnLegacy(key);
+        SecureString new_password = ReadPassword("New key file password: ", true);
+        if (!pq::WritePQKeyFile(out_path, key, new_password, error)) {
+            memory_cleanse(key.seckey.data(), key.seckey.size());
+            std::cerr << error << "\n";
+            return 1;
+        }
+        memory_cleanse(key.seckey.data(), key.seckey.size());
+        std::cout << "rekeyed=" << out_path << "\n";
         return 0;
     }
     if (command == "sign") {
@@ -247,15 +323,15 @@ int main(int argc, char** argv)
         const std::string context = argi < argc ? argv[argi++] : DefaultContext();
         if (argi != argc) { Usage(); return 2; }
 
-        std::string password = ReadPassword("Key file password: ", false);
+        SecureString password = ReadPassword("Key file password: ", false);
         pq::PQKeyFile key;
         std::string error;
         const bool read_ok = pq::ReadPQKeyFile(keyfile, password, key, error);
-        memory_cleanse(password.data(), password.size());
         if (!read_ok) {
             std::cerr << error << "\n";
             return 1;
         }
+        WarnLegacy(key);
 
         std::vector<unsigned char> signature(pq::MLDSA65_SIGNATURE_SIZE);
         size_t signature_len{0};

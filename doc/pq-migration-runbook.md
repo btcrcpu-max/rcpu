@@ -17,7 +17,16 @@ rcpu-pq-tool genkey --keyfile C:\secure\pq-key.json
 
 The tool prompts for a password (twice) and prints only the public key and
 address. The secret key is written encrypted (AES-256-CBC + HMAC-SHA256,
-PBKDF2-HMAC-SHA512) and is never printed or accepted in argv.
+PBKDF2-HMAC-SHA512) and is never printed or accepted in argv. The MAC covers
+the version, KDF parameters, public key, address, salt, IV and ciphertext.
+
+If you created a key file with v1.6.5, migrate it now:
+
+```powershell
+rcpu-pq-tool rekey --keyfile C:\secure\pq-key.json --out C:\secure\pq-key-v2.json
+```
+
+Verify the address against your backup before and after rekeying.
 
 Back up `pq-key.json` and the password separately. The printed `address` is a
 P2WSH address whose witness script is:
@@ -43,6 +52,7 @@ Dry run first:
 ```powershell
 .\contrib\pq\sweep-to-pq.ps1 `
   -RcpuCli "C:\path\to\rcpu-cli.exe" `
+  -PqTool "C:\path\to\rcpu-pq-tool.exe" `
   -PqAddress "<pq_address>" `
   -PqKeyFile "C:\secure\pq-key.json" `
   -FeeRate 1.0 `
@@ -54,6 +64,7 @@ Then broadcast with `-Broadcast`:
 ```powershell
 .\contrib\pq\sweep-to-pq.ps1 `
   -RcpuCli "C:\path\to\rcpu-cli.exe" `
+  -PqTool "C:\path\to\rcpu-pq-tool.exe" `
   -PqAddress "<pq_address>" `
   -PqKeyFile "C:\secure\pq-key.json" `
   -FeeRate 1.0 `
