@@ -31,6 +31,7 @@
 #include <util/translation.h>
 #include <wallet/coincontrol.h>
 #include <wallet/fees.h>
+#include <wallet/ct_sunset.h>
 #include <wallet/receive.h>
 #include <wallet/spend.h>
 #include <wallet/transaction.h>
@@ -1106,7 +1107,7 @@ static util::Result<CreatedTransactionResult> CreateTransactionInternal(
     const bool ct_sunset = spend_height >= consensus.nCTSunsetHeight;
     const bool ct_sunset_blocked = ct_sunset ||
         (consensus.nCTSunsetHeight != std::numeric_limits<int>::max() &&
-         spend_height + Consensus::CT_SUNSET_MARGIN >= consensus.nCTSunsetHeight);
+         spend_height + CT_SUNSET_MARGIN >= consensus.nCTSunsetHeight);
     if (ct_sunset_blocked && has_conf_recipient) {
         if (ct_sunset) {
             return util::Error{strprintf(_("Confidential outputs are frozen at block %d; they can no longer be migrated"), consensus.nCTSunsetHeight)};

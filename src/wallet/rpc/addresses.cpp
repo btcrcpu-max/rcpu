@@ -14,6 +14,7 @@
 #include <script/solver.h>
 #include <util/bip32.h>
 #include <util/translation.h>
+#include <wallet/ct_sunset.h>
 #include <wallet/receive.h>
 #include <wallet/rpc/util.h>
 #include <wallet/wallet.h>
@@ -57,7 +58,8 @@ RPCHelpMan getnewaddress()
     const std::string label{LabelFromValue(request.params[0])};
 
     OutputType output_type = pwallet->m_default_address_type;
-    if (!request.params[1].isNull()) {
+    const bool explicit_type = !request.params[1].isNull();
+    if (explicit_type) {
         std::optional<OutputType> parsed = ParseOutputType(request.params[1].get_str());
         if (!parsed) {
             throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, strprintf("Unknown address type '%s'", request.params[1].get_str()));
@@ -75,8 +77,11 @@ RPCHelpMan getnewaddress()
         const auto& consensus = Params().GetConsensus();
         const int spend_height = pwallet->GetLastBlockHeightOrZero() + 1;
         if (consensus.nCTSunsetHeight != std::numeric_limits<int>::max() &&
-            spend_height + Consensus::CT_SUNSET_MARGIN >= consensus.nCTSunsetHeight) {
-            throw JSONRPCError(RPC_WALLET_ERROR, strprintf("Confidential receive addresses are disabled at the CT sunset (block %d)", consensus.nCTSunsetHeight));
+            spend_height + CT_SUNSET_MARGIN >= consensus.nCTSunsetHeight) {
+            if (explicit_type) {
+                throw JSONRPCError(RPC_WALLET_ERROR, strprintf("Confidential receive addresses are disabled at the CT sunset (block %d)", consensus.nCTSunsetHeight));
+            }
+            output_type = OutputType::BECH32;
         }
     }
 
@@ -117,7 +122,8 @@ RPCHelpMan getrawchangeaddress()
     }
 
     OutputType output_type = pwallet->m_default_change_type.value_or(pwallet->m_default_address_type);
-    if (!request.params[0].isNull()) {
+    const bool explicit_type = !request.params[0].isNull();
+    if (explicit_type) {
         std::optional<OutputType> parsed = ParseOutputType(request.params[0].get_str());
         if (!parsed) {
             throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, strprintf("Unknown address type '%s'", request.params[0].get_str()));
@@ -135,8 +141,11 @@ RPCHelpMan getrawchangeaddress()
         const auto& consensus = Params().GetConsensus();
         const int spend_height = pwallet->GetLastBlockHeightOrZero() + 1;
         if (consensus.nCTSunsetHeight != std::numeric_limits<int>::max() &&
-            spend_height + Consensus::CT_SUNSET_MARGIN >= consensus.nCTSunsetHeight) {
-            throw JSONRPCError(RPC_WALLET_ERROR, strprintf("Confidential change addresses are disabled at the CT sunset (block %d)", consensus.nCTSunsetHeight));
+            spend_height + CT_SUNSET_MARGIN >= consensus.nCTSunsetHeight) {
+            if (explicit_type) {
+                throw JSONRPCError(RPC_WALLET_ERROR, strprintf("Confidential change addresses are disabled at the CT sunset (block %d)", consensus.nCTSunsetHeight));
+            }
+            output_type = OutputType::BECH32;
         }
     }
 
@@ -534,6 +543,16 @@ static UniValue DescribeWalletAddress(const CWallet& wallet, const CTxDestinatio
     provider = wallet.GetSolvingProvider(script);
     ret.pushKVs(detail);
     ret.pushKVs(std::visit(DescribeWalletAddressVisitor(provider.get()), dest));
+    if (std::get_if<ConfidentialKeyHash>(&dest)) {
+        const auto& consensus = Params().GetConsensus();
+        const int spend_height = wallet.GetLastBlockHeightOrZero() + 1;
+        if (consensus.nCTSunsetHeight != std::numeric_limits<int>::max() &&
+            spend_height + CT_SUNSET_MARGIN >= consensus.nCTSunsetHeight) {
+            ret.pushKV("confidential_receive_disabled", true);
+            ret.pushKV("confidential_receive_disabled_reason",
+                       strprintf("CT sunset at block %d; do not send confidential funds to this address", consensus.nCTSunsetHeight));
+        }
+    }
     return ret;
 }
 
@@ -573,6 +592,8 @@ RPCHelpMan getaddressinfo()
                         // !RCPU
                         {RPCResult::Type::BOOL, "confidential", /*optional=*/true, "(RCPU) Whether this is a confidential address"},
                         {RPCResult::Type::STR_HEX, "blinding_pubkey", /*optional=*/true, "(RCPU) The blinding public key of the confidential address, if confidential"},
+                        {RPCResult::Type::BOOL, "confidential_receive_disabled", /*optional=*/true, "(RCPU) Whether confidential receives are disabled at the CT sunset"},
+                        {RPCResult::Type::STR, "confidential_receive_disabled_reason", /*optional=*/true, "(RCPU) Why confidential receives are disabled"},
                         // !RCPU END
                         {RPCResult::Type::OBJ, "embedded", /*optional=*/true, "Information about the address embedded in P2SH or P2WSH, if relevant and known.",
                         {
