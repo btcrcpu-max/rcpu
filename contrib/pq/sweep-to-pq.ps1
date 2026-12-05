@@ -1,4 +1,4 @@
-#requires -Version 5.1
+﻿#requires -Version 5.1
 <#
 .SYNOPSIS
   Sweep safe transparent RCPU UTXOs to a PQ P2WSH address.
@@ -17,11 +17,19 @@ param(
     [Parameter(Mandatory = $true)][string]$PqKeyFile,
     [int]$MinConf = 1,
     [decimal]$FeeRate = 1.0,
+    [switch]$Testnet,
     [switch]$DryRun,
     [switch]$Broadcast
 )
 
 $ErrorActionPreference = "Stop"
+
+$cliNetwork = @()
+$toolNetwork = @()
+if ($Testnet) {
+    $cliNetwork = @('-testnet')
+    $toolNetwork = @('--testnet')
+}
 
 if (-not (Test-Path -LiteralPath $RcpuCli)) {
     throw "rcpu-cli not found: $RcpuCli"
@@ -39,12 +47,12 @@ Write-Warning "PQ outputs are not wallet-custodied; the encrypted PQ key file is
 
 # Prove the address belongs to the key file before constructing or broadcasting
 # anything. check prompts for the key-file password.
-& $PqTool check --keyfile $PqKeyFile --address $PqAddress
+& $PqTool @toolNetwork check --keyfile $PqKeyFile --address $PqAddress
 if ($LASTEXITCODE -ne 0) {
     throw "PqAddress does not match PqKeyFile; refusing to sweep"
 }
 
-$utxos = & $RcpuCli listunspent $MinConf | ConvertFrom-Json
+$utxos = & $RcpuCli @cliNetwork listunspent $MinConf | ConvertFrom-Json
 $spendable = @($utxos | Where-Object {
     $_.spendable -eq $true -and
     $_.safe -eq $true -and
@@ -73,9 +81,9 @@ $outputs = [ordered]@{ $PqAddress = [decimal]$send }
 
 $inputsJson = ConvertTo-Json -InputObject $inputs -Compress
 $outputsJson = ConvertTo-Json -InputObject $outputs -Compress
-$raw = & $RcpuCli createrawtransaction $inputsJson $outputsJson
+$raw = & $RcpuCli @cliNetwork createrawtransaction $inputsJson $outputsJson
 
-$signed = & $RcpuCli signrawtransactionwithwallet $raw | ConvertFrom-Json
+$signed = & $RcpuCli @cliNetwork signrawtransactionwithwallet $raw | ConvertFrom-Json
 if (-not $signed.complete) {
     throw "wallet could not fully sign the sweep transaction"
 }
@@ -88,5 +96,5 @@ if (-not $Broadcast -or $DryRun) {
     return
 }
 
-$txid = & $RcpuCli sendrawtransaction $signed.hex
+$txid = & $RcpuCli @cliNetwork sendrawtransaction $signed.hex
 Write-Host ("broadcast={0}" -f $txid)

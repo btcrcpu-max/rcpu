@@ -8,6 +8,10 @@
 #include <util/chaintype.h>
 #include <util/strencodings.h>
 
+extern "C" {
+#include <pq/mldsa65/api.h>
+}
+
 #include <boost/test/unit_test.hpp>
 
 #include <chrono>
@@ -69,10 +73,9 @@ BOOST_AUTO_TEST_CASE(encrypt_decrypt_and_tamper_detection)
 {
     ParamsGuard params_guard;
     pq::PQKeyFile key;
-    key.pubkey.resize(1952);
-    key.seckey.resize(4032);
-    GetStrongRandBytes(key.pubkey);
-    GetStrongRandBytes(key.seckey);
+    key.pubkey.resize(PQCLEAN_MLDSA65_CLEAN_CRYPTO_PUBLICKEYBYTES);
+    key.seckey.resize(PQCLEAN_MLDSA65_CLEAN_CRYPTO_SECRETKEYBYTES);
+    BOOST_REQUIRE_EQUAL(PQCLEAN_MLDSA65_CLEAN_crypto_sign_keypair(key.pubkey.data(), key.seckey.data()), 0);
     std::string error;
     BOOST_REQUIRE(pq::PQAddressForKey(key.pubkey, key.address, error));
 
@@ -82,6 +85,30 @@ BOOST_AUTO_TEST_CASE(encrypt_decrypt_and_tamper_detection)
     std::filesystem::remove(path);
 
     const SecureString password = MakePassword("correct horse battery staple");
+
+    pq::PQKeyFile other;
+    other.pubkey.resize(PQCLEAN_MLDSA65_CLEAN_CRYPTO_PUBLICKEYBYTES);
+    other.seckey.resize(PQCLEAN_MLDSA65_CLEAN_CRYPTO_SECRETKEYBYTES);
+    BOOST_REQUIRE_EQUAL(PQCLEAN_MLDSA65_CLEAN_crypto_sign_keypair(other.pubkey.data(), other.seckey.data()), 0);
+    BOOST_REQUIRE(pq::PQAddressForKey(other.pubkey, other.address, error));
+
+    // Legacy v1.6.5 fixture: readable, but a tampered header must be caught by
+    // the sign/verify self-check even though the old MAC did not cover it.
+    BOOST_REQUIRE_MESSAGE(pq::WriteLegacyPQKeyFileForTest(path.string(), key, password, error), error);
+    {
+        pq::PQKeyFile legacy;
+        BOOST_REQUIRE_MESSAGE(pq::ReadPQKeyFile(path.string(), password, legacy, error), error);
+        BOOST_CHECK(legacy.legacy_format);
+        BOOST_CHECK(legacy.seckey == key.seckey);
+
+        std::string tampered = ReadFile(path);
+        BOOST_REQUIRE(ReplaceOnce(tampered, HexStr(key.pubkey), HexStr(other.pubkey)));
+        BOOST_REQUIRE(ReplaceOnce(tampered, key.address, other.address));
+        WriteFile(path, tampered);
+        pq::PQKeyFile bad;
+        BOOST_CHECK(!pq::ReadPQKeyFile(path.string(), password, bad, error));
+    }
+
     BOOST_REQUIRE_MESSAGE(pq::WritePQKeyFile(path.string(), key, password, error), error);
     BOOST_CHECK(std::filesystem::exists(path));
 
