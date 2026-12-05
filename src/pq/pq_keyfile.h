@@ -33,6 +33,9 @@ bool WritePQKeyFile(const std::string& path, const PQKeyFile& key, const SecureS
 /** Read and authenticate an encrypted PQ key file. */
 bool ReadPQKeyFile(const std::string& path, const SecureString& password, PQKeyFile& key, std::string& error);
 
+/** Test-only writer for the legacy v1.6.5 format. Never use for new keys. */
+bool WriteLegacyPQKeyFileForTest(const std::string& path, const PQKeyFile& key, const SecureString& password, std::string& error);
+
 } // namespace pq
 
 #endif // BITCOIN_PQ_PQ_KEYFILE_H

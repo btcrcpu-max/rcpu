@@ -73,6 +73,8 @@ Then broadcast with `-Broadcast`:
 
 The script spends every `listunspent` UTXO it considers safe and sends the
 total minus an estimated fee to the PQ address. It does not create change.
+Pass `-Testnet` to run the same flow against testnet; it is forwarded to both
+`rcpu-cli` and `rcpu-pq-tool`.
 
 ## 4. CT UTXOs
 

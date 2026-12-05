@@ -15,7 +15,11 @@
 #include <support/cleanse.h>
 #include <util/strencodings.h>
 
-#include <univalue.h>
+extern "C" {
+#include <pq/mldsa65/api.h>
+}
+
+ #include <univalue.h>
 
 #include <algorithm>
 #include <cstdint>
@@ -154,6 +158,36 @@ void ComputeLegacyMac(const std::vector<unsigned char>& key,
     hmac.Write(iv.data(), iv.size());
     hmac.Write(ciphertext.data(), ciphertext.size());
     hmac.Finalize(out);
+}
+
+bool SelfCheck(const std::vector<unsigned char>& pubkey,
+               const std::vector<unsigned char>& seckey,
+               std::string& error)
+{
+    static constexpr char message[]{"RCPU-PQ-KEYFILE-SELFCHECK"};
+    static constexpr char context[]{"RCPU-PQ-KEYFILE-v2"};
+    unsigned char digest[32];
+    CSHA256().Write(reinterpret_cast<const unsigned char*>(message), sizeof(message) - 1)
+              .Finalize(digest);
+
+    std::vector<unsigned char> signature(MLDSA65_SIGNATURE_SIZE);
+    size_t signature_len{0};
+    const bool signed_ok = PQCLEAN_MLDSA65_CLEAN_crypto_sign_signature_ctx(
+        signature.data(), &signature_len,
+        digest, sizeof(digest),
+        reinterpret_cast<const unsigned char*>(context), sizeof(context) - 1,
+        seckey.data()) == 0 && signature_len == signature.size();
+    const bool verified = signed_ok && VerifyMLDSA65(
+        Span<const unsigned char>{pubkey.data(), pubkey.size()},
+        Span<const unsigned char>{signature.data(), signature.size()},
+        Span<const unsigned char>{digest, sizeof(digest)},
+        Span<const unsigned char>{reinterpret_cast<const unsigned char*>(context), sizeof(context) - 1});
+    memory_cleanse(signature.data(), signature.size());
+    if (!verified) {
+        error = "PQ key file secret key does not match its public key";
+        return false;
+    }
+    return true;
 }
 
 bool ParseHexField(const UniValue& obj, const char* name, std::vector<unsigned char>& out, std::string& error)
@@ -297,8 +331,13 @@ bool PQAddressForKey(const std::vector<unsigned char>& pubkey, std::string& addr
     return true;
 }
 
-bool WritePQKeyFile(const std::string& path, const PQKeyFile& key, const SecureString& password, std::string& error)
+bool WriteInternal(const std::string& path, const PQKeyFile& key, const SecureString& password,
+                   int file_version, std::string& error)
 {
+    if (file_version != KEYFILE_VERSION && file_version != LEGACY_KEYFILE_VERSION) {
+        error = "unsupported PQ key file version";
+        return false;
+    }
     if (key.pubkey.size() != MLDSA65_PUBKEY_SIZE || key.seckey.size() != SECRET_KEY_SIZE) {
         error = "invalid ML-DSA-65 key sizes";
         return false;
@@ -337,11 +376,15 @@ bool WritePQKeyFile(const std::string& path, const PQKeyFile& key, const SecureS
     ciphertext.resize(ciphertext_size);
 
     unsigned char mac[MAC_SIZE];
-    ComputeMac(mac_key, KEYFILE_VERSION, KDF_ITERATIONS, key.pubkey, derived_address,
-               salt, iv, ciphertext, mac);
+    if (file_version == LEGACY_KEYFILE_VERSION) {
+        ComputeLegacyMac(mac_key, salt, iv, ciphertext, mac);
+    } else {
+        ComputeMac(mac_key, file_version, KDF_ITERATIONS, key.pubkey, derived_address,
+                   salt, iv, ciphertext, mac);
+    }
 
     UniValue obj(UniValue::VOBJ);
-    obj.pushKV("version", KEYFILE_VERSION);
+    obj.pushKV("version", file_version);
     obj.pushKV("address", derived_address);
     obj.pushKV("pubkey", HexStr(key.pubkey));
     obj.pushKV("kdf", "pbkdf2-hmac-sha512");
@@ -352,6 +395,16 @@ bool WritePQKeyFile(const std::string& path, const PQKeyFile& key, const SecureS
     obj.pushKV("mac", HexStr(Span<const unsigned char>{mac, MAC_SIZE}));
 
     return WriteAtomic(path, obj.write() + "\n", error);
+}
+
+bool WritePQKeyFile(const std::string& path, const PQKeyFile& key, const SecureString& password, std::string& error)
+{
+    return WriteInternal(path, key, password, KEYFILE_VERSION, error);
+}
+
+bool WriteLegacyPQKeyFileForTest(const std::string& path, const PQKeyFile& key, const SecureString& password, std::string& error)
+{
+    return WriteInternal(path, key, password, LEGACY_KEYFILE_VERSION, error);
 }
 
 bool ReadPQKeyFile(const std::string& path, const SecureString& password, PQKeyFile& key, std::string& error)
@@ -435,6 +488,9 @@ bool ReadPQKeyFile(const std::string& path, const SecureString& password, PQKeyF
     if (!PQAddressForKey(pubkey, derived_address, error)) return false;
     if (derived_address != address) {
         error = "PQ key file address does not match the public key";
+        return false;
+    }
+    if (!SelfCheck(pubkey, plaintext, error)) {
         return false;
     }
 
