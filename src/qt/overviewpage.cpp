@@ -5,6 +5,7 @@
 #include <qt/overviewpage.h>
 #include <qt/forms/ui_overviewpage.h>
 
+#include <chainparams.h>
 #include <qt/bitcoinunits.h>
 #include <qt/clientmodel.h>
 #include <qt/guiconstants.h>
@@ -23,6 +24,8 @@
 #include <QDateTime>
 #include <QPainter>
 #include <QPixmap>
+
+#include <limits>
 #include <QStatusTipEvent>
 
 #include <algorithm>
@@ -287,6 +290,10 @@ void OverviewPage::setClientModel(ClientModel *model)
     if (model) {
         // Show warning, for example if this is a prerelease version
         connect(model, &ClientModel::alertsChanged, this, &OverviewPage::updateAlerts);
+        connect(model, &ClientModel::numBlocksChanged, this,
+                [this](int, const QDateTime&, double, SyncType, SynchronizationState) {
+                    updateAlerts(clientModel->getStatusBarWarnings());
+                });
         updateAlerts(model->getStatusBarWarnings());
 
         connect(model->getOptionsModel(), &OptionsModel::fontForMoneyChanged, this, &OverviewPage::setMonospacedFont);
@@ -373,8 +380,21 @@ void OverviewPage::updateDisplayUnit()
 
 void OverviewPage::updateAlerts(const QString &warnings)
 {
-    this->ui->labelAlerts->setVisible(!warnings.isEmpty());
-    this->ui->labelAlerts->setText(warnings);
+    QString text = warnings;
+    if (clientModel) {
+        const int height = clientModel->getNumBlocks();
+        const int sunset = Params().GetConsensus().nCTSunsetHeight;
+        if (height > 0 && sunset != std::numeric_limits<int>::max()) {
+            if (!text.isEmpty()) text += "\n";
+            if (height >= sunset) {
+                text += tr("CT sunset is active at block %1. Confidential funds are frozen; migrate before this height.").arg(sunset);
+            } else {
+                text += tr("CT sunset at block %1: %2 blocks left. Migrate confidential funds before then.").arg(sunset).arg(sunset - height);
+            }
+        }
+    }
+    this->ui->labelAlerts->setVisible(!text.isEmpty());
+    this->ui->labelAlerts->setText(text);
 }
 
 void OverviewPage::showOutOfSyncWarning(bool fShow)
