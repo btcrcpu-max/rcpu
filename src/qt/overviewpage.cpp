@@ -291,8 +291,8 @@ void OverviewPage::setClientModel(ClientModel *model)
         // Show warning, for example if this is a prerelease version
         connect(model, &ClientModel::alertsChanged, this, &OverviewPage::updateAlerts);
         connect(model, &ClientModel::numBlocksChanged, this,
-                [this](int, const QDateTime&, double, SyncType, SynchronizationState) {
-                    updateAlerts(clientModel->getStatusBarWarnings());
+                [this, model](int, const QDateTime&, double, SyncType, SynchronizationState) {
+                    updateAlerts(model->getStatusBarWarnings());
                 });
         updateAlerts(model->getStatusBarWarnings());
 
@@ -387,9 +387,10 @@ void OverviewPage::updateAlerts(const QString &warnings)
         if (height > 0 && sunset != std::numeric_limits<int>::max()) {
             if (!text.isEmpty()) text += "\n";
             if (height >= sunset) {
-                text += tr("CT sunset is active at block %1. Confidential funds are frozen; migrate before this height.").arg(sunset);
+                text += tr("CT sunset is active at block %1. Confidential funds are frozen; migration is no longer possible.").arg(sunset);
             } else {
-                text += tr("CT sunset at block %1: %2 blocks left. Migrate confidential funds before then.").arg(sunset).arg(sunset - height);
+                text += tr("CT sunset at block %1: %2 blocks left. Stop sending confidential transactions at least %3 blocks before it.")
+                            .arg(sunset).arg(sunset - height).arg(Consensus::CT_SUNSET_MARGIN);
             }
         }
     }
