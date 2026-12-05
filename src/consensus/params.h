@@ -22,6 +22,10 @@
 
 namespace Consensus {
 
+//! Number of blocks before the CT sunset at which wallets stop building
+//! confidential spends, so a sweep still has time to confirm.
+static constexpr int CT_SUNSET_MARGIN{6};
+
 /**
  * A buried deployment is one where the height of the activation has been hardcoded into
  * the client implementation long after the consensus change has activated. See BIP 90.

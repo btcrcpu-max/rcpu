@@ -19,6 +19,9 @@
 #include <wallet/wallet.h>
 #include <chainparams.h>
 
+#include <algorithm>
+#include <limits>
+
 #include <univalue.h>
 
 namespace wallet {
@@ -67,6 +70,14 @@ RPCHelpMan getnewaddress()
     // RCPU: Reject legacy (Base58) addresses on mainnet
     if (output_type == OutputType::LEGACY && Params().GetChainType() == ChainType::RCPUMAIN) {
         throw JSONRPCError(RPC_INVALID_PARAMETER, "Legacy (Base58) addresses are not supported on RCPU mainnet. Use Bech32 (rcpu1...) addresses.");
+    }
+    if (output_type == OutputType::CONFIDENTIAL) {
+        const auto& consensus = Params().GetConsensus();
+        const int spend_height = pwallet->GetLastBlockHeightOrZero() + 1;
+        if (consensus.nCTSunsetHeight != std::numeric_limits<int>::max() &&
+            spend_height + Consensus::CT_SUNSET_MARGIN >= consensus.nCTSunsetHeight) {
+            throw JSONRPCError(RPC_WALLET_ERROR, strprintf("Confidential receive addresses are disabled at the CT sunset (block %d)", consensus.nCTSunsetHeight));
+        }
     }
 
     auto op_dest = pwallet->GetNewDestination(output_type, label);
@@ -119,6 +130,14 @@ RPCHelpMan getrawchangeaddress()
     // RCPU: Reject legacy (Base58) change addresses on mainnet
     if (output_type == OutputType::LEGACY && Params().GetChainType() == ChainType::RCPUMAIN) {
         throw JSONRPCError(RPC_INVALID_PARAMETER, "Legacy (Base58) change addresses are not supported on RCPU mainnet. Use Bech32 (rcpu1...) addresses.");
+    }
+    if (output_type == OutputType::CONFIDENTIAL) {
+        const auto& consensus = Params().GetConsensus();
+        const int spend_height = pwallet->GetLastBlockHeightOrZero() + 1;
+        if (consensus.nCTSunsetHeight != std::numeric_limits<int>::max() &&
+            spend_height + Consensus::CT_SUNSET_MARGIN >= consensus.nCTSunsetHeight) {
+            throw JSONRPCError(RPC_WALLET_ERROR, strprintf("Confidential change addresses are disabled at the CT sunset (block %d)", consensus.nCTSunsetHeight));
+        }
     }
 
     auto op_dest = pwallet->GetNewChangeDestination(output_type);

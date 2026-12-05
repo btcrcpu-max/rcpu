@@ -11,6 +11,7 @@
 #include <consensus/consensus.h>
 #include <consensus/validation.h>
 #include <interfaces/chain.h>
+#include <limits>
 #include <numeric>
 #include <optional>
 #include <policy/policy.h>
@@ -1101,10 +1102,16 @@ static util::Result<CreatedTransactionResult> CreateTransactionInternal(
     const bool has_conf_recipient = std::any_of(vecSend.begin(), vecSend.end(),
         [](const CRecipient& r) { return std::get_if<ConfidentialKeyHash>(&r.dest) != nullptr; });
     const auto& consensus = Params().GetConsensus();
-    const int spend_height = wallet.GetLastBlockHeight() + 1;
+    const int spend_height = wallet.GetLastBlockHeightOrZero() + 1;
     const bool ct_sunset = spend_height >= consensus.nCTSunsetHeight;
-    if (ct_sunset && has_conf_recipient) {
-        return util::Error{strprintf(_("Confidential outputs are frozen at block %d; migrate before the CT sunset"), consensus.nCTSunsetHeight)};
+    const bool ct_sunset_blocked = ct_sunset ||
+        (consensus.nCTSunsetHeight != std::numeric_limits<int>::max() &&
+         spend_height + Consensus::CT_SUNSET_MARGIN >= consensus.nCTSunsetHeight);
+    if (ct_sunset_blocked && has_conf_recipient) {
+        if (ct_sunset) {
+            return util::Error{strprintf(_("Confidential outputs are frozen at block %d; they can no longer be migrated"), consensus.nCTSunsetHeight)};
+        }
+        return util::Error{strprintf(_("Only %d blocks remain before the CT sunset at %d; migrate confidential funds now"), consensus.nCTSunsetHeight - spend_height, consensus.nCTSunsetHeight)};
     }
     // A legacy/imported-key wallet has no confidential descriptor manager and
     // therefore cannot derive a blinded change destination. Do not force a
@@ -1117,7 +1124,7 @@ static util::Result<CreatedTransactionResult> CreateTransactionInternal(
         return util::Error{_("This wallet cannot create confidential change. Use a descriptor wallet with confidential support, or send to a non-confidential address.")};
     }
     OutputType change_type = wallet.TransactionChangeType(coin_control.m_change_type ? *coin_control.m_change_type : wallet.m_default_change_type, vecSend, has_conf_utxo);
-    if (ct_sunset) {
+    if (ct_sunset_blocked && change_type == OutputType::CONFIDENTIAL) {
         if (coin_control.m_change_type && *coin_control.m_change_type == OutputType::CONFIDENTIAL) {
             return util::Error{strprintf(_("Confidential change is frozen at block %d"), consensus.nCTSunsetHeight)};
         }
@@ -1147,7 +1154,7 @@ static util::Result<CreatedTransactionResult> CreateTransactionInternal(
     // "Confidential transaction blinding failed" instead of a spend. Promote
     // the change to confidential whenever the inputs are confidential, even
     // if the caller asked for a plaintext change type.
-    if (conf_change && has_conf_spkman && (has_conf_recipient || has_conf_utxo) && !ct_sunset) {
+    if (conf_change && has_conf_spkman && (has_conf_recipient || has_conf_utxo) && !ct_sunset_blocked) {
         change_type = OutputType::CONFIDENTIAL;
     }
     ReserveDestination reservedest(&wallet, change_type);
@@ -1379,7 +1386,7 @@ CTxOut txout(recipient.nAmount, GetScriptForDestination(recipient.dest));
         // Without a confidential spkman we cannot build blinded change; keep
         // confidential UTXOs out of auto-selection so explicit funds remain
         // spendable instead of failing later on a forced CONFIDENTIAL change.
-        coins_filter.skip_confidential = !has_conf_spkman || ct_sunset;
+        coins_filter.skip_confidential = !has_conf_spkman || ct_sunset_blocked;
         available_coins = AvailableCoins(wallet, &coin_control, coin_selection_params.m_effective_feerate, coins_filter);
     }
 
@@ -1430,6 +1437,17 @@ CTxOut txout(recipient.nAmount, GetScriptForDestination(recipient.dest));
                 }
             }
         }
+        if (err.empty() && ct_sunset_blocked && has_conf_utxo) {
+            const CoinsResult all_coins = AvailableCoinsListUnspent(wallet, nullptr);
+            for (const COutput& coin : all_coins.All()) {
+                if (!coin.txout.nValue.IsExplicit()) {
+                    if (ct_sunset) {
+                        return util::Error{strprintf(_("Confidential outputs are frozen at block %d; they can no longer be migrated"), consensus.nCTSunsetHeight)};
+                    }
+                    return util::Error{strprintf(_("Only %d blocks remain before the CT sunset at %d; migrate confidential funds now"), consensus.nCTSunsetHeight - spend_height, consensus.nCTSunsetHeight)};
+                }
+            }
+        }
         return util::Error{err.empty() ? _("Insufficient funds") : err};
     }
     const SelectionResult& result = *select_coins_res;
@@ -1449,10 +1467,13 @@ CTxOut txout(recipient.nAmount, GetScriptForDestination(recipient.dest));
     // soon as the wallet holds any blinded UTXO) and does not tell whether the
     // change will really be blinded.
     std::vector<std::shared_ptr<COutput>> selected_coins = result.GetShuffledInputVector();
-    if (ct_sunset) {
+    if (ct_sunset_blocked) {
         for (const auto& coin : selected_coins) {
             if (!coin->txout.nValue.IsExplicit()) {
-                return util::Error{strprintf(_("Confidential outputs are frozen at block %d; migrate before the CT sunset"), consensus.nCTSunsetHeight)};
+                if (ct_sunset) {
+                    return util::Error{strprintf(_("Confidential outputs are frozen at block %d; they can no longer be migrated"), consensus.nCTSunsetHeight)};
+                }
+                return util::Error{strprintf(_("Only %d blocks remain before the CT sunset at %d; migrate confidential funds now"), consensus.nCTSunsetHeight - spend_height, consensus.nCTSunsetHeight)};
             }
         }
     }

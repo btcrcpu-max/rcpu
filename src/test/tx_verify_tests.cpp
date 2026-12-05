@@ -811,8 +811,9 @@ BOOST_AUTO_TEST_CASE(pq_migration_framework)
         uint256 witness_hash;
         CSHA256().Write(witness_script.data(), witness_script.size()).Finalize(witness_hash.begin());
         const CScript redeem_script = CScript() << OP_0 << ToByteVector(witness_hash);
+        const std::vector<unsigned char> redeem_bytes(redeem_script.begin(), redeem_script.end());
         const CScript p2sh_script = CScript() << OP_HASH160
-                                             << ToByteVector(Hash160(redeem_script))
+                                             << ToByteVector(Hash160(redeem_bytes))
                                              << OP_EQUAL;
 
         const COutPoint prevout{TxidFromString("0x9005"), 0};

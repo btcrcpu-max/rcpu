@@ -50,9 +50,21 @@ bool IsPQWitnessSpend(const CTransaction& tx, unsigned int input_index, const CT
         if (!redeem_script.IsPayToWitnessScriptHash()) {
             return false;
         }
-        // Full block validation binds the redeem script to the P2SH prevout in
-        // VerifyScript. CheckTxInputs is classification-only here; keep the
-        // accepted path narrow to a P2WSH redeem script plus a PQ witness.
+
+        // Bind the redeem script to the P2SH prevout as well. Full block
+        // validation repeats this in VerifyScript, but input-only callers must
+        // not classify an arbitrary P2SH as a PQ spend.
+        if (prevout.scriptPubKey.size() != 23 ||
+            prevout.scriptPubKey[0] != OP_HASH160 ||
+            prevout.scriptPubKey[22] != OP_EQUAL) {
+            return false;
+        }
+        const uint160 redeem_hash = Hash160(redeem_bytes);
+        if (!std::equal(redeem_hash.begin(), redeem_hash.end(),
+                        prevout.scriptPubKey.begin() + 2)) {
+            return false;
+        }
+
         return is_pq_witness();
     }
 
