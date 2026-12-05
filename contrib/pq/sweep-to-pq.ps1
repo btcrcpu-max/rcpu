@@ -4,15 +4,20 @@
   Sweep safe transparent RCPU UTXOs to a PQ P2WSH address.
 .DESCRIPTION
   Pre-activation migration helper. It does not handle confidential (CT)
-  outputs, coinbase-maturity policy, or wallet locking. Always run with
-  -DryRun first and verify the raw transaction.
+  outputs, coinbase-maturity policy, or wallet locking.
+
+  PQ outputs are NOT yet wallet-custodied. The encrypted PQ key file is the
+  only way to spend the destination; back it up and test recovery first.
+  This script is dry-run by default; pass -Broadcast to send.
 #>
 param(
     [Parameter(Mandatory = $true)][string]$RcpuCli,
     [Parameter(Mandatory = $true)][string]$PqAddress,
+    [Parameter(Mandatory = $true)][string]$PqKeyFile,
     [int]$MinConf = 1,
     [decimal]$FeeRate = 1.0,
-    [switch]$DryRun
+    [switch]$DryRun,
+    [switch]$Broadcast
 )
 
 $ErrorActionPreference = "Stop"
@@ -20,6 +25,13 @@ $ErrorActionPreference = "Stop"
 if (-not (Test-Path -LiteralPath $RcpuCli)) {
     throw "rcpu-cli not found: $RcpuCli"
 }
+if (-not (Test-Path -LiteralPath $PqKeyFile)) {
+    throw "PQ key file not found: $PqKeyFile"
+}
+if ($DryRun -and $Broadcast) {
+    throw "use either -DryRun or -Broadcast, not both"
+}
+Write-Warning "PQ outputs are not wallet-custodied; the encrypted PQ key file is required to spend them. This helper only sends transparent UTXOs to the PQ address."
 
 $utxos = & $RcpuCli listunspent $MinConf | ConvertFrom-Json
 $spendable = @($utxos | Where-Object {
@@ -60,8 +72,8 @@ if (-not $signed.complete) {
 Write-Host ("inputs={0} total={1} fee={2} send={3}" -f $spendable.Count, $total, $fee, $send)
 Write-Host ("raw={0}" -f $signed.hex)
 
-if ($DryRun) {
-    Write-Host "dry run: not broadcasting"
+if (-not $Broadcast -or $DryRun) {
+    Write-Host "dry run: not broadcasting; pass -Broadcast to send"
     return
 }
 
