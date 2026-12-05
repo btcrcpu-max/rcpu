@@ -208,15 +208,17 @@ enum opcodetype
     // Opcode added by BIP 342 (Tapscript)
     OP_CHECKSIGADD = 0xba,
 
-    // Reserved for the PQ transparent-output template. Not implemented in
-    // EvalScript yet: until activation it remains an unknown opcode.
+    // Reserved for the PQ transparent-output template. Implemented in
+    // EvalScript behind SCRIPT_VERIFY_PQ; without that flag it remains an
+    // unknown opcode.
     OP_CHECKPQCSIG = 0xbb,
 
     OP_INVALIDOPCODE = 0xff,
 };
 
-// Maximum value that an opcode can be
-static const unsigned int MAX_OPCODE = OP_NOP10;
+// Maximum value that an opcode can be. Include the RCPU PQ opcode so
+// HasValidOps() and the script parser accept the PQ witness template.
+static const unsigned int MAX_OPCODE = OP_CHECKPQCSIG;
 
 std::string GetOpName(opcodetype opcode);
 

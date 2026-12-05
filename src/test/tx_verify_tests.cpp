@@ -12,6 +12,7 @@
 #include <consensus/validation.h>
 #include <confidential_validation.h>
 #include <crypto/sha256.h>
+#include <hash.h>
 #include <key.h>
 #include <primitives/transaction.h>
 #include <script/script.h>
@@ -804,6 +805,43 @@ BOOST_AUTO_TEST_CASE(pq_migration_framework)
     const auto [legacy_ok, legacy_reason] = run_p2wsh(CScript() << OP_TRUE);
     BOOST_CHECK(!legacy_ok);
     BOOST_CHECK_EQUAL(legacy_reason, "bad-ecdsa-sunset");
+
+    // P2SH-P2WSH nested PQ is also a PQ spend after the ECDSA sunset.
+    const auto run_p2sh_p2wsh = [&](const CScript& witness_script) {
+        uint256 witness_hash;
+        CSHA256().Write(witness_script.data(), witness_script.size()).Finalize(witness_hash.begin());
+        const CScript redeem_script = CScript() << OP_0 << ToByteVector(witness_hash);
+        const CScript p2sh_script = CScript() << OP_HASH160
+                                             << ToByteVector(Hash160(redeem_script))
+                                             << OP_EQUAL;
+
+        const COutPoint prevout{TxidFromString("0x9005"), 0};
+        CCoinsViewTest base;
+        base.Add(prevout, Coin(CTxOut(1000, p2sh_script), 100, false));
+        CCoinsViewCache view{&base};
+
+        CMutableTransaction mtx;
+        mtx.nVersion = 2;
+        mtx.vin.emplace_back(prevout,
+                             CScript() << std::vector<unsigned char>(redeem_script.begin(), redeem_script.end()),
+                             0xffffffff);
+        mtx.vout.emplace_back(1000, CScript() << OP_TRUE);
+        mtx.vin[0].scriptWitness.stack.emplace_back(witness_script.begin(), witness_script.end());
+        const CTransaction tx{mtx};
+
+        TxValidationState state;
+        CAmount fee = -1;
+        const bool ok = Consensus::CheckTxInputs(tx, state, view, 200, fee,
+            0, max_height, max_height, max_height, /*nPQActivationHeight=*/100, /*nECDSASunsetHeight=*/200);
+        return std::make_pair(ok, state.GetRejectReason());
+    };
+
+    const auto [nested_pq_ok, nested_pq_reason] = run_p2sh_p2wsh(pq_script);
+    BOOST_CHECK_MESSAGE(nested_pq_ok, nested_pq_reason);
+
+    const auto [nested_legacy_ok, nested_legacy_reason] = run_p2sh_p2wsh(CScript() << OP_TRUE);
+    BOOST_CHECK(!nested_legacy_ok);
+    BOOST_CHECK_EQUAL(nested_legacy_reason, "bad-ecdsa-sunset");
 
     // P2TR and P2PK creation is rejected at PQ activation.
     const CScript p2tr_script = CScript() << OP_1 << std::vector<unsigned char>(32, 0x11);

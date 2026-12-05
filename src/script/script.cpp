@@ -149,6 +149,9 @@ std::string GetOpName(opcodetype opcode)
     // Opcode added by BIP 342 (Tapscript)
     case OP_CHECKSIGADD            : return "OP_CHECKSIGADD";
 
+    // RCPU PQ transparent-output template
+    case OP_CHECKPQCSIG            : return "OP_CHECKPQCSIG";
+
     case OP_INVALIDOPCODE          : return "OP_INVALIDOPCODE";
 
     default:
