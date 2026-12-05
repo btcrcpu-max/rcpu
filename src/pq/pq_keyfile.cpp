@@ -22,6 +22,7 @@ extern "C" {
  #include <univalue.h>
 
 #include <algorithm>
+#include <cerrno>
 #include <cstdint>
 #include <cstring>
 #include <fstream>
@@ -209,9 +210,15 @@ bool ReadFile(const std::string& path, std::string& content, std::string& error)
 {
 #ifndef _WIN32
     // Inspect the opened inode instead of stat()-ing the path first: a
-    // stat()/open() pair is racy (the file could be swapped in between) and
-    // would also accept FIFOs or device nodes, both of which can block.
-    const int fd = open(path.c_str(), O_RDONLY);
+    // stat()/open() pair is racy (the file could be swapped in between).
+    // O_NONBLOCK matters here: open() on a FIFO blocks until a writer appears,
+    // so without it the S_ISREG check below would never run. It has no effect
+    // on regular files.
+    int flags = O_RDONLY | O_NONBLOCK;
+#ifdef O_CLOEXEC
+    flags |= O_CLOEXEC;
+#endif
+    const int fd = open(path.c_str(), flags);
     if (fd < 0) {
         error = "cannot open PQ key file";
         return false;
@@ -236,6 +243,7 @@ bool ReadFile(const std::string& path, std::string& content, std::string& error)
     size_t offset = 0;
     while (offset < data.size()) {
         const ssize_t read_bytes = read(fd, data.data() + offset, data.size() - offset);
+        if (read_bytes < 0 && errno == EINTR) continue;
         if (read_bytes <= 0) {
             close(fd);
             error = "cannot read PQ key file";
@@ -247,6 +255,14 @@ bool ReadFile(const std::string& path, std::string& content, std::string& error)
     content = std::move(data);
     return true;
 #else
+    // Windows has no fstat() equivalent here, but GetFileAttributes rejects
+    // named pipes and other non-disk objects before ifstream could block on
+    // them. Regular files are still read through ifstream.
+    const DWORD attributes = GetFileAttributesA(path.c_str());
+    if (attributes == INVALID_FILE_ATTRIBUTES || (attributes & FILE_ATTRIBUTE_DIRECTORY)) {
+        error = "PQ key file is not a regular file";
+        return false;
+    }
     std::ifstream file(path, std::ios::binary);
     if (!file) {
         error = "cannot open PQ key file";
