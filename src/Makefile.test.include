@@ -151,6 +151,7 @@ BITCOIN_TESTS =\
   test/script_segwit_tests.cpp \
   test/script_standard_tests.cpp \
   test/script_tests.cpp \
+  test/pq_keyfile_tests.cpp \
   test/pq_mldsa_tests.cpp \
   test/scriptnum10.h \
   test/scriptnum_tests.cpp \

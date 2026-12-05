@@ -1,17 +1,26 @@
 # RCPU PQ migration runbook (transparent UTXOs)
 
+**PQ is not yet wallet-custodied.** The official wallet can send to a PQ P2WSH
+address, but it cannot spend from one. The encrypted PQ key file produced by
+`rcpu-pq-tool` is the only spending credential. Back it up, test recovery, and
+do not migrate funds you cannot afford to manage with an expert tool.
+
 This is a pre-activation runbook, not an automatic wallet migration. It only
 covers transparent P2PKH/P2WPKH/P2SH UTXOs. Confidential (CT) UTXOs need the
 CT wallet path and are not handled by this script.
 
-## 1. Generate the destination
+## 1. Generate the encrypted destination key
 
 ```powershell
-rcpu-pq-tool genkey
+rcpu-pq-tool genkey --keyfile C:\secure\pq-key.json
 ```
 
-Store `seckey` offline. The printed `address` is a P2WSH address whose witness
-script is:
+The tool prompts for a password (twice) and prints only the public key and
+address. The secret key is written encrypted (AES-256-CBC + HMAC-SHA256,
+PBKDF2-HMAC-SHA512) and is never printed or accepted in argv.
+
+Back up `pq-key.json` and the password separately. The printed `address` is a
+P2WSH address whose witness script is:
 
 ```text
 <SHA256(ml-dsa-65-pubkey)> OP_CHECKPQCSIG
@@ -21,9 +30,11 @@ script is:
 
 ```powershell
 rcpu-pq-tool address <pubkey_hex>
+rcpu-pq-tool pubkey --keyfile C:\secure\pq-key.json
 ```
 
-Both `script` and `address` must match the values produced by `genkey`.
+The `script` and `address` from `address` must match the key file. Losing the
+key file or password loses the PQ funds; there is no wallet recovery path.
 
 ## 3. Sweep transparent UTXOs
 
@@ -33,17 +44,20 @@ Dry run first:
 .\contrib\pq\sweep-to-pq.ps1 `
   -RcpuCli "C:\path\to\rcpu-cli.exe" `
   -PqAddress "<pq_address>" `
+  -PqKeyFile "C:\secure\pq-key.json" `
   -FeeRate 1.0 `
   -DryRun
 ```
 
-Then broadcast:
+Then broadcast with `-Broadcast`:
 
 ```powershell
 .\contrib\pq\sweep-to-pq.ps1 `
   -RcpuCli "C:\path\to\rcpu-cli.exe" `
   -PqAddress "<pq_address>" `
-  -FeeRate 1.0
+  -PqKeyFile "C:\secure\pq-key.json" `
+  -FeeRate 1.0 `
+  -Broadcast
 ```
 
 The script spends every `listunspent` UTXO it considers safe and sends the

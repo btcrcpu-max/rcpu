@@ -716,6 +716,7 @@ libbitcoin_common_a_SOURCES = \
   netbase.cpp \
   net_permissions.cpp \
   outputtype.cpp \
+  pq/pq_keyfile.cpp \
   pq/pq_script.cpp \
   policy/v3_policy.cpp \
   policy/feerate.cpp \
