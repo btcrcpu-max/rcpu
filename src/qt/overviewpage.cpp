@@ -6,6 +6,7 @@
 #include <qt/forms/ui_overviewpage.h>
 
 #include <chainparams.h>
+#include <wallet/ct_sunset.h>
 #include <qt/bitcoinunits.h>
 #include <qt/clientmodel.h>
 #include <qt/guiconstants.h>
@@ -390,7 +391,7 @@ void OverviewPage::updateAlerts(const QString &warnings)
                 text += tr("CT sunset is active at block %1. Confidential funds are frozen; migration is no longer possible.").arg(sunset);
             } else {
                 text += tr("CT sunset at block %1: %2 blocks left. Stop sending confidential transactions at least %3 blocks before it.")
-                            .arg(sunset).arg(sunset - height).arg(Consensus::CT_SUNSET_MARGIN);
+                            .arg(sunset).arg(sunset - height).arg(wallet::CT_SUNSET_MARGIN);
             }
         }
     }

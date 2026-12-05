@@ -343,6 +343,7 @@ BITCOIN_CORE_H = \
   wallet/coinselection.h \
   wallet/context.h \
   wallet/crypter.h \
+  wallet/ct_sunset.h \
   wallet/db.h \
   wallet/dump.h \
   wallet/external_signer_scriptpubkeyman.h \

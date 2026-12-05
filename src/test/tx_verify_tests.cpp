@@ -807,14 +807,15 @@ BOOST_AUTO_TEST_CASE(pq_migration_framework)
     BOOST_CHECK_EQUAL(legacy_reason, "bad-ecdsa-sunset");
 
     // P2SH-P2WSH nested PQ is also a PQ spend after the ECDSA sunset.
-    const auto run_p2sh_p2wsh = [&](const CScript& witness_script) {
+    const auto run_p2sh_p2wsh = [&](const CScript& witness_script, bool corrupt_hash = false) {
         uint256 witness_hash;
         CSHA256().Write(witness_script.data(), witness_script.size()).Finalize(witness_hash.begin());
         const CScript redeem_script = CScript() << OP_0 << ToByteVector(witness_hash);
         const std::vector<unsigned char> redeem_bytes(redeem_script.begin(), redeem_script.end());
-        const CScript p2sh_script = CScript() << OP_HASH160
-                                             << ToByteVector(Hash160(redeem_bytes))
-                                             << OP_EQUAL;
+        CScript p2sh_script = CScript() << OP_HASH160
+                                        << ToByteVector(Hash160(redeem_bytes))
+                                        << OP_EQUAL;
+        if (corrupt_hash) p2sh_script[2] ^= 0x01;
 
         const COutPoint prevout{TxidFromString("0x9005"), 0};
         CCoinsViewTest base;
@@ -839,6 +840,10 @@ BOOST_AUTO_TEST_CASE(pq_migration_framework)
 
     const auto [nested_pq_ok, nested_pq_reason] = run_p2sh_p2wsh(pq_script);
     BOOST_CHECK_MESSAGE(nested_pq_ok, nested_pq_reason);
+
+    const auto [nested_bad_hash_ok, nested_bad_hash_reason] = run_p2sh_p2wsh(pq_script, /*corrupt_hash=*/true);
+    BOOST_CHECK(!nested_bad_hash_ok);
+    BOOST_CHECK_EQUAL(nested_bad_hash_reason, "bad-ecdsa-sunset");
 
     const auto [nested_legacy_ok, nested_legacy_reason] = run_p2sh_p2wsh(CScript() << OP_TRUE);
     BOOST_CHECK(!nested_legacy_ok);
