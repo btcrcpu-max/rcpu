@@ -12,6 +12,7 @@
 #>
 param(
     [Parameter(Mandatory = $true)][string]$RcpuCli,
+    [Parameter(Mandatory = $true)][string]$PqTool,
     [Parameter(Mandatory = $true)][string]$PqAddress,
     [Parameter(Mandatory = $true)][string]$PqKeyFile,
     [int]$MinConf = 1,
@@ -25,6 +26,9 @@ $ErrorActionPreference = "Stop"
 if (-not (Test-Path -LiteralPath $RcpuCli)) {
     throw "rcpu-cli not found: $RcpuCli"
 }
+if (-not (Test-Path -LiteralPath $PqTool)) {
+    throw "rcpu-pq-tool not found: $PqTool"
+}
 if (-not (Test-Path -LiteralPath $PqKeyFile)) {
     throw "PQ key file not found: $PqKeyFile"
 }
@@ -32,6 +36,13 @@ if ($DryRun -and $Broadcast) {
     throw "use either -DryRun or -Broadcast, not both"
 }
 Write-Warning "PQ outputs are not wallet-custodied; the encrypted PQ key file is required to spend them. This helper only sends transparent UTXOs to the PQ address."
+
+# Prove the address belongs to the key file before constructing or broadcasting
+# anything. check prompts for the key-file password.
+& $PqTool check --keyfile $PqKeyFile --address $PqAddress
+if ($LASTEXITCODE -ne 0) {
+    throw "PqAddress does not match PqKeyFile; refusing to sweep"
+}
 
 $utxos = & $RcpuCli listunspent $MinConf | ConvertFrom-Json
 $spendable = @($utxos | Where-Object {
