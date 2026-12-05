@@ -1515,6 +1515,10 @@ BOOST_AUTO_TEST_CASE(script_HasValidOps)
     BOOST_CHECK(!script.HasValidOps());
     script = ScriptFromHex("88acc0"); // Script with undefined opcode
     BOOST_CHECK(!script.HasValidOps());
+    script = CScript() << std::vector<unsigned char>(32, 0x11) << OP_CHECKPQCSIG;
+    BOOST_CHECK(script.HasValidOps());
+    BOOST_CHECK_EQUAL(GetOpName(OP_CHECKPQCSIG), "OP_CHECKPQCSIG");
+    BOOST_CHECK(ParseScript("OP_CHECKPQCSIG") == (CScript() << OP_CHECKPQCSIG));
 }
 
 static CMutableTransaction TxFromHex(const std::string& str)

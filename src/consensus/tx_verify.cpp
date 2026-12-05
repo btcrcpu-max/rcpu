@@ -21,11 +21,37 @@
 namespace {
 bool IsPQWitnessSpend(const CTransaction& tx, unsigned int input_index, const CTxOut& prevout)
 {
-    if (!prevout.scriptPubKey.IsPayToWitnessScriptHash()) return false;
     const auto& stack = tx.vin[input_index].scriptWitness.stack;
-    if (stack.empty()) return false;
-    const auto& witness_script = stack.back();
-    return pq::IsPQWitnessScript(CScript(witness_script.begin(), witness_script.end()));
+    const auto is_pq_witness = [&]() {
+        if (stack.empty()) return false;
+        const auto& witness_script = stack.back();
+        return pq::IsPQWitnessScript(CScript(witness_script.begin(), witness_script.end()));
+    };
+
+    // Direct P2WSH: OP_0 <32B>.
+    if (prevout.scriptPubKey.IsPayToWitnessScriptHash()) {
+        return is_pq_witness();
+    }
+
+    // Nested P2SH-P2WSH: scriptSig is exactly one push of the redeem script,
+    // and the redeem script is OP_0 <32B>. This keeps P2SH-wrapped PQ outputs
+    // spendable after the ECDSA sunset without allowing arbitrary P2SH.
+    if (prevout.scriptPubKey.IsPayToScriptHash()) {
+        const CScript& script_sig = tx.vin[input_index].scriptSig;
+        CScript::const_iterator pc = script_sig.begin();
+        opcodetype opcode;
+        std::vector<unsigned char> redeem_bytes;
+        if (!script_sig.GetOp(pc, opcode, redeem_bytes) || pc != script_sig.end()) {
+            return false;
+        }
+        const CScript redeem_script(redeem_bytes.begin(), redeem_bytes.end());
+        if (!redeem_script.IsPayToWitnessScriptHash()) {
+            return false;
+        }
+        return is_pq_witness();
+    }
+
+    return false;
 }
 } // namespace
 

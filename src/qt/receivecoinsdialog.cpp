@@ -94,11 +94,9 @@ void ReceiveCoinsDialog::setModel(WalletModel *_model)
             if (model->wallet().getDefaultAddressType() == type) ui->addressType->setCurrentIndex(index);
         };
         add_address_type(OutputType::BECH32, tr("Bech32 (rcpu1)"), tr("Ordinary address. Amount uses Path A shell, not true confidentiality."));
-        if (model->wallet().confidentialEnabled()) {
-            add_address_type(OutputType::CONFIDENTIAL, tr("Confidential (rcpux1)"), tr("Recommended. Amount hidden (Path C)."));
-        } else {
-            // Old wallets without confidential descriptor: only BECH32 is available
-        }
+        // !RCPU CT sunset: the GUI no longer offers new confidential receive
+        // addresses. Existing rcpux1 addresses and CT spends remain valid until
+        // the consensus sunset height; this is a UI policy only.
 
         // Set the button to be enabled or disabled based on whether the wallet can give out new addresses.
         ui->receiveButton->setEnabled(model->wallet().canGetAddresses());
