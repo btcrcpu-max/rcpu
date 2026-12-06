@@ -316,10 +316,33 @@ class WalletRescanReserver; //forward declarations for ScanForWalletTransactions
 /**
  * A CWallet maintains a set of transactions and balances, and provides the ability to create new transactions.
  */
+// RCPU: wallet-custodied ML-DSA-65 key. The secret is encrypted with the
+// wallet master key when the wallet is encrypted; address/pubkey remain
+// readable while locked so the receive address does not disappear.
+struct PQKeyRecord
+{
+    static constexpr int CURRENT_VERSION{1};
+    int version{CURRENT_VERSION};
+    bool encrypted{false};
+    std::vector<unsigned char> pubkey;
+    std::vector<unsigned char> seckey; // plaintext or AES ciphertext
+    std::vector<unsigned char> iv;     // present when encrypted
+    std::string address;
+    int32_t created_height{0};
+
+    SERIALIZE_METHODS(PQKeyRecord, obj)
+    {
+        READWRITE(obj.version, obj.encrypted, obj.pubkey, obj.seckey, obj.iv, obj.address, obj.created_height);
+    }
+};
+
 class CWallet final : public WalletStorage, public interfaces::Chain::Notifications
 {
 private:
     CKeyingMaterial vMasterKey GUARDED_BY(cs_wallet);
+
+    std::optional<PQKeyRecord> m_pq_key_record GUARDED_BY(cs_wallet);
+    std::vector<unsigned char, secure_allocator<unsigned char>> m_pq_seckey GUARDED_BY(cs_wallet);
 
     bool Unlock(const CKeyingMaterial& vMasterKeyIn);
 
@@ -491,6 +514,17 @@ public:
     bool IsCrypted() const;
     bool IsLocked() const override;
     bool Lock();
+
+    //! RCPU PQ wallet custody (Phase 1: key generation/storage/backup).
+    bool HasPQKey() const;
+    std::string GetPQAddress() const;
+    int32_t GetPQKeyCreatedHeight() const;
+    bool GeneratePQKey();
+    bool LoadPQKeyRecord(const PQKeyRecord& record) EXCLUSIVE_LOCKS_REQUIRED(cs_wallet);
+    bool SavePQKeyRecord(WalletBatch& batch);
+    bool EncryptPQKey(const CKeyingMaterial& master_key, WalletBatch& batch);
+    bool DecryptPQKey(const CKeyingMaterial& master_key);
+    bool GetPQSecret(std::vector<unsigned char>& secret) const;
 
     /**
      * RCPU P2-4: while the wallet is unlocked, cache the plaintext value of

@@ -5,6 +5,12 @@
 
 #include <wallet/wallet.h>
 
+#include <pq/pq_keyfile.h>
+
+extern "C" {
+#include <pq/mldsa65/api.h>
+}
+
 #if defined(HAVE_CONFIG_H)
 #include <blind.h>
 #include <config/bitcoin-config.h>
@@ -790,6 +796,127 @@ void CWallet::AddToSpends(const CWalletTx& wtx, WalletBatch* batch)
         AddToSpends(txin.prevout, wtx.GetHash(), batch);
 }
 
+bool CWallet::HasPQKey() const
+{
+    LOCK(cs_wallet);
+    return m_pq_key_record.has_value();
+}
+
+std::string CWallet::GetPQAddress() const
+{
+    LOCK(cs_wallet);
+    return m_pq_key_record ? m_pq_key_record->address : std::string{};
+}
+
+int32_t CWallet::GetPQKeyCreatedHeight() const
+{
+    LOCK(cs_wallet);
+    return m_pq_key_record ? m_pq_key_record->created_height : -1;
+}
+
+bool CWallet::LoadPQKeyRecord(const PQKeyRecord& record)
+{
+    if (record.version != PQKeyRecord::CURRENT_VERSION) return false;
+    if (record.pubkey.empty() || record.address.empty()) return false;
+    std::string expected;
+    std::string error;
+    if (!pq::PQAddressForKey(record.pubkey, expected, error)) return false;
+    if (expected != record.address) return false;
+    if (!record.encrypted && record.seckey.size() != PQCLEAN_MLDSA65_CLEAN_CRYPTO_SECRETKEYBYTES) return false;
+    m_pq_key_record = record;
+    if (!record.encrypted) {
+        m_pq_seckey.assign(record.seckey.begin(), record.seckey.end());
+    } else {
+        m_pq_seckey.clear();
+    }
+    return true;
+}
+
+bool CWallet::SavePQKeyRecord(WalletBatch& batch)
+{
+    LOCK(cs_wallet);
+    return m_pq_key_record && batch.WritePQKey(*m_pq_key_record);
+}
+
+bool CWallet::GeneratePQKey()
+{
+    LOCK(cs_wallet);
+    if (m_pq_key_record) return true;
+    if (IsCrypted() && IsLocked()) return false;
+
+    PQKeyRecord record;
+    record.pubkey.resize(PQCLEAN_MLDSA65_CLEAN_CRYPTO_PUBLICKEYBYTES);
+    record.seckey.resize(PQCLEAN_MLDSA65_CLEAN_CRYPTO_SECRETKEYBYTES);
+    if (PQCLEAN_MLDSA65_CLEAN_crypto_sign_keypair(record.pubkey.data(), record.seckey.data()) != 0) return false;
+
+    std::string error;
+    if (!pq::PQAddressForKey(record.pubkey, record.address, error)) return false;
+    record.created_height = GetLastBlockHeightOrZero();
+
+    if (IsCrypted()) {
+        if (vMasterKey.empty()) return false;
+        CKeyingMaterial plain(record.seckey.begin(), record.seckey.end());
+        uint256 iv;
+        GetStrongRandBytes(iv);
+        if (!EncryptSecret(vMasterKey, plain, iv, record.seckey)) return false;
+        record.iv.assign(iv.begin(), iv.end());
+        record.encrypted = true;
+    }
+
+    WalletBatch batch(GetDatabase());
+    if (!batch.WritePQKey(record)) return false;
+    m_pq_key_record = record;
+    if (!record.encrypted) {
+        m_pq_seckey.assign(record.seckey.begin(), record.seckey.end());
+    } else {
+        // Keep the plaintext only in memory after generation.
+        m_pq_seckey.resize(PQCLEAN_MLDSA65_CLEAN_CRYPTO_SECRETKEYBYTES);
+        std::copy(record.pubkey.begin(), record.pubkey.end(), m_pq_seckey.begin());
+        // The plaintext was wiped above by using record.seckey for ciphertext;
+        // regenerate the in-memory secret from the keypair is impossible here.
+        // Decrypt it back if the wallet is unlocked.
+        if (!DecryptPQKey(vMasterKey)) return false;
+    }
+    return true;
+}
+
+bool CWallet::EncryptPQKey(const CKeyingMaterial& master_key, WalletBatch& batch)
+{
+    LOCK(cs_wallet);
+    if (!m_pq_key_record || m_pq_key_record->encrypted) return true;
+    if (m_pq_seckey.empty()) return false;
+    CKeyingMaterial plain(m_pq_seckey.begin(), m_pq_seckey.end());
+    uint256 iv;
+    GetStrongRandBytes(iv);
+    std::vector<unsigned char> ciphertext;
+    if (!EncryptSecret(master_key, plain, iv, ciphertext)) return false;
+    m_pq_key_record->seckey = ciphertext;
+    m_pq_key_record->iv.assign(iv.begin(), iv.end());
+    m_pq_key_record->encrypted = true;
+    return batch.WritePQKey(*m_pq_key_record);
+}
+
+bool CWallet::DecryptPQKey(const CKeyingMaterial& master_key)
+{
+    LOCK(cs_wallet);
+    if (!m_pq_key_record || !m_pq_key_record->encrypted) return true;
+    if (m_pq_key_record->iv.size() != 32) return false;
+    uint256 iv;
+    std::copy(m_pq_key_record->iv.begin(), m_pq_key_record->iv.end(), iv.begin());
+    CKeyingMaterial plain;
+    if (!DecryptSecret(master_key, m_pq_key_record->seckey, iv, plain)) return false;
+    m_pq_seckey.assign(plain.begin(), plain.end());
+    return m_pq_seckey.size() == PQCLEAN_MLDSA65_CLEAN_CRYPTO_SECRETKEYBYTES;
+}
+
+bool CWallet::GetPQSecret(std::vector<unsigned char>& secret) const
+{
+    LOCK(cs_wallet);
+    if (m_pq_seckey.empty()) return false;
+    secret.assign(m_pq_seckey.begin(), m_pq_seckey.end());
+    return true;
+}
+
 bool CWallet::EncryptWallet(const SecureString& strWalletPassphrase)
 {
     if (IsCrypted())
@@ -846,6 +973,12 @@ bool CWallet::EncryptWallet(const SecureString& strWalletPassphrase)
                 // die and let the user reload the unencrypted wallet.
                 assert(false);
             }
+        }
+
+        if (!EncryptPQKey(_vMasterKey, *encrypted_batch)) {
+            encrypted_batch->TxnAbort();
+            delete encrypted_batch;
+            return false;
         }
 
         // Encryption was introduced in version 0.4.0
@@ -3547,6 +3680,10 @@ bool CWallet::Lock()
             // RCPU P2-4: capture unblinded confidential amounts before the
             // master key goes away, so the locked wallet still reports them.
             CacheCTUnblindedAmounts();
+            if (!m_pq_seckey.empty()) {
+                memory_cleanse(m_pq_seckey.data(), m_pq_seckey.size());
+                m_pq_seckey.clear();
+            }
             memory_cleanse(vMasterKey.data(), vMasterKey.size() * sizeof(decltype(vMasterKey)::value_type));
             vMasterKey.clear();
         }
@@ -3641,6 +3778,9 @@ bool CWallet::Unlock(const CKeyingMaterial& vMasterKeyIn)
             }
         }
         vMasterKey = vMasterKeyIn;
+        if (!DecryptPQKey(vMasterKey)) {
+            return false;
+        }
     }
     NotifyStatusChanged(this);
 
