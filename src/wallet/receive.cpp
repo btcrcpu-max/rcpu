@@ -722,6 +722,27 @@ Balance GetBalance(const CWallet& wallet, const int min_depth, bool avoid_reuse)
     return ret;
 }
 
+CAmount GetConfidentialBalance(const CWallet& wallet)
+{
+    CAmount total{0};
+    LOCK(wallet.cs_wallet);
+    for (const auto& entry : wallet.mapWallet) {
+        const CWalletTx& wtx = entry.second;
+        if (wallet.GetTxDepthInMainChain(wtx) < 0) continue;
+        if (wallet.IsTxImmatureCoinBase(wtx)) continue;
+        for (unsigned int i = 0; i < wtx.tx->vout.size(); ++i) {
+            const CTxOut& txout = wtx.tx->vout[i];
+            if (txout.nValue.IsExplicit()) continue;
+            if (!wallet.IsMine(txout)) continue;
+            const CTOutputInfo info = GetCTOutputInfo(wallet, wtx, i);
+            if (!info.amount) continue;
+            if (wallet.IsSpent(COutPoint(wtx.GetHash(), i))) continue;
+            total += *info.amount;
+        }
+    }
+    return total;
+}
+
 std::map<CTxDestination, CAmount> GetAddressBalances(const CWallet& wallet)
 {
     std::map<CTxDestination, CAmount> balances;

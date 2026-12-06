@@ -489,6 +489,7 @@ util::Result<CTransactionRef> createTransaction(const std::vector<CRecipient>& r
         result.balance = bal.m_mine_trusted;
         result.unconfirmed_balance = bal.m_mine_untrusted_pending;
         result.immature_balance = bal.m_mine_immature;
+        result.ct_balance = GetConfidentialBalance(*m_wallet);
         result.have_watch_only = haveWatchOnly();
         if (result.have_watch_only) {
             result.watch_only_balance = bal.m_watchonly_trusted;

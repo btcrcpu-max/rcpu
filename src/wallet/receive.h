@@ -116,6 +116,9 @@ struct Balance {
 };
 Balance GetBalance(const CWallet& wallet, int min_depth = 0, bool avoid_reuse = true);
 
+//! RCPU: sum of known, unspent confidential outputs owned by the wallet.
+CAmount GetConfidentialBalance(const CWallet& wallet);
+
 std::map<CTxDestination, CAmount> GetAddressBalances(const CWallet& wallet);
 std::set<std::set<CTxDestination>> GetAddressGroupings(const CWallet& wallet) EXCLUSIVE_LOCKS_REQUIRED(wallet.cs_wallet);
 } // namespace wallet
