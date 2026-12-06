@@ -413,7 +413,7 @@ void OverviewPage::updateAlerts(const QString &warnings)
                    "CT sending and receiving stop at block 39988; block 40000 is the hard sunset. "
                    "Migrate to a transparent rcpu1... address now. This transaction cannot use RBF, "
                    "so do not wait for the final blocks.")
-                    .arg(BitcoinUnits::formatWithUnit(BitcoinUnits::BTC, balances.ct_balance)));
+                    .arg(BitcoinUnits::formatWithUnit(BitcoinUnits::Unit::BTC, balances.ct_balance)));
         }
     }
 }
