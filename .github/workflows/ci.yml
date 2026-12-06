@@ -157,6 +157,16 @@ jobs:
             cat /tmp/ldd-gui.txt
             exit 1
           fi
+      - name: Fuzz harness chain-params smoke
+        run: |
+          # RCPU disables Bitcoin MAIN/REGTEST; these harnesses used to abort
+          # during static initialization before any input ran. The empty stdin
+          # run validates the selected RCPU chain params without libFuzzer.
+          make -C src -j$(nproc) test/fuzz/fuzz
+          for target in transaction script script_sign script_format parse_univalue message p2p_transport_serialization pow key_io block integer key descriptor_parse net addrman utxo_total_supply; do
+            echo "fuzz smoke: $target"
+            FUZZ=$target timeout 15 ./src/test/fuzz/fuzz </dev/null
+          done
 
   make-check:
     runs-on: ubuntu-24.04
