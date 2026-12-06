@@ -19,6 +19,12 @@ rcpu-pq-tool genkey --keyfile C:\secure\pq-key.json
 old file away first. Overwriting is never done automatically because a typo in
 the path would destroy the only copy of a funded key.
 
+`pq-tool sign` now defaults to the message context `RCPU-PQ-MESSAGE-v1`, not
+the on-chain transaction context. When signing a transaction sighash for
+`OP_CHECKPQCSIG`, pass `RCPU-PQ-TX-v1` explicitly as the final argument. This
+prevents a blind signature over an attacker-chosen digest from being reusable
+as a transaction signature.
+
 The tool prompts for a password (twice) and prints only the public key and
 address. The secret key is written encrypted (AES-256-CBC + HMAC-SHA256,
 PBKDF2-HMAC-SHA512) and is never printed or accepted in argv. The MAC covers

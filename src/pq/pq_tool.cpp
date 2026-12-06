@@ -82,7 +82,10 @@ std::string PQAddress(const std::vector<unsigned char>& pubkey)
 
 std::string DefaultContext()
 {
-    return "RCPU-PQ-TX-v1";
+    // Never default to the on-chain transaction context. A blind signature
+    // over an attacker-chosen digest must not be reusable as a transaction
+    // sighash. Transaction signers must pass RCPU-PQ-TX-v1 explicitly.
+    return "RCPU-PQ-MESSAGE-v1";
 }
 
 void WarnLegacy(const pq::PQKeyFile& key)
@@ -339,8 +342,12 @@ int main(int argc, char** argv)
             std::cerr << "digest must be 32 bytes\n";
             return 2;
         }
-        const std::string context = argi < argc ? argv[argi++] : DefaultContext();
+        const bool explicit_context = argi < argc;
+        const std::string context = explicit_context ? argv[argi++] : DefaultContext();
         if (argi != argc) { Usage(); return 2; }
+        if (!explicit_context) {
+            std::cerr << "note: using RCPU-PQ-MESSAGE-v1; pass RCPU-PQ-TX-v1 explicitly to sign a transaction sighash\n";
+        }
 
         SecureString password = ReadPassword("Key file password: ", false);
         pq::PQKeyFile key;
