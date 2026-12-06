@@ -648,6 +648,44 @@ void CTxMemPool::removeForBlock(const std::vector<CTransactionRef>& vtx, unsigne
     blockSinceLastRollingFeeBump = true;
 }
 
+void CTxMemPool::removeInvalidForHeight(const CCoinsViewCache& active_coins_tip, int spendheight,
+                                        int nCTStrictRulesHeight, int nCTActivationHeight, int nBanPathAHeight,
+                                        int nCTSunsetHeight, int nPQActivationHeight, int nECDSASunsetHeight)
+{
+    AssertLockHeld(::cs_main);
+    LOCK(cs);
+
+    CCoinsViewCache mempoolDuplicate(const_cast<CCoinsViewCache*>(&active_coins_tip));
+    std::vector<Txid> invalid_txids;
+
+    for (const auto& it : GetSortedDepthAndScore()) {
+        const CTransaction& tx = it->GetTx();
+        TxValidationState state;
+        CAmount fee = 0;
+        if (!Consensus::CheckTxInputs(tx, state, mempoolDuplicate, spendheight, fee,
+                nCTActivationHeight, nBanPathAHeight, nCTStrictRulesHeight,
+                nCTSunsetHeight, nPQActivationHeight, nECDSASunsetHeight)) {
+            invalid_txids.push_back(tx.GetHash());
+            continue;
+        }
+        for (const CTxIn& input : tx.vin) {
+            mempoolDuplicate.SpendCoin(input.prevout);
+        }
+        AddCoins(mempoolDuplicate, tx, std::numeric_limits<int>::max());
+    }
+
+    for (const Txid& txid : invalid_txids) {
+        const auto it = mapTx.find(txid);
+        if (it != mapTx.end()) {
+            removeRecursive(it->GetTx(), MemPoolRemovalReason::CONFLICT);
+        }
+    }
+    if (!invalid_txids.empty()) {
+        LogPrintf("removeInvalidForHeight: removed %u mempool transaction(s) invalid at height %d\n",
+                  static_cast<unsigned int>(invalid_txids.size()), spendheight);
+    }
+}
+
 void CTxMemPool::check(const CCoinsViewCache& active_coins_tip, int64_t spendheight,
                        int nCTStrictRulesHeight, int nCTActivationHeight, int nBanPathAHeight,
                        int nCTSunsetHeight, int nPQActivationHeight, int nECDSASunsetHeight) const
