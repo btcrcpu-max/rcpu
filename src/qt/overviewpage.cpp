@@ -22,6 +22,7 @@
 
 #include <QAbstractItemDelegate>
 #include <QApplication>
+#include <QMessageBox>
 #include <QDateTime>
 #include <QPainter>
 #include <QPixmap>
@@ -397,6 +398,24 @@ void OverviewPage::updateAlerts(const QString &warnings)
     }
     this->ui->labelAlerts->setVisible(!text.isEmpty());
     this->ui->labelAlerts->setText(text);
+
+    // One-time modal warning when the wallet still holds a known confidential
+    // balance near the sunset. The label above is always visible; this makes
+    // the migration requirement impossible to miss once per GUI session.
+    static bool ct_sunset_popup_shown{false};
+    if (!ct_sunset_popup_shown && clientModel && walletModel) {
+        const auto balances = walletModel->getCachedBalance();
+        const int height = clientModel->getNumBlocks();
+        if (balances.balance != -1 && height > 39000 && balances.ct_balance > 0) {
+            ct_sunset_popup_shown = true;
+            QMessageBox::warning(this, tr("CT sunset migration required"),
+                tr("This wallet still holds %1 in confidential outputs.\n\n"
+                   "CT sending and receiving stop at block 39988; block 40000 is the hard sunset. "
+                   "Migrate to a transparent rcpu1... address now. This transaction cannot use RBF, "
+                   "so do not wait for the final blocks.")
+                    .arg(BitcoinUnits::formatWithUnit(BitcoinUnits::BTC, balances.ct_balance)));
+        }
+    }
 }
 
 void OverviewPage::showOutOfSyncWarning(bool fShow)
