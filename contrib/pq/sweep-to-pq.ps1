@@ -53,6 +53,18 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 $utxos = & $RcpuCli @cliNetwork listunspent $MinConf | ConvertFrom-Json
+
+# RCPU CT guard: listunspent exposes CT amounts via ct_status. A confidential
+# input cannot be spent by this legacy v2 sweep (bad-txns-v2-spend-ct), so fail
+# with an actionable message instead of letting the broadcast fail at the end.
+$confidential = @($utxos | Where-Object {
+    $_.spendable -eq $true -and
+    ($_.PSObject.Properties['ct_status'] -and $_.ct_status -ne 'explicit')
+})
+if ($confidential.Count -gt 0) {
+    throw ("found {0} confidential UTXO(s); migrate them to a transparent rcpu1 address first with contrib/ct/sweep-to-transparent.ps1, then retry this PQ sweep" -f $confidential.Count)
+}
+
 # Only script types whose signed size is predictable are swept automatically.
 # P2SH and P2WSH are skipped: a P2SH multisig input can be several hundred vB,
 # so a fixed estimate could leave the sweep below the minimum relay fee.
