@@ -30,8 +30,18 @@ bool IsPQWitnessSpend(const CTransaction& tx, unsigned int input_index, const CT
         return pq::IsPQWitnessScript(CScript(witness_script.begin(), witness_script.end()));
     };
 
-    // Direct P2WSH: OP_0 <32B>.
+    // Direct P2WSH: OP_0 <32B>. Bind the witness script to the prevout
+    // program just as the P2SH branch below binds the redeem script. Full
+    // verification repeats this, but input-only callers (CheckTxInputs at the
+    // ECDSA sunset) must not classify an arbitrary P2WSH as a PQ spend.
     if (prevout.scriptPubKey.IsPayToWitnessScriptHash()) {
+        if (stack.empty() || prevout.scriptPubKey.size() != 34) return false;
+        const auto& witness_script = stack.back();
+        uint256 witness_hash;
+        CSHA256().Write(witness_script.data(), witness_script.size()).Finalize(witness_hash.begin());
+        if (!std::equal(witness_hash.begin(), witness_hash.end(), prevout.scriptPubKey.begin() + 2)) {
+            return false;
+        }
         return is_pq_witness();
     }
 
