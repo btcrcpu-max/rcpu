@@ -20,6 +20,7 @@
 #include <policy/policy.h>
 #include <pow.h>
 #include <primitives/transaction.h>
+#include <script/solver.h>
 #include <util/moneystr.h>
 #include <util/time.h>
 #include <validation.h>
@@ -165,6 +166,23 @@ std::unique_ptr<CBlockTemplate> BlockAssembler::CreateNewBlock(const CScript& sc
     coinbaseTx.vout.resize(1);
     coinbaseTx.vout[0].scriptPubKey = scriptPubKeyIn;
     coinbaseTx.vout[0].nValue = nFees + GetBlockSubsidy(nHeight, chainparams.GetConsensus());
+
+    // RCPU H-1: after the ECDSA sunset, P2PKH/P2WPKH outputs are still
+    // consensus-legal to create but cannot be spent (all inputs must be PQ
+    // witness spends). Warn the miner/pool instead of silently paying into a
+    // black hole. P2SH/P2WSH are ambiguous (they may be PQ-wrapped), so they
+    // are not reported as definitely bad here.
+    if (nHeight >= chainparams.GetConsensus().nECDSASunsetHeight) {
+        std::vector<std::vector<unsigned char>> solutions;
+        const TxoutType payout_type = Solver(scriptPubKeyIn, solutions);
+        if (payout_type == TxoutType::PUBKEYHASH || payout_type == TxoutType::WITNESS_V0_KEYHASH) {
+            pblocktemplate->coinbase_pq_warning = strprintf(
+                "coinbase payout script is %s (ECDSA-only) and will be unspendable after the ECDSA sunset at block %d; use a PQ P2WSH payout address",
+                payout_type == TxoutType::PUBKEYHASH ? "P2PKH" : "P2WPKH",
+                chainparams.GetConsensus().nECDSASunsetHeight);
+            LogPrintf("WARNING: %s\n", pblocktemplate->coinbase_pq_warning);
+        }
+    }
     coinbaseTx.vin[0].scriptSig = CScript() << nHeight << OP_0;
     pblock->vtx[0] = MakeTransactionRef(std::move(coinbaseTx));
     pblocktemplate->vchCoinbaseCommitment = m_chainstate.m_chainman.GenerateCoinbaseCommitment(*pblock, pindexPrev);

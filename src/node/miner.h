@@ -38,6 +38,9 @@ struct CBlockTemplate
     std::vector<CAmount> vTxFees;
     std::vector<int64_t> vTxSigOpsCost;
     std::vector<unsigned char> vchCoinbaseCommitment;
+    // RCPU: non-empty when the coinbase payout script cannot be spent after
+    // the ECDSA sunset. This is a miner-facing warning, not a consensus check.
+    std::string coinbase_pq_warning;
 };
 
 // Container for tracking updates to ancestor feerate as we include (parent)
