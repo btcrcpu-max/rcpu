@@ -4,6 +4,7 @@
 // file COPYING or http://www.opensource.org/licenses/mit-license.php.
 
 #include <blind.h>
+#include <chainparams.h>
 #include <common/args.h>
 #include <core_io.h>
 #include <hash.h>
@@ -467,6 +468,15 @@ RPCHelpMan getbalances()
                     {RPCResult::Type::NUM, "locked_outputs", "subset of the above hidden because the wallet is locked"},
                     {RPCResult::Type::BOOL, "amount_known", "true only when there are no unreadable outputs"},
                 }},
+                {RPCResult::Type::OBJ, "ct_sunset", /*optional=*/true, "RCPU: confidential-transaction sunset status and known CT balance",
+                {
+                    {RPCResult::Type::NUM, "height", "current wallet tip height"},
+                    {RPCResult::Type::STR_AMOUNT, "ct_balance", "known spendable confidential balance"},
+                    {RPCResult::Type::NUM, "stop_height", "CT stop height (sunset - 12)"},
+                    {RPCResult::Type::NUM, "sunset_height", "CT sunset height"},
+                    {RPCResult::Type::BOOL, "warning", "true when the tip is near the sunset and CT balance is non-zero"},
+                }},
+                {RPCResult::Type::STR, "ct_sunset_warning", /*optional=*/true, "RCPU: migration warning when the wallet still holds CT near sunset"},
                 RESULT_LAST_PROCESSED_BLOCK,
             }
             },
@@ -515,6 +525,7 @@ RPCHelpMan getbalances()
     // look empty.
     size_t unreadable_outputs{0};
     size_t locked_outputs{0};
+    CAmount ct_balance{0};
     for (const auto& wallet_entry : wallet.mapWallet) {
         const CWalletTx& wtx = wallet_entry.second;
         if (wallet.GetTxDepthInMainChain(wtx) < 0) continue;
@@ -524,7 +535,10 @@ RPCHelpMan getbalances()
             if (txout.nValue.IsExplicit()) continue;
             if (!wallet.IsMine(txout)) continue;
             const CTOutputInfo info = GetCTOutputInfo(wallet, wtx, i);
-            if (info.amount) continue;
+            if (info.amount) {
+                if (!wallet.IsSpent(COutPoint(wtx.GetHash(), i))) ct_balance += *info.amount;
+                continue;
+            }
             ++unreadable_outputs;
             if (info.status == CTAmountStatus::Locked) ++locked_outputs;
         }
@@ -537,6 +551,27 @@ RPCHelpMan getbalances()
         //! field exists to avoid. Zero unreadable outputs means "known" trivially.
         ct.pushKV("amount_known", unreadable_outputs == 0);
         balances.pushKV("ct_unreadable", ct);
+    }
+
+    const int tip_height = wallet.GetLastBlockHeight();
+    const auto& consensus = Params().GetConsensus();
+    const int stop_height = consensus.nCTSunsetHeight - 12;
+    const bool sunset_warning = tip_height > 39000 && ct_balance > 0;
+    {
+        UniValue ct_sunset{UniValue::VOBJ};
+        ct_sunset.pushKV("height", tip_height);
+        ct_sunset.pushKV("ct_balance", ValueFromAmount(ct_balance));
+        ct_sunset.pushKV("stop_height", stop_height);
+        ct_sunset.pushKV("sunset_height", consensus.nCTSunsetHeight);
+        ct_sunset.pushKV("warning", sunset_warning);
+        balances.pushKV("ct_sunset", ct_sunset);
+    }
+    if (sunset_warning) {
+        const std::string warning = strprintf(
+            "CT sunset warning: height %d is near stop height %d and wallet still holds %s in confidential outputs; migrate to a transparent rcpu1 address before the cutoff",
+            tip_height, stop_height, FormatMoney(ct_balance));
+        balances.pushKV("ct_sunset_warning", warning);
+        wallet.WalletLogPrintf("RCPU %s\n", warning);
     }
 
     AppendLastProcessedBlock(balances, wallet);
