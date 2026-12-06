@@ -365,6 +365,29 @@ class WalletConfidentialTest(BitcoinTestFramework):
         self.generatetoaddress(node, 1, mixer.getnewaddress("", "bech32"))
         assert_equal(sweepall.getbalance(), Decimal("0"))
 
+        # ---- 7f2. Transparent-only wallet sweeping to a confidential address ----
+        # Regression: all-explicit inputs + one blinded recipient + no change
+        # left a single confidential output with zero input blinds. The M-2
+        # guard in BlindTransaction rejects that, so every such send failed
+        # with "Confidential transaction blinding failed" (e.g. a migrated,
+        # explicit-only wallet doing sendall to an rcpux1... address). The
+        # wallet now adds a zero-value confidential change output to give the
+        # Pedersen tally a second commitment to balance against.
+        self.log.info("sendall from an explicit-only wallet to a confidential address")
+        node.createwallet(wallet_name="explicit_sweep", descriptors=True)
+        explicit_sweep = node.get_wallet_rpc("explicit_sweep")
+        explicit_dest = explicit_sweep.getnewaddress("", "bech32")
+        mixer.sendtoaddress(explicit_dest, Decimal("0.2"))
+        self.generatetoaddress(node, 1, mixer.getnewaddress("", "bech32"))
+        assert_equal(explicit_sweep.getbalance(), Decimal("0.2"))
+        explicit_sweep_res = explicit_sweep.sendall([mixer.getnewaddress("", "confidential")])
+        assert_equal(explicit_sweep_res["complete"], True)
+        explicit_sweep_tx = node.getrawtransaction(explicit_sweep_res["txid"], True)
+        explicit_conf_outs = [o for o in explicit_sweep_tx["vout"] if o["value"] == "confidential"]
+        assert_equal(len(explicit_conf_outs), 2)  # blinded payee + zero-value balancing change
+        self.generatetoaddress(node, 1, mixer.getnewaddress("", "bech32"))
+        assert_equal(explicit_sweep.getbalance(), Decimal("0"))
+
         # ---- 7g. Mixed wallet: sub-dust explicit change must be folded ----
         # R-6: min_change must follow whether *this* change will be blinded, not
         # the wallet-level change_type (promoted to CONFIDENTIAL as soon as the

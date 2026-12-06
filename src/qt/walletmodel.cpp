@@ -264,8 +264,15 @@ void WalletModel::sendCoins(WalletModelTransaction& transaction)
         for (const auto& [vout_idx, addr] : transaction.getVoutAddr()) {
             value_map[std::string("vout_addr_") + std::to_string(vout_idx)] = addr;
         }
-        for (const auto& [vout_idx, amount] : transaction.getVoutAmount()) {
-            value_map[std::string("vout_amount_") + std::to_string(vout_idx)] = std::to_string(amount);
+        // M-5: never persist plaintext amounts in an encrypted wallet. mapValue
+        // is stored unencrypted in wallet.dat, so the RPC send paths guard this
+        // with !IsCrypted(); the GUI path must do the same, otherwise amounts
+        // of an unlocked (but encrypted) wallet are written to disk until the
+        // next Lock().
+        if (!wallet().isCrypted()) {
+            for (const auto& [vout_idx, amount] : transaction.getVoutAmount()) {
+                value_map[std::string("vout_amount_") + std::to_string(vout_idx)] = std::to_string(amount);
+            }
         }
         auto commit_res = wallet().commitTransaction(newTx, value_map, std::move(vOrderForm));
         if (!commit_res) {
