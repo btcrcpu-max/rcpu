@@ -470,6 +470,20 @@ public:
                int nPQActivationHeight = std::numeric_limits<int>::max(),
                int nECDSASunsetHeight = std::numeric_limits<int>::max()) const EXCLUSIVE_LOCKS_REQUIRED(::cs_main);
 
+    /**
+     * Remove transactions that are no longer consensus-valid at spendheight.
+     * Used when a scheduled height changes CT/PQ/ECDSA rules: a transaction
+     * accepted under the old rules must not make getblocktemplate fail.
+     * Descendants of removed transactions are removed recursively.
+     */
+    void removeInvalidForHeight(const CCoinsViewCache& active_coins_tip, int spendheight,
+               int nCTStrictRulesHeight = std::numeric_limits<int>::max(),
+               int nCTActivationHeight = 0,
+               int nBanPathAHeight = std::numeric_limits<int>::max(),
+               int nCTSunsetHeight = std::numeric_limits<int>::max(),
+               int nPQActivationHeight = std::numeric_limits<int>::max(),
+               int nECDSASunsetHeight = std::numeric_limits<int>::max()) EXCLUSIVE_LOCKS_REQUIRED(::cs_main);
+
     // addUnchecked must updated state for all ancestors of a given transaction,
     // to track size/count of descendant transactions.  First version of
     // addUnchecked can be used to have it call CalculateMemPoolAncestors(), and

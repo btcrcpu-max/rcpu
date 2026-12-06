@@ -3088,6 +3088,29 @@ bool Chainstate::ConnectTip(BlockValidationState& state, CBlockIndex* pindexNew,
     if (m_mempool) {
         m_mempool->removeForBlock(blockConnecting.vtx, pindexNew->nHeight);
         disconnectpool.removeForBlock(blockConnecting.vtx);
+
+        // RCPU C-1: a transaction accepted under the old rules can become
+        // consensus-invalid at a scheduled CT/PQ/ECDSA height. If it stays in
+        // the mempool, CreateNewBlock includes it, TestBlockValidity fails,
+        // and standard getblocktemplate stops producing templates. Revalidate
+        // immediately before each activation height.
+        const auto& consensus = m_chainman.GetParams().GetConsensus();
+        const int prev_height = pindexNew->pprev ? pindexNew->pprev->nHeight : -1;
+        const int next_height = pindexNew->nHeight + 1;
+        const auto crosses_or_reaches = [&](int rule_height) {
+            return rule_height != std::numeric_limits<int>::max() &&
+                   next_height >= rule_height &&
+                   (next_height == rule_height ||
+                    (prev_height < rule_height && pindexNew->nHeight >= rule_height));
+        };
+        if (crosses_or_reaches(consensus.nCTSunsetHeight) ||
+            crosses_or_reaches(consensus.nPQActivationHeight) ||
+            crosses_or_reaches(consensus.nECDSASunsetHeight)) {
+            m_mempool->removeInvalidForHeight(CoinsTip(), next_height,
+                consensus.nCTStrictRulesHeight, consensus.nCTActivationHeight,
+                consensus.nBanPathAHeight, consensus.nCTSunsetHeight,
+                consensus.nPQActivationHeight, consensus.nECDSASunsetHeight);
+        }
     }
     // Update m_chain & related variables.
     m_chain.SetTip(*pindexNew);
