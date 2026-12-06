@@ -219,6 +219,12 @@ CTxDestination ConsumeTxDestination(FuzzedDataProvider& fuzzed_data_provider) no
                 program = {0, 0};
             }
             tx_destination = WitnessUnknown{fuzzed_data_provider.ConsumeIntegralInRange<unsigned int>(2, 16), program};
+        },
+        [&] {
+            // RCPU: CTxDestination has a ninth alternative (ConfidentialKeyHash).
+            CKey key;
+            key.MakeNewKey(true);
+            tx_destination = ConfidentialKeyHash{WitnessV0KeyHash{ConsumeUInt160(fuzzed_data_provider)}, key.GetPubKey()};
         })};
     Assert(call_size == std::variant_size_v<CTxDestination>);
     return tx_destination;
