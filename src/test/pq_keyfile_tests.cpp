@@ -25,10 +25,8 @@ namespace {
 
 class ParamsGuard {
 public:
-    ParamsGuard() : m_old(Params().GetChainType()) { SelectParams(ChainType::REGTEST); }
-    ~ParamsGuard() { SelectParams(m_old); }
-private:
-    ChainType m_old;
+    ParamsGuard() { SelectParams(ChainType::RCPUREGTEST); }
+    ~ParamsGuard() { SelectParams(ChainType::RCPUMAIN); }
 };
 
 std::string ReadFile(const std::filesystem::path& path)

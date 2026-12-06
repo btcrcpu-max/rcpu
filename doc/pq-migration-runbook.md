@@ -15,6 +15,10 @@ CT wallet path and are not handled by this script.
 rcpu-pq-tool genkey --keyfile C:\secure\pq-key.json
 ```
 
+`genkey` (and `rekey --out`) refuse to overwrite an existing key file: move the
+old file away first. Overwriting is never done automatically because a typo in
+the path would destroy the only copy of a funded key.
+
 The tool prompts for a password (twice) and prints only the public key and
 address. The secret key is written encrypted (AES-256-CBC + HMAC-SHA256,
 PBKDF2-HMAC-SHA512) and is never printed or accepted in argv. The MAC covers

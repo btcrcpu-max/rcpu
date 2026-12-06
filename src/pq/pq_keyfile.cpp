@@ -94,33 +94,33 @@ bool DeriveKeys(const SecureString& password, const std::vector<unsigned char>& 
 {
     // PBKDF2-HMAC-SHA512, 64-byte output. Implemented with the in-tree HMAC so
     // the standalone PQ tool does not need an OpenSSL link dependency.
-    derived.assign(64, 0);
-    for (uint32_t block = 1; block <= 2; ++block) {
-        unsigned char block_be[4] = {
-            static_cast<unsigned char>((block >> 24) & 0xff),
-            static_cast<unsigned char>((block >> 16) & 0xff),
-            static_cast<unsigned char>((block >> 8) & 0xff),
-            static_cast<unsigned char>(block & 0xff),
-        };
-        unsigned char u[CHMAC_SHA512::OUTPUT_SIZE];
-        unsigned char t[CHMAC_SHA512::OUTPUT_SIZE];
-        {
-            CHMAC_SHA512 hmac(reinterpret_cast<const unsigned char*>(password.data()), password.size());
-            hmac.Write(salt.data(), salt.size());
-            hmac.Write(block_be, sizeof(block_be));
-            hmac.Finalize(u);
-        }
-        std::memcpy(t, u, sizeof(t));
-        for (int i = 1; i < KDF_ITERATIONS; ++i) {
-            CHMAC_SHA512 hmac(reinterpret_cast<const unsigned char*>(password.data()), password.size());
-            hmac.Write(u, sizeof(u));
-            hmac.Finalize(u);
-            for (size_t j = 0; j < sizeof(t); ++j) t[j] ^= u[j];
-        }
-        std::memcpy(derived.data() + (block - 1) * CHMAC_SHA512::OUTPUT_SIZE, t, sizeof(t));
-        memory_cleanse(u, sizeof(u));
-        memory_cleanse(t, sizeof(t));
+    //
+    // PBKDF2 output is T_1 || T_2 || ..., with hLen = 64 for SHA-512, so a
+    // 64-byte key is exactly block 1. Only block index 1 may be computed: the
+    // previous loop ran blocks 1 and 2 and copied the second block 64 bytes
+    // past the end of `derived` (a 64-byte heap overflow on every key-file
+    // read and write). The first block is unchanged, so existing key files
+    // still decrypt.
+    derived.assign(CHMAC_SHA512::OUTPUT_SIZE, 0);
+    const unsigned char block_be[4] = {0x00, 0x00, 0x00, 0x01};
+    unsigned char u[CHMAC_SHA512::OUTPUT_SIZE];
+    unsigned char t[CHMAC_SHA512::OUTPUT_SIZE];
+    {
+        CHMAC_SHA512 hmac(reinterpret_cast<const unsigned char*>(password.data()), password.size());
+        hmac.Write(salt.data(), salt.size());
+        hmac.Write(block_be, sizeof(block_be));
+        hmac.Finalize(u);
     }
+    std::memcpy(t, u, sizeof(t));
+    for (int i = 1; i < KDF_ITERATIONS; ++i) {
+        CHMAC_SHA512 hmac(reinterpret_cast<const unsigned char*>(password.data()), password.size());
+        hmac.Write(u, sizeof(u));
+        hmac.Finalize(u);
+        for (size_t j = 0; j < sizeof(t); ++j) t[j] ^= u[j];
+    }
+    std::memcpy(derived.data(), t, sizeof(t));
+    memory_cleanse(u, sizeof(u));
+    memory_cleanse(t, sizeof(t));
     return true;
 }
 

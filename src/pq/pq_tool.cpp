@@ -22,6 +22,7 @@ extern "C" {
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
+#include <filesystem>
 #include <functional>
 #include <iostream>
 #include <string>
@@ -192,6 +193,14 @@ int main(int argc, char** argv)
             Usage();
             return 2;
         }
+        // Refuse to replace an existing key file: WritePQKeyFile() renames the
+        // new file over the old one, so a typo in --keyfile would silently
+        // destroy the only copy of a funded key.
+        if (std::filesystem::exists(keyfile)) {
+            std::cerr << "refusing to overwrite existing key file: " << keyfile
+                      << "\n(move the old file away first; genkey never replaces key material)\n";
+            return 1;
+        }
         pq::PQKeyFile key;
         key.pubkey.resize(pq::MLDSA65_PUBKEY_SIZE);
         key.seckey.resize(SECRET_KEY_SIZE);
@@ -294,6 +303,10 @@ int main(int argc, char** argv)
         ++argi;
         const std::string out_path = argv[argi++];
         if (argi != argc) { Usage(); return 2; }
+        if (std::filesystem::exists(out_path)) {
+            std::cerr << "refusing to overwrite existing key file: " << out_path << "\n";
+            return 1;
+        }
 
         SecureString password = ReadPassword("Current key file password: ", false);
         pq::PQKeyFile key;

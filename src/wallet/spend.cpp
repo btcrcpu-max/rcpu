@@ -1501,13 +1501,26 @@ CTxOut txout(recipient.nAmount, GetScriptForDestination(recipient.dest));
         change_pos = std::nullopt;
     }
 
-    // Exact confidential-input -> explicit-output spend. There is no value
-    // change, but a non-zero input blind still needs a blinded output to
-    // balance the Pedersen tally. Add a zero-value confidential change output
-    // using the change key we already reserved. This is what makes an exact
-    // CT -> PQ P2WSH sweep possible without reducing the recipient.
-    if (change_amount == 0 && change_blinded && !has_conf_recipient && change_key_dest.has_value() &&
-        !scriptChange.empty()) {
+    // A zero-value confidential change is required whenever the transaction
+    // would otherwise carry exactly one confidential output and no blinded
+    // input: all-explicit inputs contribute zero blinds, so a single
+    // confidential output could only balance with blind 0, which the M-2 guard
+    // in BlindTransaction() rejects ("Confidential transaction blinding
+    // failed"). Two cases need it:
+    //   * blinded inputs paying an explicit recipient (an exact CT -> PQ P2WSH
+    //     sweep): the extra output carries the input blinds;
+    //   * transparent inputs paying a single confidential recipient with no
+    //     change (sendall to rcpux1..., or an exact-amount payment): the extra
+    //     output gives the Pedersen tally a second commitment to balance
+    //     against, instead of failing every such send. Guarded by
+    //     !has_conf_selected: with a blinded input the tally already balances
+    //     and no extra output is needed.
+    const bool single_conf_recipient =
+        std::count_if(vecSend.begin(), vecSend.end(),
+            [](const CRecipient& r) { return std::get_if<ConfidentialKeyHash>(&r.dest) != nullptr; }) == 1;
+    if (change_amount == 0 && change_blinded && change_key_dest.has_value() &&
+        !scriptChange.empty() &&
+        (!has_conf_recipient || (!has_conf_selected && single_conf_recipient))) {
         const size_t zero_change_pos = change_pos.value_or(txNew.vout.size());
         txNew.vout.insert(txNew.vout.begin() + zero_change_pos, CTxOut(0, scriptChange));
         change_pos = zero_change_pos;
