@@ -770,18 +770,19 @@ BOOST_AUTO_TEST_CASE(pq_migration_framework)
     }
 
     // PQ P2WSH is allowed after the ECDSA sunset; legacy P2WSH is not.
-    const auto make_p2wsh_coin = [](const CScript& witness_script) {
+    const auto make_p2wsh_coin = [](const CScript& witness_script, bool corrupt_hash) {
         uint256 hash;
         CSHA256().Write(witness_script.data(), witness_script.size()).Finalize(hash.begin());
+        if (corrupt_hash) hash.begin()[0] ^= 0x01;
         CTxOut out;
         out.nValue.SetToAmount(1000);
         out.scriptPubKey = CScript() << OP_0 << ToByteVector(hash);
         return Coin(std::move(out), 100, false);
     };
-    const auto run_p2wsh = [&](const CScript& witness_script) {
+    const auto run_p2wsh = [&](const CScript& witness_script, bool corrupt_hash = false) {
         const COutPoint prevout{TxidFromString("0x9003"), 0};
         CCoinsViewTest base;
-        base.Add(prevout, make_p2wsh_coin(witness_script));
+        base.Add(prevout, make_p2wsh_coin(witness_script, corrupt_hash));
         CCoinsViewCache view{&base};
 
         CMutableTransaction mtx;
@@ -801,6 +802,10 @@ BOOST_AUTO_TEST_CASE(pq_migration_framework)
     const CScript pq_script = CScript() << std::vector<unsigned char>(32, 0x11) << OP_CHECKPQCSIG;
     const auto [pq_ok, pq_reason] = run_p2wsh(pq_script);
     BOOST_CHECK_MESSAGE(pq_ok, pq_reason);
+
+    const auto [bad_binding_ok, bad_binding_reason] = run_p2wsh(pq_script, /*corrupt_hash=*/true);
+    BOOST_CHECK(!bad_binding_ok);
+    BOOST_CHECK_EQUAL(bad_binding_reason, "bad-ecdsa-sunset");
 
     const auto [legacy_ok, legacy_reason] = run_p2wsh(CScript() << OP_TRUE);
     BOOST_CHECK(!legacy_ok);
