@@ -2440,6 +2440,54 @@ TransactionError CWallet::FillPSBT(PartiallySignedTransaction& psbtx, bool& comp
         }
     }
 
+    // RCPU PQ PSBT: sign wallet-custodied PQ P2WSH inputs that FillPSBT's
+    // ScriptPubKeyMan loop cannot handle. The PSBT can carry the witness UTXO
+    // or the full previous transaction; use whichever is available.
+    if (sign && m_pq_key_record && !m_pq_seckey.empty()) {
+        const CScript witness_script = pq::BuildPQWitnessScript(
+            Span<const unsigned char>{m_pq_key_record->pubkey.data(), m_pq_key_record->pubkey.size()});
+        const CScript pq_script = GetPQScript();
+        for (size_t i = 0; !pq_script.empty() && i < psbtx.tx->vin.size(); ++i) {
+            PSBTInput& psbt_input = psbtx.inputs.at(i);
+            if (!psbt_input.final_script_witness.IsNull()) continue;
+
+            CTxOut prevout;
+            if (!psbt_input.witness_utxo.IsNull()) {
+                prevout = psbt_input.witness_utxo;
+            } else if (psbt_input.non_witness_utxo && psbtx.tx->vin[i].prevout.n < psbt_input.non_witness_utxo->vout.size()) {
+                prevout = psbt_input.non_witness_utxo->vout[psbtx.tx->vin[i].prevout.n];
+            } else {
+                continue;
+            }
+            if (prevout.scriptPubKey != pq_script) continue;
+
+            PrecomputedTransactionData txdata(*psbtx.tx);
+            const uint256 sighash_value = SignatureHash(witness_script, *psbtx.tx, i, SIGHASH_ALL,
+                                                        prevout.nValue.GetAmount(), SigVersion::WITNESS_V0, &txdata);
+            const std::vector<unsigned char> context{'R','C','P','U','-','P','Q','-','T','X','-','v','1'};
+            std::vector<unsigned char> signature(pq::MLDSA65_SIGNATURE_SIZE);
+            size_t signature_len{0};
+            if (PQCLEAN_MLDSA65_CLEAN_crypto_sign_signature_ctx(
+                    signature.data(), &signature_len, sighash_value.begin(), sighash_value.size(),
+                    context.data(), context.size(), m_pq_seckey.data()) != 0 ||
+                signature_len != signature.size()) {
+                continue;
+            }
+            const auto append_shards = [&](const std::vector<unsigned char>& data, std::vector<std::vector<unsigned char>>& stack) {
+                for (size_t off = 0; off < data.size(); off += 80) {
+                    const size_t count = std::min<size_t>(80, data.size() - off);
+                    stack.emplace_back(data.begin() + off, data.begin() + off + count);
+                }
+            };
+            std::vector<std::vector<unsigned char>> stack;
+            append_shards(m_pq_key_record->pubkey, stack);
+            append_shards(signature, stack);
+            stack.emplace_back(witness_script.begin(), witness_script.end());
+            psbt_input.final_script_witness.stack = std::move(stack);
+            if (n_signed) (*n_signed) += 1;
+        }
+    }
+
     RemoveUnnecessaryTransactions(psbtx, sighash_type);
 
     // Complete if every input is now signed
