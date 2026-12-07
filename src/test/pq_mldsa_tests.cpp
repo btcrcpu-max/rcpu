@@ -217,6 +217,28 @@ BOOST_AUTO_TEST_CASE(pq_p2wsh_script_verification)
         Span<const unsigned char>{wrong_context.data(), wrong_context.size()}));
 }
 
+BOOST_AUTO_TEST_CASE(pq_check_opcode_count)
+{
+    const std::vector<unsigned char> hash(32, 0x11);
+    const CScript canonical = CScript() << hash << OP_CHECKPQCSIG;
+    BOOST_CHECK_EQUAL(pq::CountPQCheckOpcodes(canonical), 1U);
+
+    // Non-template script that still executes OP_CHECKPQCSIG; the policy cap
+    // must count this opcode even though IsPQWitnessScript() rejects it.
+    const CScript non_template = CScript() << hash << OP_CHECKPQCSIG << OP_DROP << OP_1;
+    BOOST_CHECK(!pq::IsPQWitnessScript(non_template));
+    BOOST_CHECK_EQUAL(pq::CountPQCheckOpcodes(non_template), 1U);
+
+    // Multiple verifications in one script are counted individually.
+    CScript multiple;
+    for (int i = 0; i < 9; ++i) multiple << OP_CHECKPQCSIG;
+    BOOST_CHECK_EQUAL(pq::CountPQCheckOpcodes(multiple), 9U);
+
+    // A byte 0xbb inside pushed data is not an executed opcode.
+    const CScript data_only = CScript() << std::vector<unsigned char>{0xbb};
+    BOOST_CHECK_EQUAL(pq::CountPQCheckOpcodes(data_only), 0U);
+}
+
 BOOST_AUTO_TEST_SUITE_END()
 
 BOOST_FIXTURE_TEST_SUITE(pq_regtest_tests, RegTestingSetup)
