@@ -283,6 +283,7 @@ void OverviewPage::setBalance(const interfaces::WalletBalances& balances)
     ui->labelImmature->setVisible(showImmature || showWatchOnlyImmature);
     ui->labelImmatureText->setVisible(showImmature || showWatchOnlyImmature);
     ui->labelWatchImmature->setVisible(!walletModel->wallet().privateKeysDisabled() && showWatchOnlyImmature); // show watch-only immature balance
+    updateMigrateButton();
 }
 
 // show/hide watch-only labels
@@ -319,9 +320,7 @@ void OverviewPage::setClientModel(ClientModel *model)
 void OverviewPage::setWalletModel(WalletModel *model)
 {
     this->walletModel = model;
-    if (m_migrateCTButton) {
-        m_migrateCTButton->setVisible(model && model->getCachedBalance().ct_balance > 0);
-    }
+    updateMigrateButton();
     if(model && model->getOptionsModel())
     {
         // Set up transaction list
@@ -396,6 +395,27 @@ void OverviewPage::updateDisplayUnit()
     }
 }
 
+void OverviewPage::updateMigrateButton()
+{
+    if (!m_migrateCTButton) return;
+    if (!walletModel) {
+        m_migrateCTButton->setVisible(false);
+        return;
+    }
+    const auto balances = walletModel->getCachedBalance();
+    const int height = clientModel ? clientModel->getNumBlocks() : 0;
+    const int sunset = Params().GetConsensus().nCTSunsetHeight;
+    const bool show = balances.ct_balance > 0 && (height <= 0 || height < sunset);
+    m_migrateCTButton->setVisible(show);
+    m_migrateCTButton->setText(show
+        ? tr("Migrate confidential balance (%1)...").arg(BitcoinUnits::formatWithUnit(BitcoinUnits::Unit::BTC, balances.ct_balance))
+        : tr("Migrate confidential balance..."));
+    if (show) {
+        m_migrateCTButton->setToolTip(tr("Move %1 from confidential outputs to a transparent rcpu1... address. This cannot use RBF.")
+            .arg(BitcoinUnits::formatWithUnit(BitcoinUnits::Unit::BTC, balances.ct_balance)));
+    }
+}
+
 void OverviewPage::updateAlerts(const QString &warnings)
 {
     QString text = warnings;
@@ -414,11 +434,7 @@ void OverviewPage::updateAlerts(const QString &warnings)
     }
     this->ui->labelAlerts->setVisible(!text.isEmpty());
     this->ui->labelAlerts->setText(text);
-    if (m_migrateCTButton && walletModel && clientModel) {
-        const auto balances = walletModel->getCachedBalance();
-        const int height = clientModel->getNumBlocks();
-        m_migrateCTButton->setVisible(height > 0 && height < Params().GetConsensus().nCTSunsetHeight && balances.ct_balance > 0);
-    }
+    updateMigrateButton();
 
     // One-time modal warning when the wallet still holds a known confidential
     // balance near the sunset. The label above is always visible; this makes
