@@ -123,6 +123,19 @@
            </widget>
           </item>
           <item>
+           <widget class="QPushButton" name="pqAddressButton">
+            <property name="text">
+             <string>PQ address</string>
+            </property>
+            <property name="toolTip">
+             <string>Show the wallet-custodied ML-DSA-65 PQ receive address (post-activation)</string>
+            </property>
+            <property name="autoDefault">
+             <bool>false</bool>
+            </property>
+           </widget>
+          </item>
+          <item>
            <widget class="QPushButton" name="clearButton">
             <property name="sizePolicy">
              <sizepolicy hsizetype="Minimum" vsizetype="Fixed">
