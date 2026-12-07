@@ -11,6 +11,7 @@
 #include <memory>
 
 class ClientModel;
+class QPushButton;
 class TransactionFilterProxy;
 class TxViewDelegate;
 class PlatformStyle;
@@ -38,6 +39,7 @@ public:
     void showOutOfSyncWarning(bool fShow);
 
 public Q_SLOTS:
+    void migrateCT();
     void setBalance(const interfaces::WalletBalances& balances);
     void setPrivacy(bool privacy);
 
@@ -53,6 +55,7 @@ private:
     void updateBanner();
 
     Ui::OverviewPage *ui;
+    QPushButton* m_migrateCTButton{nullptr};
     ClientModel* clientModel{nullptr};
     WalletModel* walletModel{nullptr};
     bool m_privacy{false};

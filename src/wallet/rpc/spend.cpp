@@ -1966,6 +1966,77 @@ RPCHelpMan send()
     };
 }
 
+RPCHelpMan sweepct()
+{
+    return RPCHelpMan{"sweepct",
+        "Move all confirmed confidential outputs to one transparent address.\n"
+        "This is a sunset helper: the transaction cannot use RBF.",
+        {
+            {"address", RPCArg::Type::STR, RPCArg::Optional::NO, "Transparent rcpu1... destination address"},
+            {"fee_rate", RPCArg::Type::NUM, RPCArg::Default{5}, "Fee rate in sat/vB"},
+            {"dry_run", RPCArg::Type::BOOL, RPCArg::Default{false}, "Build and sign but do not broadcast"},
+        },
+        RPCResult{RPCResult::Type::OBJ, "", "",
+            {
+                {RPCResult::Type::STR_HEX, "txid", "transaction id"},
+                {RPCResult::Type::STR_HEX, "hex", "raw transaction"},
+                {RPCResult::Type::STR_AMOUNT, "fee", "fee paid"},
+                {RPCResult::Type::BOOL, "broadcast", "whether broadcast"},
+            }},
+        RPCExamples{HelpExampleCli("sweepct", "\"rcpu1...\" 5 false")},
+        [&](const RPCHelpMan& self, const JSONRPCRequest& request) -> UniValue {
+            const std::shared_ptr<CWallet> pwallet = GetWalletForJSONRPCRequest(request);
+            if (!pwallet) return UniValue::VNULL;
+            LOCK(pwallet->cs_wallet);
+            if (pwallet->IsLocked()) throw JSONRPCError(RPC_WALLET_UNLOCK_NEEDED, "Wallet is locked");
+            const std::string addr = request.params[0].get_str();
+            if (IsConfidentialAddress(addr, Params())) {
+                throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, "Destination must be a transparent address");
+            }
+            const CTxDestination dest = DecodeDestination(addr);
+            if (!IsValidDestination(dest)) throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, "Invalid address");
+            const CAmount total = GetConfidentialBalance(*pwallet);
+            if (total <= 0) throw JSONRPCError(RPC_WALLET_INSUFFICIENT_FUNDS, "No confidential balance");
+
+            wallet::CCoinControl coin_control;
+            coin_control.m_allow_other_inputs = false;
+            coin_control.m_include_unsafe_inputs = false;
+            coin_control.m_feerate = CFeeRate(static_cast<CAmount>(request.params[1].getInt<int64_t>() * 1000));
+            coin_control.m_signal_bip125_rbf = false;
+            coin_control.m_change_type = OutputType::BECH32;
+
+            int selected{0};
+            for (const auto& [coins_dest, coins] : ListCoins(*pwallet)) {
+                for (const auto& coin : coins) {
+                    if (coin.depth < 1 || coin.txout.nValue.IsExplicit()) continue;
+                    if (pwallet->IsLockedCoin(coin.outpoint)) continue;
+                    coin_control.Select(coin.outpoint);
+                    ++selected;
+                }
+            }
+            if (selected == 0) throw JSONRPCError(RPC_WALLET_INSUFFICIENT_FUNDS, "No confirmed spendable confidential outputs");
+
+            std::vector<wallet::CRecipient> recipients{{dest, total, true}};
+            int change_pos{-1};
+            CAmount fee{0};
+            auto created = CreateTransaction(*pwallet, recipients, std::nullopt, coin_control, /*sign=*/true);
+            if (!created) throw JSONRPCError(RPC_WALLET_ERROR, util::ErrorString(created).original);
+            fee = created->fee;
+            const bool dry_run = request.params.size() > 2 && request.params[2].get_bool();
+            if (!dry_run) {
+                if (auto err = pwallet->CommitTransaction(created->tx, {}, {}); err) {
+                    throw JSONRPCError(RPC_WALLET_ERROR, err->original);
+                }
+            }
+            UniValue result{UniValue::VOBJ};
+            result.pushKV("txid", created->tx->GetHash().GetHex());
+            result.pushKV("hex", EncodeHexTx(*created->tx));
+            result.pushKV("fee", ValueFromAmount(fee));
+            result.pushKV("broadcast", !dry_run);
+            return result;
+        }};
+}
+
 RPCHelpMan sendall()
 {
     return RPCHelpMan{"sendall",

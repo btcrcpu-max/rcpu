@@ -293,6 +293,7 @@ jobs:
           python3 test/functional/wallet_pq_spend.py --descriptors
           python3 test/functional/wallet_pq_spend_encrypted.py --descriptors
           python3 test/functional/feature_ct_sweep_sendall.py --descriptors
+          python3 test/functional/feature_ct_sweep_rpc.py --descriptors
           # P2-4: locked/restarted wallet must keep its confidential balance.
           python3 test/functional/wallet_ct_locked_balance.py --descriptors
           python3 test/functional/wallet_coinbase_category.py --descriptors

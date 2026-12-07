@@ -19,6 +19,7 @@
 #include <interfaces/node.h>
 #include <util/result.h>
 #include <key_io.h>
+#include <chainparams.h>
 #include <node/interface_ui.h>
 #include <psbt.h>
 #include <util/translation.h>
@@ -250,6 +251,73 @@ if (fSubtractFeeFromAmount && newTx)
     }
 
     return SendCoinsReturn(OK);
+}
+
+WalletModel::CTSweepResult WalletModel::sweepCT(const QString& address, bool broadcast)
+{
+    CTSweepResult result;
+    if (IsConfidentialAddress(address.toStdString(), Params())) {
+        result.error = tr("The migration destination must be a transparent rcpu1... address, not a confidential address.");
+        return result;
+    }
+    CTxDestination dest = DecodeDestination(address.toStdString());
+    if (!IsValidDestination(dest)) {
+        result.error = tr("Invalid transparent destination address.");
+        return result;
+    }
+    if (wallet().isLocked()) {
+        result.error = tr("Unlock the wallet before migrating confidential funds.");
+        return result;
+    }
+
+    const CAmount ct_balance = getCachedBalance().ct_balance;
+    if (ct_balance <= 0) {
+        result.error = tr("No confidential balance is available to migrate.");
+        return result;
+    }
+
+    wallet::CCoinControl coin_control;
+    coin_control.m_allow_other_inputs = false;
+    coin_control.m_include_unsafe_inputs = false;
+    coin_control.m_feerate = CFeeRate(5000); // 5 sat/vB; no RBF for CT sunset sweeps
+    coin_control.m_signal_bip125_rbf = false;
+    coin_control.m_change_type = OutputType::BECH32;
+
+    int selected{0};
+    for (const auto& [coins_dest, coins] : wallet().listCoins()) {
+        for (const auto& [outpoint, txout] : coins) {
+            if (txout.is_spent || txout.depth_in_main_chain < 1 || txout.txout.nValue.IsExplicit()) continue;
+            if (wallet().isLockedCoin(outpoint)) continue;
+            coin_control.Select(outpoint);
+            ++selected;
+        }
+    }
+    if (selected == 0) {
+        result.error = tr("No confirmed spendable confidential outputs were found.");
+        return result;
+    }
+
+    std::vector<wallet::CRecipient> recipients{{dest, ct_balance, /*fSubtractFeeFromAmount=*/true}};
+    int change_pos{-1};
+    std::map<unsigned int, std::string> vout_addr;
+    std::map<unsigned int, CAmount> vout_amount;
+    auto created = wallet().createTransaction(recipients, coin_control, /*sign=*/true, change_pos,
+                                               result.fee, &vout_addr, &vout_amount);
+    if (!created) {
+        result.error = QString::fromStdString(util::ErrorString(created).translated);
+        return result;
+    }
+
+    if (broadcast) {
+        auto commit = wallet().commitTransaction(*created, {}, {});
+        if (!commit) {
+            result.error = QString::fromStdString(util::ErrorString(commit).translated);
+            return result;
+        }
+    }
+    result.ok = true;
+    result.txid = QString::fromStdString((*created)->GetHash().GetHex());
+    return result;
 }
 
 void WalletModel::sendCoins(WalletModelTransaction& transaction)
