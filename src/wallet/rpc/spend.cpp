@@ -131,6 +131,30 @@ std::set<int> InterpretSubtractFeeFromOutputInstructions(const UniValue& sffo_in
 
 static UniValue FinishTransaction(const std::shared_ptr<CWallet> pwallet, const UniValue& options, const CMutableTransaction& rawTx)
 {
+    const bool psbt_opt_in{options.exists("psbt") && options["psbt"].get_bool()};
+    const bool add_to_wallet{options.exists("add_to_wallet") ? options["add_to_wallet"].get_bool() : true};
+
+    // RCPU PQ inputs are signed by CWallet::SignTransaction, not by a
+    // ScriptPubKeyMan, so FillPSBT alone would never complete them. Build the
+    // already-funded sendall transaction directly for local PQ wallets.
+    if (!psbt_opt_in && pwallet->HasPQInput(rawTx)) {
+        CMutableTransaction signed_tx{rawTx};
+        if (pwallet->SignTransaction(signed_tx)) {
+            CTransactionRef tx = MakeTransactionRef(std::move(signed_tx));
+            UniValue result{UniValue::VOBJ};
+            result.pushKV("txid", tx->GetHash().GetHex());
+            if (add_to_wallet) {
+                if (auto err = pwallet->CommitTransaction(tx, {}, /*orderForm=*/{}); err) {
+                    throw JSONRPCError(RPC_WALLET_ERROR, "Broadcast failed: " + err->original);
+                }
+            } else {
+                result.pushKV("hex", EncodeHexTx(*tx));
+            }
+            result.pushKV("complete", true);
+            return result;
+        }
+    }
+
     // Make a blank psbt
     PartiallySignedTransaction psbtx(rawTx);
 
@@ -148,8 +172,6 @@ static UniValue FinishTransaction(const std::shared_ptr<CWallet> pwallet, const 
 
     UniValue result(UniValue::VOBJ);
 
-    const bool psbt_opt_in{options.exists("psbt") && options["psbt"].get_bool()};
-    bool add_to_wallet{options.exists("add_to_wallet") ? options["add_to_wallet"].get_bool() : true};
     if (psbt_opt_in || !complete || !add_to_wallet) {
         // Serialize the PSBT
         DataStream ssTx{};

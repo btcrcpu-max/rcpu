@@ -6,6 +6,8 @@
 #include <wallet/wallet.h>
 
 #include <pq/pq_keyfile.h>
+#include <pq/pq_script.h>
+#include <pq/mldsa65/mldsa65.h>
 
 extern "C" {
 #include <pq/mldsa65/api.h>
@@ -812,6 +814,34 @@ int32_t CWallet::GetPQKeyCreatedHeight() const
 {
     LOCK(cs_wallet);
     return m_pq_key_record ? m_pq_key_record->created_height : -1;
+}
+
+bool CWallet::IsPQScript(const CScript& script) const
+{
+    const CScript pq_script = GetPQScript();
+    return !pq_script.empty() && script == pq_script;
+}
+
+bool CWallet::HasPQInput(const CMutableTransaction& tx) const
+{
+    LOCK(cs_wallet);
+    for (const CTxIn& txin : tx.vin) {
+        const auto it = mapWallet.find(txin.prevout.hash);
+        if (it == mapWallet.end() || txin.prevout.n >= it->second.tx->vout.size()) continue;
+        if (IsPQScript(it->second.tx->vout[txin.prevout.n].scriptPubKey)) return true;
+    }
+    return false;
+}
+
+CScript CWallet::GetPQScript() const
+{
+    LOCK(cs_wallet);
+    if (!m_pq_key_record) return CScript{};
+    const CScript witness_script = pq::BuildPQWitnessScript(
+        Span<const unsigned char>{m_pq_key_record->pubkey.data(), m_pq_key_record->pubkey.size()});
+    uint256 witness_hash;
+    CSHA256().Write(witness_script.data(), witness_script.size()).Finalize(witness_hash.begin());
+    return CScript() << OP_0 << ToByteVector(witness_hash);
 }
 
 bool CWallet::LoadPQKeyRecord(const PQKeyRecord& record)
@@ -1757,6 +1787,11 @@ isminetype CWallet::IsMine(const CScript& script) const
 {
     AssertLockHeld(cs_wallet);
 
+    if (m_pq_key_record) {
+        const CScript pq_script = GetPQScript();
+        if (!pq_script.empty() && script == pq_script) return ISMINE_SPENDABLE;
+    }
+
     // Search the cache so that IsMine is called only on the relevant SPKMs instead of on everything in m_spk_managers
     const auto& it = m_cached_spks.find(script);
     if (it != m_cached_spks.end()) {
@@ -2309,17 +2344,63 @@ bool CWallet::SignTransaction(CMutableTransaction& tx) const
 
 bool CWallet::SignTransaction(CMutableTransaction& tx, const std::map<COutPoint, Coin>& coins, int sighash, std::map<int, bilingual_str>& input_errors) const
 {
-    // Try to sign with all ScriptPubKeyMans
+    // Try the descriptor/legacy signers first.
     for (ScriptPubKeyMan* spk_man : GetAllScriptPubKeyMans()) {
-        // spk_man->SignTransaction will return true if the transaction is complete,
-        // so we can exit early and return true if that happens
         if (spk_man->SignTransaction(tx, coins, sighash, input_errors)) {
             return true;
         }
     }
 
-    // At this point, one input was not fully signed otherwise we would have exited already
-    return false;
+    // RCPU Phase 2: sign wallet-custodied PQ P2WSH inputs. This is a separate
+    // signer because ML-DSA keys are not ScriptPubKeyMan/HD keys.
+    LOCK(cs_wallet);
+    if (m_pq_key_record && !m_pq_seckey.empty()) {
+        const CScript witness_script = pq::BuildPQWitnessScript(
+            Span<const unsigned char>{m_pq_key_record->pubkey.data(), m_pq_key_record->pubkey.size()});
+        const CScript pq_script = GetPQScript();
+        if (pq_script.empty()) return false;
+
+        for (unsigned int i = 0; i < tx.vin.size(); ++i) {
+            const auto coin_it = coins.find(tx.vin[i].prevout);
+            if (coin_it == coins.end() || coin_it->second.out.scriptPubKey != pq_script) continue;
+            if (!tx.vin[i].scriptSig.empty() || !tx.vin[i].scriptWitness.IsNull()) continue;
+
+            const CAmount amount = coin_it->second.out.nValue.GetAmount();
+            PrecomputedTransactionData txdata(tx);
+            const uint256 sighash_value = SignatureHash(witness_script, tx, i, SIGHASH_ALL, amount,
+                                                        SigVersion::WITNESS_V0, &txdata);
+            const std::vector<unsigned char> context{'R','C','P','U','-','P','Q','-','T','X','-','v','1'};
+            std::vector<unsigned char> signature(pq::MLDSA65_SIGNATURE_SIZE);
+            size_t signature_len{0};
+            if (PQCLEAN_MLDSA65_CLEAN_crypto_sign_signature_ctx(
+                    signature.data(), &signature_len, sighash_value.begin(), sighash_value.size(),
+                    context.data(), context.size(), m_pq_seckey.data()) != 0 ||
+                signature_len != signature.size()) {
+                input_errors[i] = _("PQ signing failed");
+                return false;
+            }
+
+            CScriptWitness& witness = tx.vin[i].scriptWitness;
+            witness.stack.clear();
+            const auto append_shards = [&](const std::vector<unsigned char>& data) {
+                for (size_t off = 0; off < data.size(); off += 80) {
+                    const size_t count = std::min<size_t>(80, data.size() - off);
+                    witness.stack.emplace_back(data.begin() + off, data.begin() + off + count);
+                }
+            };
+            append_shards(m_pq_key_record->pubkey);
+            append_shards(signature);
+            witness.stack.emplace_back(witness_script.begin(), witness_script.end());
+        }
+    }
+
+    // Complete only if every input has a scriptSig or witness.
+    for (unsigned int i = 0; i < tx.vin.size(); ++i) {
+        if (tx.vin[i].scriptSig.empty() && tx.vin[i].scriptWitness.IsNull()) {
+            return false;
+        }
+    }
+    return true;
 }
 
 TransactionError CWallet::FillPSBT(PartiallySignedTransaction& psbtx, bool& complete, int sighash_type, bool sign, bool bip32derivs, size_t * n_signed, bool finalize) const
@@ -2403,6 +2484,7 @@ OutputType CWallet::TransactionChangeType(const std::optional<OutputType>& chang
 
     bool any_tr{false};
     bool any_wpkh{false};
+    bool any_wsh{false};
     bool any_sh{false};
     bool any_pkh{false};
 
@@ -2415,6 +2497,11 @@ OutputType CWallet::TransactionChangeType(const std::optional<OutputType>& chang
             any_tr = true;
         } else if (std::get_if<WitnessV0KeyHash>(&recipient.dest)) {
             any_wpkh = true;
+        } else if (std::get_if<WitnessV0ScriptHash>(&recipient.dest)) {
+            // RCPU PQ P2WSH: choose a bech32 (P2WPKH) change output. Falling
+            // through to the BECH32M default would create a P2TR output after
+            // PQ activation, which consensus rejects.
+            any_wsh = true;
         } else if (std::get_if<ScriptHash>(&recipient.dest)) {
             any_sh = true;
         } else if (std::get_if<PKHash>(&recipient.dest)) {
@@ -2439,7 +2526,7 @@ OutputType CWallet::TransactionChangeType(const std::optional<OutputType>& chang
         return OutputType::BECH32M;
     }
     const bool has_bech32_spkman(GetScriptPubKeyMan(OutputType::BECH32, /*internal=*/true));
-    if (has_bech32_spkman && any_wpkh) {
+    if (has_bech32_spkman && (any_wpkh || any_wsh)) {
         // Currently wpkh is the only type supported by the BECH32 spkman
         return OutputType::BECH32;
     }

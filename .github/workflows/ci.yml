@@ -290,6 +290,7 @@ jobs:
           # fails the step. Only the --descriptors (SQLite) variant runs.
           python3 test/functional/wallet_confidential.py --descriptors
           python3 test/functional/wallet_pq_key.py --descriptors
+          python3 test/functional/wallet_pq_spend.py --descriptors
           python3 test/functional/feature_ct_sweep_sendall.py --descriptors
           # P2-4: locked/restarted wallet must keep its confidential balance.
           python3 test/functional/wallet_ct_locked_balance.py --descriptors
