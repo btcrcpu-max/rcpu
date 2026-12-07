@@ -21,7 +21,7 @@
 #include <util/moneystr.h>
 
 namespace {
-bool IsPQWitnessSpend(const CTransaction& tx, unsigned int input_index, const CTxOut& prevout)
+bool IsPQWitnessSpendLocal(const CTransaction& tx, unsigned int input_index, const CTxOut& prevout)
 {
     const auto& stack = tx.vin[input_index].scriptWitness.stack;
     const auto is_pq_witness = [&]() {
@@ -320,7 +320,7 @@ bool Consensus::CheckTxInputs(const CTransaction& tx, TxValidationState& state, 
     if (nSpendHeight >= nECDSASunsetHeight) {
         for (unsigned int i = 0; i < tx.vin.size(); ++i) {
             const Coin& coin = inputs.AccessCoin(tx.vin[i].prevout);
-            if (!IsPQWitnessSpend(tx, i, coin.out)) {
+            if (!IsPQWitnessSpendLocal(tx, i, coin.out)) {
                 return state.Invalid(TxValidationResult::TX_CONSENSUS,
                     "bad-ecdsa-sunset",
                     "legacy ECDSA output spent after the ECDSA sunset height");
@@ -448,4 +448,9 @@ if (g_con_elementsmode && fIsCT) {
 
     txfee = txfee_aux;
     return true;
+}
+
+bool IsPQWitnessSpend(const CTransaction& tx, unsigned int input_index, const CTxOut& prevout)
+{
+    return IsPQWitnessSpendLocal(tx, input_index, prevout);
 }

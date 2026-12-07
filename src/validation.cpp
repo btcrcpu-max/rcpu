@@ -1091,6 +1091,20 @@ bool MemPoolAccept::PolicyScriptChecks(const ATMPArgs& args, Workspace& ws)
     }
     // !RCPU END
 
+    // RCPU M-2: bound the number of expensive PQ verifications in one
+    // standard transaction. CheckInputScripts below runs one ML-DSA-65 verify
+    // per PQ input; without this cap a peer could submit a transaction with
+    // hundreds of PQ inputs and burn mempool CPU before the fee check.
+    unsigned int pq_inputs{0};
+    for (unsigned int i = 0; i < tx.vin.size(); ++i) {
+        const Coin& coin = m_view.AccessCoin(tx.vin[i].prevout);
+        if (!coin.IsSpent() && IsPQWitnessSpend(tx, i, coin.out)) ++pq_inputs;
+    }
+    if (pq_inputs > MAX_STANDARD_PQ_INPUTS) {
+        return state.Invalid(TxValidationResult::TX_NOT_STANDARD, "too-many-pq-inputs",
+            strprintf("%u PQ inputs exceeds policy limit %u", pq_inputs, MAX_STANDARD_PQ_INPUTS));
+    }
+
     // Check input scripts and signatures.
     // This is done last to help prevent CPU exhaustion denial-of-service attacks.
     if (!CheckInputScripts(tx, state, m_view, scriptVerifyFlags, true, false, ws.m_precomputed_txdata)) {

@@ -40,6 +40,11 @@ static constexpr unsigned int DEFAULT_BYTES_PER_SIGOP{20};
 static constexpr bool DEFAULT_PERMIT_BAREMULTISIG{true};
 /** The maximum number of witness stack items in a standard P2WSH script */
 static constexpr unsigned int MAX_STANDARD_P2WSH_STACK_ITEMS{100};
+// RCPU: each wallet-custodied PQ input performs one expensive ML-DSA-65
+// verification. Cap PQ inputs per standard transaction so a peer cannot make
+// the mempool verify hundreds of signatures in one transaction. This is a
+// relay policy limit; it is not a consensus rule.
+static constexpr unsigned int MAX_STANDARD_PQ_INPUTS{8};
 /** The maximum size in bytes of each witness stack item in a standard P2WSH script */
 static constexpr unsigned int MAX_STANDARD_P2WSH_STACK_ITEM_SIZE{80};
 /** The maximum size in bytes of each witness stack item in a standard BIP 342 script (Taproot, leaf version 0xc0) */
