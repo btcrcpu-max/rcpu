@@ -15,6 +15,7 @@ class CBlockIndex;
 class CCoinsViewCache;
 class CTransaction;
 class CScript;
+class CTxOut;
 class TxValidationState;
 
 /** Transaction validation functions */
@@ -36,6 +37,13 @@ namespace Consensus {
 /** True for P2PK or P2TR outputs whose public key is exposed at creation. */
 bool IsLegacyHighRiskOutput(const CScript& scriptPubKey);
 } // namespace Consensus
+
+/**
+ * RCPU: true if input `input_index` is a direct P2WSH (or bound P2SH) PQ
+ * witness spend for `prevout`. Used by mempool policy to bound expensive
+ * ML-DSA-65 verifications.
+ */
+bool IsPQWitnessSpend(const CTransaction& tx, unsigned int input_index, const CTxOut& prevout);
 
 /** Auxiliary functions for transaction validation (ideally should not be exposed) */
 

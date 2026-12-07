@@ -5,6 +5,7 @@
 #define BITCOIN_PQ_PQ_KEYFILE_H
 
 #include <support/allocators/secure.h>
+#include <support/cleanse.h>
 
 #include <string>
 #include <vector>
@@ -18,6 +19,11 @@ struct PQKeyFile {
     // v1.6.5 wrote format v1, whose MAC did not authenticate the header. Such
     // files are readable with a warning and should be migrated with `rekey`.
     bool legacy_format{false};
+
+    ~PQKeyFile()
+    {
+        if (!seckey.empty()) memory_cleanse(seckey.data(), seckey.size());
+    }
 };
 
 /** Derive the P2WSH PQ address for an ML-DSA-65 public key. */
