@@ -53,6 +53,7 @@ protected:
 
 private:
     void updateBanner();
+    void updateMigrateButton();
 
     Ui::OverviewPage *ui;
     QPushButton* m_migrateCTButton{nullptr};
