@@ -883,12 +883,14 @@ bool CWallet::GeneratePQKey()
     if (!pq::PQAddressForKey(record.pubkey, record.address, error)) return false;
     record.created_height = GetLastBlockHeightOrZero();
 
+    CKeyingMaterial plain_secret(record.seckey.begin(), record.seckey.end());
     if (IsCrypted()) {
         if (vMasterKey.empty()) return false;
-        CKeyingMaterial plain(record.seckey.begin(), record.seckey.end());
         uint256 iv;
         GetStrongRandBytes(iv);
-        if (!EncryptSecret(vMasterKey, plain, iv, record.seckey)) return false;
+        std::vector<unsigned char> ciphertext;
+        if (!EncryptSecret(vMasterKey, plain_secret, iv, ciphertext)) return false;
+        record.seckey = ciphertext;
         record.iv.assign(iv.begin(), iv.end());
         record.encrypted = true;
     }
@@ -896,17 +898,9 @@ bool CWallet::GeneratePQKey()
     WalletBatch batch(GetDatabase());
     if (!batch.WritePQKey(record)) return false;
     m_pq_key_record = record;
-    if (!record.encrypted) {
-        m_pq_seckey.assign(record.seckey.begin(), record.seckey.end());
-    } else {
-        // Keep the plaintext only in memory after generation.
-        m_pq_seckey.resize(PQCLEAN_MLDSA65_CLEAN_CRYPTO_SECRETKEYBYTES);
-        std::copy(record.pubkey.begin(), record.pubkey.end(), m_pq_seckey.begin());
-        // The plaintext was wiped above by using record.seckey for ciphertext;
-        // regenerate the in-memory secret from the keypair is impossible here.
-        // Decrypt it back if the wallet is unlocked.
-        if (!DecryptPQKey(vMasterKey)) return false;
-    }
+    // Keep the plaintext generated above; never decrypt a record that was just
+    // written and leave a half-initialized secret on failure.
+    m_pq_seckey.assign(plain_secret.begin(), plain_secret.end());
     return true;
 }
 

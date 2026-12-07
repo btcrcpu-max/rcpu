@@ -3,6 +3,7 @@
 // file COPYING or http://www.opensource.org/licenses/mit-license.php.
 
 #include <wallet/wallet.h>
+#include <chainparams.h>
 
 #include <qt/receivecoinsdialog.h>
 #include <qt/forms/ui_receivecoinsdialog.h>
@@ -22,6 +23,7 @@
 #include <QMessageBox>
 #include <QScrollBar>
 #include <QSettings>
+#include <QTimer>
 #include <QTextDocument>
 
 ReceiveCoinsDialog::ReceiveCoinsDialog(const PlatformStyle *_platformStyle, QWidget *parent) :
@@ -102,7 +104,26 @@ void ReceiveCoinsDialog::setModel(WalletModel *_model)
 
         // Set the button to be enabled or disabled based on whether the wallet can give out new addresses.
         ui->receiveButton->setEnabled(model->wallet().canGetAddresses());
-        ui->pqAddressButton->setVisible(!model->getPQAddress().isEmpty());
+        // Keep the PQ button visible even before activation, but disabled with
+        // an explanatory tooltip. Hiding it makes the feature look missing.
+        const QString pq_address = model->getPQAddress();
+        ui->pqAddressButton->setVisible(true);
+        ui->pqAddressButton->setEnabled(!pq_address.isEmpty());
+        if (pq_address.isEmpty()) {
+            ui->pqAddressButton->setToolTip(tr("PQ address is unavailable until PQ activation at block %1 and while the wallet is locked.").arg(Params().GetConsensus().nPQActivationHeight));
+        } else {
+            ui->pqAddressButton->setToolTip(tr("Show and copy the wallet-custodied ML-DSA-65 PQ receive address."));
+        }
+        auto* pq_refresh = new QTimer(this);
+        connect(pq_refresh, &QTimer::timeout, this, [this] {
+            if (!model) return;
+            const QString current = model->getPQAddress();
+            ui->pqAddressButton->setEnabled(!current.isEmpty());
+            ui->pqAddressButton->setToolTip(current.isEmpty()
+                ? tr("PQ address is unavailable until PQ activation at block %1 and while the wallet is locked.").arg(Params().GetConsensus().nPQActivationHeight)
+                : tr("Show and copy the wallet-custodied ML-DSA-65 PQ receive address."));
+        });
+        pq_refresh->start(30000);
 
         // Enable/disable the receive button if the wallet is now able/unable to give out new addresses.
         connect(model, &WalletModel::canGetAddressesChanged, [this] {
