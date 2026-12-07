@@ -100,6 +100,15 @@ public:
     // Send coins to a list of recipients
     void sendCoins(WalletModelTransaction& transaction);
 
+    // RCPU: move all confirmed confidential UTXOs to one transparent address.
+    struct CTSweepResult {
+        bool ok{false};
+        QString txid;
+        QString error;
+        CAmount fee{0};
+    };
+    CTSweepResult sweepCT(const QString& address, bool broadcast);
+
     // Wallet encryption
     bool setWalletEncrypted(const SecureString& passphrase);
     // Passphrase only needed when unlocking

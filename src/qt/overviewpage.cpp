@@ -6,6 +6,7 @@
 #include <qt/forms/ui_overviewpage.h>
 
 #include <chainparams.h>
+#include <key_io.h>
 #include <wallet/ct_sunset.h>
 #include <qt/bitcoinunits.h>
 #include <qt/clientmodel.h>
@@ -22,7 +23,10 @@
 
 #include <QAbstractItemDelegate>
 #include <QApplication>
+#include <QInputDialog>
+#include <QLineEdit>
 #include <QMessageBox>
+#include <QPushButton>
 #include <QDateTime>
 #include <QPainter>
 #include <QPixmap>
@@ -183,6 +187,15 @@ OverviewPage::OverviewPage(const PlatformStyle *platformStyle, QWidget *parent) 
     // Decorative banner shown below the balances box
     ui->labelBanner->installEventFilter(this);
     updateBanner();
+
+    // RCPU: make the CT sunset migration discoverable instead of requiring a
+    // PowerShell script. The button is only shown while a CT balance exists and
+    // the sunset has not passed.
+    m_migrateCTButton = new QPushButton(tr("Migrate confidential balance..."), this);
+    m_migrateCTButton->setToolTip(tr("Move all confirmed confidential outputs to a transparent rcpu1... address. This cannot use RBF."));
+    m_migrateCTButton->setVisible(false);
+    ui->verticalLayout->addWidget(m_migrateCTButton);
+    connect(m_migrateCTButton, &QPushButton::clicked, this, &OverviewPage::migrateCT);
 }
 
 void OverviewPage::updateBanner()
@@ -306,6 +319,9 @@ void OverviewPage::setClientModel(ClientModel *model)
 void OverviewPage::setWalletModel(WalletModel *model)
 {
     this->walletModel = model;
+    if (m_migrateCTButton) {
+        m_migrateCTButton->setVisible(model && model->getCachedBalance().ct_balance > 0);
+    }
     if(model && model->getOptionsModel())
     {
         // Set up transaction list
@@ -398,6 +414,11 @@ void OverviewPage::updateAlerts(const QString &warnings)
     }
     this->ui->labelAlerts->setVisible(!text.isEmpty());
     this->ui->labelAlerts->setText(text);
+    if (m_migrateCTButton && walletModel && clientModel) {
+        const auto balances = walletModel->getCachedBalance();
+        const int height = clientModel->getNumBlocks();
+        m_migrateCTButton->setVisible(height > 0 && height < Params().GetConsensus().nCTSunsetHeight && balances.ct_balance > 0);
+    }
 
     // One-time modal warning when the wallet still holds a known confidential
     // balance near the sunset. The label above is always visible; this makes
@@ -434,6 +455,37 @@ void OverviewPage::setMonospacedFont(const QFont& f)
     ui->labelWatchPending->setFont(f);
     ui->labelWatchImmature->setFont(f);
     ui->labelWatchTotal->setFont(f);
+}
+
+void OverviewPage::migrateCT()
+{
+    if (!walletModel) return;
+    bool ok{false};
+    const QString address = QInputDialog::getText(this, tr("Migrate confidential balance"),
+        tr("Transparent rcpu1... destination address:"), QLineEdit::Normal, QString{}, &ok).trimmed();
+    if (!ok || address.isEmpty()) return;
+    if (!walletModel->validateAddress(address) || IsConfidentialAddress(address.toStdString(), Params())) {
+        QMessageBox::warning(this, tr("Invalid address"), tr("Enter a valid transparent rcpu1... address."));
+        return;
+    }
+    const auto balances = walletModel->getCachedBalance();
+    if (balances.ct_balance <= 0) {
+        QMessageBox::information(this, tr("Nothing to migrate"), tr("This wallet has no confidential balance."));
+        return;
+    }
+    if (QMessageBox::warning(this, tr("Migrate confidential balance"),
+            tr("Move %1 from confidential outputs to %2?\n\nThis transaction cannot use RBF. Review the address before confirming.")
+                .arg(BitcoinUnits::formatWithUnit(BitcoinUnits::Unit::BTC, balances.ct_balance), address),
+            QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel) != QMessageBox::Yes) {
+        return;
+    }
+    const auto result = walletModel->sweepCT(address, /*broadcast=*/true);
+    if (!result.ok) {
+        QMessageBox::critical(this, tr("CT migration failed"), result.error);
+        return;
+    }
+    QMessageBox::information(this, tr("CT migration broadcast"),
+        tr("Transaction %1 was broadcast. Wait for confirmation before the sunset height.").arg(result.txid));
 }
 
 void OverviewPage::on_unlockButton_clicked()
