@@ -519,6 +519,9 @@ public:
     bool HasPQKey() const;
     std::string GetPQAddress() const;
     int32_t GetPQKeyCreatedHeight() const;
+    CScript GetPQScript() const;
+    bool IsPQScript(const CScript& script) const;
+    bool HasPQInput(const CMutableTransaction& tx) const;
     bool GeneratePQKey();
     bool LoadPQKeyRecord(const PQKeyRecord& record) EXCLUSIVE_LOCKS_REQUIRED(cs_wallet);
     bool SavePQKeyRecord(WalletBatch& batch);
