@@ -36,6 +36,7 @@
 #include <node/utxo_snapshot.h>
 #include <policy/v3_policy.h>
 #include <policy/policy.h>
+#include <pq/pq_script.h>
 #include <policy/rbf.h>
 #include <policy/settings.h>
 #include <pow.h>
@@ -1092,17 +1093,20 @@ bool MemPoolAccept::PolicyScriptChecks(const ATMPArgs& args, Workspace& ws)
     // !RCPU END
 
     // RCPU M-2: bound the number of expensive PQ verifications in one
-    // standard transaction. CheckInputScripts below runs one ML-DSA-65 verify
-    // per PQ input; without this cap a peer could submit a transaction with
-    // hundreds of PQ inputs and burn mempool CPU before the fee check.
-    unsigned int pq_inputs{0};
-    for (unsigned int i = 0; i < tx.vin.size(); ++i) {
-        const Coin& coin = m_view.AccessCoin(tx.vin[i].prevout);
-        if (!coin.IsSpent() && IsPQWitnessSpend(tx, i, coin.out)) ++pq_inputs;
+    // standard transaction. Count OP_CHECKPQCSIG opcodes in every witness
+    // script, not just canonical PQ inputs: a non-template P2WSH script can
+    // execute the opcode (and multiple copies of it) while IsPQWitnessSpend
+    // only recognizes the exact template.
+    unsigned int pq_checks{0};
+    for (const CTxIn& txin : tx.vin) {
+        if (txin.scriptWitness.stack.empty()) continue;
+        const auto& witness_script = txin.scriptWitness.stack.back();
+        pq_checks += static_cast<unsigned int>(pq::CountPQCheckOpcodes(
+            CScript(witness_script.begin(), witness_script.end())));
     }
-    if (pq_inputs > MAX_STANDARD_PQ_INPUTS) {
-        return state.Invalid(TxValidationResult::TX_NOT_STANDARD, "too-many-pq-inputs",
-            strprintf("%u PQ inputs exceeds policy limit %u", pq_inputs, MAX_STANDARD_PQ_INPUTS));
+    if (pq_checks > MAX_STANDARD_PQ_CHECKS) {
+        return state.Invalid(TxValidationResult::TX_NOT_STANDARD, "too-many-pq-checks",
+            strprintf("%u OP_CHECKPQCSIG opcodes exceeds policy limit %u", pq_checks, MAX_STANDARD_PQ_CHECKS));
     }
 
     // Check input scripts and signatures.

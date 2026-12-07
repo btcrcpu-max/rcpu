@@ -38,4 +38,20 @@ bool IsPQWitnessScript(const CScript& script)
     return pc == script.end();
 }
 
+size_t CountPQCheckOpcodes(const CScript& script)
+{
+    size_t count{0};
+    CScript::const_iterator pc = script.begin();
+    while (pc < script.end()) {
+        opcodetype opcode;
+        std::vector<unsigned char> data;
+        if (!script.GetOp(pc, opcode, data)) {
+            // A malformed script cannot execute the opcode; stop scanning.
+            break;
+        }
+        if (opcode == OP_CHECKPQCSIG) ++count;
+    }
+    return count;
+}
+
 } // namespace pq

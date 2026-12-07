@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # Copyright (c) 2026 The RCPU Core developers
 # Distributed under the MIT software license.
-"""M-2: a standard transaction cannot carry unbounded PQ input verifications."""
+"""M-2: a standard transaction cannot carry unbounded PQ signature checks."""
 
 from decimal import Decimal
 from test_framework.test_framework import BitcoinTestFramework
@@ -29,7 +29,7 @@ class PQInputLimitTest(BitcoinTestFramework):
         utxos=[u for u in wallet.listunspent() if u.get("amount")==Decimal("0.1") and u.get("txid") in txids]
         assert_equal(len(utxos),9)
         dest=wallet.getnewaddress("", "bech32")
-        assert_raises_rpc_error(-4, "too-many-pq-inputs", wallet.sendall,
+        assert_raises_rpc_error(-4, "too-many-pq-checks", wallet.sendall,
             recipients=[dest],
             options={"inputs":[{"txid":u["txid"],"vout":u["vout"]} for u in utxos],"fee_rate":5})
 

@@ -26,6 +26,11 @@ CScript BuildPQWitnessScript(Span<const unsigned char> pubkey);
  */
 bool IsPQWitnessScript(const CScript& script);
 
+/** Count OP_CHECKPQCSIG opcodes in a script. Used by mempool policy to
+ *  account for expensive ML-DSA-65 verifications, including scripts that
+ *  execute the opcode outside the canonical template. */
+size_t CountPQCheckOpcodes(const CScript& script);
+
 } // namespace pq
 
 #endif // RCPU_PQ_SCRIPT_H
