@@ -155,6 +155,7 @@ public:
 
     // Retrieve the cached wallet balance
     interfaces::WalletBalances getCachedBalance() const;
+    QString getPQAddress() const;
 
     // If coin control has selected outputs, searches the total amount inside the wallet.
     // Otherwise, uses the wallet's cached available balance.

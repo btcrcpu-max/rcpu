@@ -124,6 +124,11 @@ void WalletModel::checkBalanceChanged(const interfaces::WalletBalances& new_bala
     }
 }
 
+QString WalletModel::getPQAddress() const
+{
+    return QString::fromStdString(wallet().getPQAddress());
+}
+
 interfaces::WalletBalances WalletModel::getCachedBalance() const
 {
     return m_cached_balances;

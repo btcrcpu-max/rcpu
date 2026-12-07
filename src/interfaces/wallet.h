@@ -222,6 +222,10 @@ public:
         PartiallySignedTransaction& psbtx,
         bool& complete) = 0;
 
+    //! RCPU: get/create the wallet-custodied PQ receive address, empty when
+    //! PQ is not active for the current chain/height.
+    virtual std::string getPQAddress() = 0;
+
     //! Get balances.
     virtual WalletBalances getBalances() = 0;
 
