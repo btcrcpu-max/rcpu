@@ -338,6 +338,7 @@ consensus.fPowRandomX = true;
         genesis = CreateRcpuGenesisBlock(1788566400, 20076863, 0x1e3ffffc, 1, 50 * COIN);
         genesis.hashRandomX = uint256S("33c450e0152826e3a8948b01464cf9182344a1544b3ddcf6153dd04b62938d01");
         consensus.hashGenesisBlock = GetHashOfRcpuGenesisBlock(genesis);
+        assert(consensus.hashGenesisBlock == uint256S("8f8128ffccc36d188eabd7846dea187d23cba18cbb45cc16d62ec9b8ac2af8e8"));
         assert(genesis.hashMerkleRoot == uint256S("2f7b90fafd8247ee73d213d49699fcfe12a37c608f1d9d1c06f10e43cb6426c6"));
 
         vFixedSeeds.assign(std::begin(chainparams_seed_main), std::end(chainparams_seed_main));  // Hardcoded mainnet seed IPs
@@ -486,6 +487,7 @@ consensus.fPowRandomX = true;
         genesis = CreateRcpuGenesisBlock(1708750000, 1, 0x1e7fffff, 1, 50 * COIN, "22/Feb/2024 RCPU Testnet Genesis - Independent Chain");
         genesis.hashRandomX = uint256{};
         consensus.hashGenesisBlock = GetHashOfRcpuGenesisBlock(genesis);
+        assert(consensus.hashGenesisBlock == uint256S("d7852e66ed86b4591c2efc00513c8a8badefec20f9792353c2710c691abe15e6"));
 
         vFixedSeeds.clear();
         vSeeds.clear();
