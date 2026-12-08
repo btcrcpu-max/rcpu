@@ -5,6 +5,7 @@
 
 // NOTE: This file is intended to be customised by the end user, and includes only local node policy logic
 
+#include <logging.h>
 #include <policy/policy.h>
 
 #include <coins.h>
@@ -229,6 +230,16 @@ bool AreInputsStandard(const CTransaction& tx, const CCoinsViewCache& mapInputs)
             CScript subscript(stack.back().begin(), stack.back().end());
             if (subscript.GetSigOpCount(true) > MAX_P2SH_SIGOPS) {
                 return false;
+            }
+            // RCPU: P2SH(P2PK) is a legacy ECDSA construction that becomes
+            // unspendable at the ECDSA sunset. It cannot be identified at
+            // output creation (the redeem script is hidden behind the hash),
+            // but a spend reveals it; warn the operator while the spend is
+            // still allowed so wallets can migrate before the sunset.
+            std::vector<std::vector<unsigned char>> redeem_solutions;
+            if (Solver(subscript, redeem_solutions) == TxoutType::PUBKEY) {
+                LogPrintf("Warning: P2SH(P2PK) input %u in tx %s is legacy ECDSA; migrate before the ECDSA sunset\n",
+                          i, tx.GetHash().ToString());
             }
         }
     }
