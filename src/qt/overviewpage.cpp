@@ -500,7 +500,21 @@ void OverviewPage::migrateCT()
             QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel) != QMessageBox::Yes) {
         return;
     }
-    const auto result = walletModel->sweepCT(address, /*broadcast=*/true);
+    const int height = clientModel ? clientModel->getNumBlocks() : 0;
+    const int sunset = Params().GetConsensus().nCTSunsetHeight;
+    const int stop_height = wallet::CTStopHeight(sunset);
+    bool force{false};
+    if (height >= stop_height && height < sunset) {
+        if (QMessageBox::warning(this, tr("CT stop height passed"),
+                tr("The normal CT stop height (%1) has passed. Only %2 blocks remain before the consensus sunset (%3).\n\n"
+                   "Force the migration anyway? This is an emergency override and cannot use RBF.")
+                    .arg(stop_height).arg(sunset - height).arg(sunset),
+                QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel) != QMessageBox::Yes) {
+            return;
+        }
+        force = true;
+    }
+    const auto result = walletModel->sweepCT(address, /*broadcast=*/true, force);
     if (!result.ok) {
         QMessageBox::critical(this, tr("CT migration failed"), result.error);
         return;

@@ -5,7 +5,7 @@
 
 from decimal import Decimal
 from test_framework.test_framework import BitcoinTestFramework
-from test_framework.util import assert_equal
+from test_framework.util import assert_equal, assert_raises_rpc_error
 
 
 class CTSweepRPCTest(BitcoinTestFramework):
@@ -17,8 +17,10 @@ class CTSweepRPCTest(BitcoinTestFramework):
         node = self.nodes[0]
         node.createwallet(wallet_name="source", descriptors=True)
         node.createwallet(wallet_name="receiver", descriptors=True)
+        node.createwallet(wallet_name="sunset_receiver", descriptors=True)
         source = node.get_wallet_rpc("source")
         receiver = node.get_wallet_rpc("receiver")
+        sunset_receiver = node.get_wallet_rpc("sunset_receiver")
         self.generatetoaddress(node, 101, source.getnewaddress("", "bech32"))
 
         conf_addr = receiver.getnewaddress("", "confidential")
@@ -26,6 +28,7 @@ class CTSweepRPCTest(BitcoinTestFramework):
         self.generatetoaddress(node, 1, source.getnewaddress("", "bech32"))
         source.sendtoaddress(conf_addr, Decimal("0.5"))
         source.sendtoaddress(receiver.getnewaddress("", "bech32"), Decimal("0.1"))
+        source.sendtoaddress(sunset_receiver.getnewaddress("", "confidential"), Decimal("0.2"))
         self.generatetoaddress(node, 1, source.getnewaddress("", "bech32"))
 
         transparent = receiver.getnewaddress("", "bech32")
@@ -56,5 +59,23 @@ class CTSweepRPCTest(BitcoinTestFramework):
                              if u.get("ct_status") in (None, "explicit") and u.get("amount") == Decimal("0.1")]
         assert_equal(len(transparent_after), 1)
         assert receiver.getbalances()["mine"]["trusted"] > Decimal("0")
+
+        source.sendtoaddress(receiver.getnewaddress("", "confidential"), Decimal("0.2"))
+        self.generatetoaddress(node, 1, source.getnewaddress("", "bech32"))
+        force_dest = receiver.getnewaddress("", "bech32")
+        # Split the 383-block advance; a single generatetoaddress call exceeds
+        # the 30-second RPC timeout on CI.
+        for count in (100, 100, 100, 83):
+            self.generatetoaddress(node, count, source.getnewaddress("", "bech32"))
+        assert_equal(node.getblockcount(), 488)
+        assert_raises_rpc_error(-4, "migration window closed", receiver.sweepct, force_dest, 5, False, False)
+        forced = receiver.sweepct(force_dest, 5, False, True)
+        assert_equal(forced["broadcast"], True)
+        self.generatetoaddress(node, 1, source.getnewaddress("", "bech32"))
+
+        sunset_dest = sunset_receiver.getnewaddress("", "bech32")
+        self.generatetoaddress(node, 11, source.getnewaddress("", "bech32"))
+        assert_equal(node.getblockcount(), 500)
+        assert_raises_rpc_error(-4, "frozen at the consensus sunset", sunset_receiver.sweepct, sunset_dest, 5, False, True)
 
 if __name__ == '__main__': CTSweepRPCTest().main()

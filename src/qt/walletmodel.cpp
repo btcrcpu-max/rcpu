@@ -253,7 +253,7 @@ if (fSubtractFeeFromAmount && newTx)
     return SendCoinsReturn(OK);
 }
 
-WalletModel::CTSweepResult WalletModel::sweepCT(const QString& address, bool broadcast)
+WalletModel::CTSweepResult WalletModel::sweepCT(const QString& address, bool broadcast, bool force)
 {
     CTSweepResult result;
     if (IsConfidentialAddress(address.toStdString(), Params())) {
@@ -282,6 +282,7 @@ WalletModel::CTSweepResult WalletModel::sweepCT(const QString& address, bool bro
     coin_control.m_feerate = CFeeRate(5000); // 5 sat/vB; no RBF for CT sunset sweeps
     coin_control.m_signal_bip125_rbf = false;
     coin_control.m_change_type = OutputType::BECH32;
+    coin_control.m_force_ct_sunset = force;
 
     int selected{0};
     for (const auto& [coins_dest, coins] : wallet().listCoins()) {

@@ -107,7 +107,7 @@ public:
         QString error;
         CAmount fee{0};
     };
-    CTSweepResult sweepCT(const QString& address, bool broadcast);
+    CTSweepResult sweepCT(const QString& address, bool broadcast, bool force = false);
 
     // Wallet encryption
     bool setWalletEncrypted(const SecureString& passphrase);
