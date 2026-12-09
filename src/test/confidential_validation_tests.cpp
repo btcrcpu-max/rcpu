@@ -228,4 +228,22 @@ BOOST_AUTO_TEST_CASE(commitment_input_balanced_with_fee)
     BOOST_CHECK_EQUAL(txfee, fee_amount);
 }
 
+BOOST_AUTO_TEST_CASE(fee_accumulation_overflow)
+{
+    CTxOut input;
+    input.nValue = MAX_MONEY;
+    input.scriptPubKey = CScript() << OP_TRUE;
+
+    CMutableTransaction mtx;
+    mtx.nVersion = 1;
+    mtx.vin.emplace_back(CTxIn(COutPoint(TxidFromString("0x2222"), 0), CScript(), 0xffffffff));
+    mtx.vout.emplace_back(CTxOut(MAX_MONEY, CScript()));
+    mtx.vout.emplace_back(CTxOut(MAX_MONEY, CScript()));
+
+    const CTransaction tx(mtx);
+    const std::vector<CTxOut> inputs{input};
+    CAmount fee = -1;
+    BOOST_CHECK(!VerifyAmounts(inputs, tx, fee));
+}
+
 BOOST_AUTO_TEST_SUITE_END()
