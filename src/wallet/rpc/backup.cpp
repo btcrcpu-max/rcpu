@@ -22,6 +22,7 @@
 #include <uint256.h>
 #include <util/bip32.h>
 #include <util/fs.h>
+#include <util/fs_helpers.h>
 #include <util/time.h>
 #include <util/translation.h>
 #include <wallet/rpc/util.h>
@@ -711,6 +712,18 @@ bool PathIsSymlinkTarget(const fs::path& path)
 }
 } // namespace
 
+namespace {
+class FileWriter
+{
+public:
+    explicit FileWriter(FILE* file) : m_file(file) {}
+    FileWriter& operator<<(const char* text) { std::fputs(text, m_file); return *this; }
+    FileWriter& operator<<(const std::string& text) { std::fwrite(text.data(), 1, text.size(), m_file); return *this; }
+private:
+    FILE* m_file;
+};
+} // namespace
+
 RPCHelpMan dumpwallet()
 {
     return RPCHelpMan{"dumpwallet",
@@ -771,10 +784,10 @@ RPCHelpMan dumpwallet()
         throw JSONRPCError(RPC_INVALID_PARAMETER, filepath.utf8string() + " already exists. If you are sure this is what you want, move it out of the way first");
     }
 
-    std::ofstream file;
-    file.open(filepath);
-    if (!file.is_open())
-        throw JSONRPCError(RPC_INVALID_PARAMETER, "Cannot open wallet dump file");
+    FILE* file_handle = OpenFileForWrite(filepath);
+    if (!file_handle)
+        throw JSONRPCError(RPC_INVALID_PARAMETER, "Cannot safely create wallet dump file");
+    FileWriter file(file_handle);
 
     std::map<CKeyID, int64_t> mapKeyBirth;
     wallet.GetKeyBirthTimes(mapKeyBirth);
@@ -859,7 +872,8 @@ RPCHelpMan dumpwallet()
     }
     file << "\n";
     file << "# End of dump\n";
-    file.close();
+    if (std::fclose(file_handle) != 0)
+        throw JSONRPCError(RPC_INVALID_PARAMETER, "Cannot close wallet dump file");
 
     UniValue reply(UniValue::VOBJ);
     reply.pushKV("filename", filepath.utf8string());

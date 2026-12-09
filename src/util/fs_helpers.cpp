@@ -38,6 +38,8 @@
 #include <sys/resource.h>
 #include <unistd.h>
 #else
+#include <windows.h>
+#include <io.h>
 #include <io.h> /* For _get_osfhandle, _chsize */
 #include <shlobj.h> /* For SHGetSpecialFolderPathW */
 #endif // WIN32
@@ -145,6 +147,29 @@ void DirectoryCommit(const fs::path& dirname)
         fsync(fileno(file));
         fclose(file);
     }
+#endif
+}
+
+FILE* OpenFileForWrite(const fs::path& path)
+{
+#ifdef WIN32
+    HANDLE handle = CreateFileW(path.wstring().c_str(), GENERIC_WRITE, 0, nullptr,
+                                CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (handle == INVALID_HANDLE_VALUE) return nullptr;
+    const int fd = _open_osfhandle(reinterpret_cast<intptr_t>(handle), _O_WRONLY | _O_BINARY);
+    if (fd == -1) {
+        CloseHandle(handle);
+        return nullptr;
+    }
+    FILE* file = _fdopen(fd, "wb");
+    if (!file) _close(fd);
+    return file;
+#else
+    const int fd = open(path.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0600);
+    if (fd == -1) return nullptr;
+    FILE* file = fdopen(fd, "wb");
+    if (!file) close(fd);
+    return file;
 #endif
 }
 

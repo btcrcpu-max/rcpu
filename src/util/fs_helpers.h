@@ -25,6 +25,13 @@ bool FileCommit(FILE* file);
  */
 void DirectoryCommit(const fs::path& dirname);
 
+/**
+ * Open a new file for writing without following a final-component symlink.
+ * Uses O_CREAT|O_EXCL|O_NOFOLLOW on POSIX and CREATE_NEW on Windows. Returns
+ * nullptr if the path already exists, is a symlink, or cannot be created.
+ */
+FILE* OpenFileForWrite(const fs::path& path);
+
 bool TruncateFile(FILE* file, uint64_t length);
 
 /**

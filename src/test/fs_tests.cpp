@@ -5,6 +5,7 @@
 #include <test/util/setup_common.h>
 #include <util/fs.h>
 #include <util/fs_helpers.h>
+#include <util/time.h>
 
 #include <boost/test/unit_test.hpp>
 
@@ -162,5 +163,29 @@ BOOST_AUTO_TEST_CASE(create_directories)
     fs::remove(dir);
 }
 #endif // __MINGW64__
+
+BOOST_AUTO_TEST_CASE(open_file_for_write_rejects_existing_and_symlink)
+{
+    const fs::path dir = fs::temp_directory_path() / strprintf("rcpu_fs_test_%d", GetTime());
+    fs::create_directories(dir);
+    const fs::path file = dir / "out.dat";
+    FILE* handle = OpenFileForWrite(file);
+    BOOST_REQUIRE(handle != nullptr);
+    BOOST_CHECK_EQUAL(std::fputs("ok", handle) >= 0, true);
+    std::fclose(handle);
+
+    BOOST_CHECK(OpenFileForWrite(file) == nullptr);
+
+    const fs::path link = dir / "link.dat";
+    const fs::path target = dir / "missing.dat";
+#ifndef WIN32
+    std::error_code ec;
+    fs::create_symlink(target, link, ec);
+    if (!ec) {
+        BOOST_CHECK(OpenFileForWrite(link) == nullptr);
+    }
+#endif
+    fs::remove_all(dir);
+}
 
 BOOST_AUTO_TEST_SUITE_END()
