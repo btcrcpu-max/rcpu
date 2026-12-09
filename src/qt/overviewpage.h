@@ -7,6 +7,8 @@
 
 #include <interfaces/wallet.h>
 
+#include <QSet>
+#include <QString>
 #include <QWidget>
 #include <memory>
 
@@ -57,6 +59,7 @@ private:
 
     Ui::OverviewPage *ui;
     QPushButton* m_migrateCTButton{nullptr};
+    QSet<QString> m_ct_sunset_popup_shown_wallets;
     ClientModel* clientModel{nullptr};
     WalletModel* walletModel{nullptr};
     bool m_privacy{false};

@@ -437,25 +437,28 @@ void OverviewPage::updateAlerts(const QString &warnings)
     this->ui->labelAlerts->setText(text);
     updateMigrateButton();
 
-    // One-time modal warning when the wallet still holds a known confidential
-    // balance near the sunset. The label above is always visible; this makes
-    // the migration requirement impossible to miss once per GUI session.
-    static bool ct_sunset_popup_shown{false};
-    if (!ct_sunset_popup_shown && clientModel && walletModel) {
-        const auto balances = walletModel->getCachedBalance();
-        const int height = clientModel->getNumBlocks();
-        const int sunset = Params().GetConsensus().nCTSunsetHeight;
-        const int stop_height = wallet::CTStopHeight(sunset);
-        if (balances.balance != -1 && sunset != std::numeric_limits<int>::max() &&
-            height + wallet::CT_SUNSET_WARN_MARGIN >= sunset && balances.ct_balance > 0) {
-            ct_sunset_popup_shown = true;
-            QMessageBox::warning(this, tr("CT sunset migration required"),
-                tr("This wallet still holds %1 in confidential outputs.\n\n"
-                   "CT sending and receiving stop at block %2; block %3 is the hard sunset. "
-                   "Migrate to a transparent rcpu1... address now. This transaction cannot use RBF, "
-                   "so do not wait for the final blocks.")
-                    .arg(BitcoinUnits::formatWithUnit(BitcoinUnits::Unit::BTC, balances.ct_balance))
-                    .arg(stop_height).arg(sunset));
+    // One-time modal warning per wallet when the wallet still holds a known
+    // confidential balance near the sunset. The label above is always visible;
+    // this makes the migration requirement impossible to miss once per wallet
+    // per GUI session, including when switching between wallets.
+    if (clientModel && walletModel) {
+        const QString wallet_name = walletModel->getWalletName();
+        if (!m_ct_sunset_popup_shown_wallets.contains(wallet_name)) {
+            const auto balances = walletModel->getCachedBalance();
+            const int height = clientModel->getNumBlocks();
+            const int sunset = Params().GetConsensus().nCTSunsetHeight;
+            const int stop_height = wallet::CTStopHeight(sunset);
+            if (balances.balance != -1 && sunset != std::numeric_limits<int>::max() &&
+                height + wallet::CT_SUNSET_WARN_MARGIN >= sunset && balances.ct_balance > 0) {
+                m_ct_sunset_popup_shown_wallets.insert(wallet_name);
+                QMessageBox::warning(this, tr("CT sunset migration required"),
+                    tr("This wallet still holds %1 in confidential outputs.\n\n"
+                       "CT sending and receiving stop at block %2; block %3 is the hard sunset. "
+                       "Migrate to a transparent rcpu1... address now. This transaction cannot use RBF, "
+                       "so do not wait for the final blocks.")
+                        .arg(BitcoinUnits::formatWithUnit(BitcoinUnits::Unit::BTC, balances.ct_balance))
+                        .arg(stop_height).arg(sunset));
+            }
         }
     }
 }
