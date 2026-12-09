@@ -296,6 +296,8 @@ jobs:
           python3 test/functional/wallet_pq_backup_spend.py --descriptors
           python3 test/functional/feature_pq_input_limit.py --descriptors
           python3 test/functional/wallet_pq_psbt.py --descriptors
+          python3 test/functional/feature_rpc_body_limit.py
+          python3 test/functional/wallet_backup_symlink.py --descriptors
           python3 test/functional/feature_ct_sweep_sendall.py --descriptors
           python3 test/functional/feature_ct_sweep_rpc.py --descriptors
           # P2-4: locked/restarted wallet must keep its confidential balance.

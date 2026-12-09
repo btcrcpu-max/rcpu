@@ -238,7 +238,7 @@ bool AreInputsStandard(const CTransaction& tx, const CCoinsViewCache& mapInputs)
             // still allowed so wallets can migrate before the sunset.
             std::vector<std::vector<unsigned char>> redeem_solutions;
             if (Solver(subscript, redeem_solutions) == TxoutType::PUBKEY) {
-                LogPrintf("Warning: P2SH(P2PK) input %u in tx %s is legacy ECDSA; migrate before the ECDSA sunset\n",
+                LogPrint(BCLog::MEMPOOL, "Warning: P2SH(P2PK) input %u in tx %s is legacy ECDSA; migrate before the ECDSA sunset\n",
                           i, tx.GetHash().ToString());
             }
         }
