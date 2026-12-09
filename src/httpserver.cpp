@@ -47,9 +47,10 @@
 /** Maximum size of http request (request line + headers) */
 static const size_t MAX_HEADERS_SIZE = 8192;
 
-/** Maximum size of an HTTP request body. RPC/REST requests are small; do not
- *  inherit the 32 MB P2P MAX_SIZE for an authenticated HTTP server. */
-static const size_t MAX_HTTP_BODY_SIZE = 1024 * 1024;
+/** Maximum size of an HTTP request body. This must comfortably hold a
+ *  submitblock hex payload (2 * MAX_BLOCK_SERIALIZED_SIZE plus JSON overhead),
+ *  while staying below the 32 MB P2P MAX_SIZE. */
+static const size_t MAX_HTTP_BODY_SIZE = 16 * 1024 * 1024;
 
 /** HTTP request work item */
 class HTTPWorkItem final : public HTTPClosure

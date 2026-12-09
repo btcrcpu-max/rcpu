@@ -698,26 +698,16 @@ RPCHelpMan dumpprivkey()
 
 
 namespace {
-// Reject symlinks in every existing component of the dump path. This closes
-// the "symlink to a nonexistent target" case that fs::exists() follows: a
-// local attacker could otherwise make dumpwallet create a file outside the
-// intended directory. The final path is still an absolute user-selected path,
-// matching upstream dumpwallet behaviour.
-bool PathContainsSymlink(const fs::path& path)
+// Reject a symlink at the final output path. This closes the
+// "symlink to a nonexistent target" case that fs::exists() follows. Parent
+// components are intentionally not rejected: /tmp and /var are symlinks on
+// macOS, and an absolute user-selected path has no directory boundary to
+// protect here.
+bool PathIsSymlinkTarget(const fs::path& path)
 {
-    fs::path current;
-    for (const auto& part : path) {
-        current /= part;
-        std::error_code ec;
-        const fs::file_status status = fs::symlink_status(current, ec);
-        if (ec) {
-            // Missing component: nothing below it exists, so no symlink can
-            // be traversed at this point.
-            return false;
-        }
-        if (fs::is_symlink(status)) return true;
-    }
-    return false;
+    std::error_code ec;
+    const fs::file_status status = fs::symlink_status(path, ec);
+    return !ec && fs::is_symlink(status);
 }
 } // namespace
 
@@ -768,8 +758,8 @@ RPCHelpMan dumpwallet()
     filepath = fs::absolute(filepath);
 
     // Reject symlinked paths (including a symlink-to-nonexistent-target).
-    if (PathContainsSymlink(filepath)) {
-        throw JSONRPCError(RPC_INVALID_PARAMETER, filepath.utf8string() + " contains a symlink; refusing to write through it");
+    if (PathIsSymlinkTarget(filepath)) {
+        throw JSONRPCError(RPC_INVALID_PARAMETER, filepath.utf8string() + " is a symlink; refusing to write through it");
     }
 
     /* Prevent arbitrary files from being overwritten. There have been reports
@@ -1927,6 +1917,10 @@ RPCHelpMan backupwallet()
     LOCK(pwallet->cs_wallet);
 
     std::string strDest = request.params[0].get_str();
+    const fs::path dest_path = fs::absolute(fs::u8path(strDest));
+    if (PathIsSymlinkTarget(dest_path)) {
+        throw JSONRPCError(RPC_INVALID_PARAMETER, dest_path.utf8string() + " is a symlink; refusing to write through it");
+    }
     if (!pwallet->BackupWallet(strDest)) {
         throw JSONRPCError(RPC_WALLET_ERROR, "Error: Wallet backup failed!");
     }
