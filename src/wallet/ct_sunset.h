@@ -10,7 +10,15 @@ namespace wallet {
 //! Wallet policy: stop building confidential spends this many blocks before
 //! the consensus CT sunset, so a sweep still has time to confirm. This is not
 //! a consensus constant and changing it does not require a fork.
-static constexpr int CT_SUNSET_MARGIN{12};
+static constexpr int CT_SUNSET_MARGIN{1440}; // 5 days at 5-minute blocks
+static constexpr int CT_SUNSET_MARGIN_REGTEST{12};
+static constexpr int CT_SUNSET_WARN_MARGIN{8640}; // 30 days
+
+/** Last height at which CT sends/migration are allowed. */
+inline int CTStopHeight(int sunset_height)
+{
+    return sunset_height - (sunset_height <= 1000 ? CT_SUNSET_MARGIN_REGTEST : CT_SUNSET_MARGIN);
+}
 
 } // namespace wallet
 

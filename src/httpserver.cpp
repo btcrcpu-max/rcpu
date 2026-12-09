@@ -460,7 +460,11 @@ bool InitHTTPServer(const util::SignalInterrupt& interrupt)
     evhttp_set_timeout(http, gArgs.GetIntArg("-rpcservertimeout", DEFAULT_HTTP_SERVER_TIMEOUT));
     evhttp_set_max_headers_size(http, MAX_HEADERS_SIZE);
     const int64_t configured_body = gArgs.GetIntArg("-rpcserverbodysize", DEFAULT_HTTP_BODY_SIZE);
-    const size_t max_body = static_cast<size_t>(std::clamp<int64_t>(configured_body, 1, MAX_SIZE));
+    if (configured_body < 1 || static_cast<uint64_t>(configured_body) > MAX_SIZE) {
+        LogPrintf("Error: -rpcserverbodysize must be between 1 and %u bytes\n", MAX_SIZE);
+        return false;
+    }
+    const size_t max_body = static_cast<size_t>(configured_body);
     LogInfo("HTTP request body limit: %u bytes\n", max_body);
     evhttp_set_max_body_size(http, max_body);
     evhttp_set_gencb(http, http_request_cb, (void*)&interrupt);

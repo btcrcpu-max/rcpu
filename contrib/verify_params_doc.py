@@ -6,10 +6,17 @@ import sys
 root = Path(__file__).resolve().parent.parent
 doc = (root / "doc" / "consensus-params.md").read_text()
 code = (root / "src" / "kernel" / "chainparams.cpp").read_text()
+ct_code = (root / "src" / "wallet" / "ct_sunset.h").read_text()
 checks = [
     ("00000000000000000000000000000000000000000000000000016e29b399f1fe", "nMinimumChainWork"),
     ("7875c770f1b6cf3582304ade02f589dce5d49f89c01d9a3cea1cd844cbf5e8fe", "defaultAssumeValid"),
 ]
+
+
+if "1440" not in ct_code:
+    print("parameter drift: CT_SUNSET_MARGIN is not 1440 in code", file=sys.stderr)
+    failed = True
+
 failed = False
 for value, name in checks:
     if value not in doc or value not in code:
