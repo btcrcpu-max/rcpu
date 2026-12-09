@@ -22,6 +22,15 @@
 #include <system_error>
 #include <utility>
 
+#ifdef WIN32
+#include <windows.h>
+#include <io.h>
+#include <fcntl.h>
+#else
+#include <fcntl.h>
+#include <unistd.h>
+#endif
+
 #ifndef WIN32
 // for posix_fallocate, in configure.ac we check if it is present after this
 #ifdef __linux__
