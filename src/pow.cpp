@@ -350,7 +350,7 @@ arith_uint256 CalculateASERT(const arith_uint256 &refTarget,
             overflow_low = true; // ideal time overflows -> treat as far behind schedule
         } else {
             const int64_t ideal = spacing * h1;
-            if (nTimeDiff >= 0 && nTimeDiff > std::numeric_limits<int64_t>::max() + (ideal < 0 ? ideal : 0)) {
+            if (nTimeDiff >= 0 && ideal >= 0 && nTimeDiff > std::numeric_limits<int64_t>::max() - ideal) {
                 overflow_high = true;
             } else if (nTimeDiff < 0 && ideal > 0 && nTimeDiff < std::numeric_limits<int64_t>::min() + ideal) {
                 overflow_low = true;

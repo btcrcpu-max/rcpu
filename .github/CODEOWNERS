@@ -1,0 +1,7 @@
+# RCPU critical paths
+/src/consensus/ @btcrcpu-max
+/src/kernel/ @btcrcpu-max
+/src/pow.cpp @btcrcpu-max
+/src/validation.cpp @btcrcpu-max
+/src/wallet/ @btcrcpu-max
+/.github/workflows/ @btcrcpu-max
