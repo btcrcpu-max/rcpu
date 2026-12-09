@@ -242,8 +242,8 @@ public:
         consensus.vDeployments[Consensus::DEPLOYMENT_TAPROOT].nTimeout = Consensus::BIP9Deployment::NO_TIMEOUT;
         consensus.vDeployments[Consensus::DEPLOYMENT_TAPROOT].min_activation_height = 0; // No activation delay
 
-        consensus.nMinimumChainWork = uint256S("0000000000000000000000000000000000000000000000000000004c8001cf40");  // height 21000 (2026-11-02, dual-algo activation)
-        consensus.defaultAssumeValid = uint256S("ab9e930cdac3c43d437e9a74adfb0b967e785cf11ac334bb8516cfaa6b7437ac");  // height 21000 (2026-11-02)
+        consensus.nMinimumChainWork = uint256S("00000000000000000000000000000000000000000000000000016e29b399f1fe");  // height 32316 (2026-12-01)
+        consensus.defaultAssumeValid = uint256S("7875c770f1b6cf3582304ade02f589dce5d49f89c01d9a3cea1cd844cbf5e8fe");  // height 32316
 
         // The half life for the ASERT DAA. For every (nASERTHalfLife) seconds behind schedule the blockchain gets,
         // difficulty is cut in half. Doubled if blocks are ahead of schedule.

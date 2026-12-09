@@ -32,3 +32,10 @@ git verify-tag v<version>
 A release whose tag is unsigned is still checksum-signed, but its provenance
 rests on the GitHub account that pushed the tag rather than on the tag
 signature.
+
+## Audit status
+
+RCPU has internal security reviews under `audit/`, but no third-party
+full-code audit is currently commissioned. Do not describe the internal
+reports as an independent audit. Consensus-critical changes should receive an
+external review before activation.

@@ -11,6 +11,7 @@
 #include <secp256k1.h>
 #include <secp256k1_generator.h>
 #include <secp256k1_rangeproof.h>
+#include <util/overflow.h>
 
 #include <cassert>
 #include <cstring>
@@ -160,10 +161,11 @@ bool VerifyAmounts(const std::vector<CTxOut>& inputs, const CTransaction& tx, CA
             if (!val.IsExplicit() || val.GetAmount() <= 0 || !MoneyRange(val.GetAmount())) {
                 return false;
             }
-            total_fee += val.GetAmount();
-            if (!MoneyRange(total_fee)) {
+            const auto next_fee = CheckedAdd(total_fee, val.GetAmount());
+            if (!next_fee || !MoneyRange(*next_fee)) {
                 return false;
             }
+            total_fee = *next_fee;
         }
         if (val.IsNull()) {
             return false;
