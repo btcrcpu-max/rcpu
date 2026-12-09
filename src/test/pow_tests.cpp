@@ -1101,4 +1101,13 @@ BOOST_AUTO_TEST_CASE(permitted_difficulty_transition_asert_rcpu_test)
 
 // !BITCOINCASH END
 
+BOOST_AUTO_TEST_CASE(asert_overflow_guard)
+{
+    const arith_uint256 powLimit = UintToArith256(uint256S("00000000ffffffffffffffffffffffffffffffffffffffffffffffffffffffff"));
+    // nTimeDiff = INT64_MAX with ideal=600: the old check was dead for a
+    // non-negative ideal. The guard must clamp to powLimit, not overflow.
+    const auto target = CalculateASERT(powLimit, 600, std::numeric_limits<int64_t>::max(), 0, powLimit, 172800);
+    BOOST_CHECK_EQUAL(target.GetCompact(), powLimit.GetCompact());
+}
+
 BOOST_AUTO_TEST_SUITE_END()
