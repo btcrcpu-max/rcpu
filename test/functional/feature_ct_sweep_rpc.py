@@ -63,7 +63,10 @@ class CTSweepRPCTest(BitcoinTestFramework):
         source.sendtoaddress(receiver.getnewaddress("", "confidential"), Decimal("0.2"))
         self.generatetoaddress(node, 1, source.getnewaddress("", "bech32"))
         force_dest = receiver.getnewaddress("", "bech32")
-        self.generatetoaddress(node, 383, source.getnewaddress("", "bech32"))
+        # Split the 383-block advance; a single generatetoaddress call exceeds
+        # the 30-second RPC timeout on CI.
+        for count in (100, 100, 100, 83):
+            self.generatetoaddress(node, count, source.getnewaddress("", "bech32"))
         assert_equal(node.getblockcount(), 488)
         assert_raises_rpc_error(-4, "migration window closed", receiver.sweepct, force_dest, 5, False, False)
         forced = receiver.sweepct(force_dest, 5, False, True)
