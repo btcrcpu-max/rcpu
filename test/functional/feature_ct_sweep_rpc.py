@@ -32,7 +32,9 @@ class CTSweepRPCTest(BitcoinTestFramework):
         ct_utxos = [u for u in receiver.listunspent() if u.get("ct_status") not in (None, "explicit")]
         assert_equal(len(ct_utxos), 2)
         assert_equal(sum(Decimal(str(u["amount"])) for u in ct_utxos), Decimal("1.5"))
-        assert any(u.get("ct_status") in (None, "explicit") for u in receiver.listunspent())
+        transparent_utxos = [u for u in receiver.listunspent()
+                             if u.get("ct_status") in (None, "explicit") and u.get("amount") == Decimal("0.1")]
+        assert_equal(len(transparent_utxos), 1)
 
         before = receiver.getbalances()
         dry = receiver.sweepct(transparent, 5, True)
@@ -50,6 +52,9 @@ class CTSweepRPCTest(BitcoinTestFramework):
 
         remaining_ct = [u for u in receiver.listunspent() if u.get("ct_status") not in (None, "explicit")]
         assert_equal(len(remaining_ct), 0)
+        transparent_after = [u for u in receiver.listunspent()
+                             if u.get("ct_status") in (None, "explicit") and u.get("amount") == Decimal("0.1")]
+        assert_equal(len(transparent_after), 1)
         assert receiver.getbalances()["mine"]["trusted"] > Decimal("0")
 
 if __name__ == '__main__': CTSweepRPCTest().main()

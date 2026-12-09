@@ -872,6 +872,10 @@ RPCHelpMan dumpwallet()
     }
     file << "\n";
     file << "# End of dump\n";
+    if (std::ferror(file_handle)) {
+        std::fclose(file_handle);
+        throw JSONRPCError(RPC_INVALID_PARAMETER, "Error writing wallet dump file (disk full?)");
+    }
     if (std::fclose(file_handle) != 0)
         throw JSONRPCError(RPC_INVALID_PARAMETER, "Cannot close wallet dump file");
 

@@ -19,6 +19,7 @@
 #include <wallet/rpc/util.h>
 #include <wallet/spend.h>
 #include <wallet/wallet.h>
+#include <wallet/ct_sunset.h>
 
 #include <univalue.h>
 
@@ -472,7 +473,7 @@ RPCHelpMan getbalances()
                 {
                     {RPCResult::Type::NUM, "height", "current wallet tip height"},
                     {RPCResult::Type::STR_AMOUNT, "ct_balance", "known spendable confidential balance"},
-                    {RPCResult::Type::NUM, "stop_height", "CT stop height (sunset - 12)"},
+                    {RPCResult::Type::NUM, "stop_height", "last height at which CT migration is allowed"},
                     {RPCResult::Type::NUM, "sunset_height", "CT sunset height"},
                     {RPCResult::Type::BOOL, "warning", "true when the tip is near the sunset and CT balance is non-zero"},
                 }},
@@ -555,8 +556,9 @@ RPCHelpMan getbalances()
 
     const int tip_height = wallet.GetLastBlockHeight();
     const auto& consensus = Params().GetConsensus();
-    const int stop_height = consensus.nCTSunsetHeight - 12;
-    const bool sunset_warning = tip_height > 39000 && ct_balance > 0;
+    const int stop_height = wallet::CTStopHeight(consensus.nCTSunsetHeight);
+    const bool sunset_warning = consensus.nCTSunsetHeight != std::numeric_limits<int>::max() &&
+        ct_balance > 0 && tip_height + wallet::CT_SUNSET_WARN_MARGIN >= consensus.nCTSunsetHeight;
     {
         UniValue ct_sunset{UniValue::VOBJ};
         ct_sunset.pushKV("height", tip_height);

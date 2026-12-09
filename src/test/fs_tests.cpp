@@ -5,6 +5,7 @@
 #include <test/util/setup_common.h>
 #include <util/fs.h>
 #include <util/fs_helpers.h>
+#include <random.h>
 #include <util/time.h>
 
 #include <boost/test/unit_test.hpp>
@@ -166,7 +167,7 @@ BOOST_AUTO_TEST_CASE(create_directories)
 
 BOOST_AUTO_TEST_CASE(open_file_for_write_rejects_existing_and_symlink)
 {
-    const fs::path dir = fs::temp_directory_path() / strprintf("rcpu_fs_test_%d", GetTime());
+    const fs::path dir = fs::temp_directory_path() / strprintf("rcpu_fs_test_%d_%d", GetTime(), GetRand<int>(1 << 20));
     fs::create_directories(dir);
     const fs::path file = dir / "out.dat";
     FILE* handle = OpenFileForWrite(file);

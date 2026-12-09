@@ -2,11 +2,11 @@
 
 Confidential (`rcpux1...`) outputs are permanently unspendable from block
 40000 on mainnet (35000 on testnet). Stop sending and receiving CT at
-`sunset - 12`: 39988 on mainnet, 34988 on testnet.
+`sunset - 1440`: 38560 on mainnet, 33560 on testnet. The regtest schedule keeps a 12-block margin so functional tests can exercise CT.
 
-**Complete the migration well before 39500.** The 39988 line is the wallet's
+**Complete the migration well before 38560.** The 38560 line is the wallet's
 hard failure point, not a usable confirmation window. At five-minute blocks,
-39988 to 40000 is only about one hour, and an underfunded sweep cannot be
+38560 to 40000 is five days, and an underfunded sweep cannot be
 RBF-bumped or replaced.
 
 ## Sweep

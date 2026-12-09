@@ -77,7 +77,7 @@ RPCHelpMan getnewaddress()
         const auto& consensus = Params().GetConsensus();
         const int spend_height = pwallet->GetLastBlockHeightOrZero() + 1;
         if (consensus.nCTSunsetHeight != std::numeric_limits<int>::max() &&
-            spend_height + CT_SUNSET_MARGIN >= consensus.nCTSunsetHeight) {
+            spend_height >= CTStopHeight(consensus.nCTSunsetHeight)) {
             if (explicit_type) {
                 throw JSONRPCError(RPC_WALLET_ERROR, strprintf("Confidential receive addresses are disabled at the CT sunset (block %d)", consensus.nCTSunsetHeight));
             }
@@ -141,7 +141,7 @@ RPCHelpMan getrawchangeaddress()
         const auto& consensus = Params().GetConsensus();
         const int spend_height = pwallet->GetLastBlockHeightOrZero() + 1;
         if (consensus.nCTSunsetHeight != std::numeric_limits<int>::max() &&
-            spend_height + CT_SUNSET_MARGIN >= consensus.nCTSunsetHeight) {
+            spend_height >= CTStopHeight(consensus.nCTSunsetHeight)) {
             if (explicit_type) {
                 throw JSONRPCError(RPC_WALLET_ERROR, strprintf("Confidential change addresses are disabled at the CT sunset (block %d)", consensus.nCTSunsetHeight));
             }
@@ -547,7 +547,7 @@ static UniValue DescribeWalletAddress(const CWallet& wallet, const CTxDestinatio
         const auto& consensus = Params().GetConsensus();
         const int spend_height = wallet.GetLastBlockHeightOrZero() + 1;
         if (consensus.nCTSunsetHeight != std::numeric_limits<int>::max() &&
-            spend_height + CT_SUNSET_MARGIN >= consensus.nCTSunsetHeight) {
+            spend_height >= CTStopHeight(consensus.nCTSunsetHeight)) {
             ret.pushKV("confidential_receive_disabled", true);
             ret.pushKV("confidential_receive_disabled_reason",
                        strprintf("CT sunset at block %d; do not send confidential funds to this address", consensus.nCTSunsetHeight));
