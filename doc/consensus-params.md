@@ -48,6 +48,8 @@ They are listed here so other docs have one place to copy from.
 | Base58 prefix (legacy) | 0 / 5 / 128 | `src/kernel/chainparams.cpp` (`base58Prefixes`) |
 | Genesis hash | `8f8128ffccc36d188eabd7846dea187d23cba18cbb45cc16d62ec9b8ac2af8e8` | `CreateRcpuGenesisBlock` (nTime=1788566400) |
 | Genesis coinbase | `22/Feb/2024 S&P 5087.03 @elonmusk ...` | `kernel/chainparams.cpp` (frozen, do not modify) |
+| CT wallet stop height | `38560` | `wallet/ct_sunset.h` (`CT_SUNSET_MARGIN` 1440, 5 days) |
+| CT consensus sunset | `40000` | `kernel/chainparams.cpp`; CT outputs frozen |
 | nMinimumChainWork | `00000000000000000000000000000000000000000000000000016e29b399f1fe` | `kernel/chainparams.cpp` (height 32316, 2026-12-01) |
 | defaultAssumeValid | `7875c770f1b6cf3582304ade02f589dce5d49f89c01d9a3cea1cd844cbf5e8fe` | `kernel/chainparams.cpp` (height 32316) |
 | Checkpoints | 0 (genesis only) | `kernel/chainparams.cpp` (`checkpointData`; historical checkpoints removed) |

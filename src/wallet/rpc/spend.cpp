@@ -1975,6 +1975,7 @@ RPCHelpMan sweepct()
             {"address", RPCArg::Type::STR, RPCArg::Optional::NO, "Transparent rcpu1... destination address"},
             {"fee_rate", RPCArg::Type::NUM, RPCArg::Default{5}, "Fee rate in sat/vB"},
             {"dry_run", RPCArg::Type::BOOL, RPCArg::Default{false}, "Build and sign but do not broadcast"},
+            {"force", RPCArg::Type::BOOL, RPCArg::Default{false}, "Allow migration after the 5-day stop height but before the consensus sunset (emergency override)"},
         },
         RPCResult{RPCResult::Type::OBJ, "", "",
             {
@@ -2023,6 +2024,17 @@ RPCHelpMan sweepct()
             if (!created) throw JSONRPCError(RPC_WALLET_ERROR, util::ErrorString(created).original);
             fee = created->fee;
             const bool dry_run = request.params.size() > 2 && request.params[2].get_bool();
+            const bool force = request.params.size() > 3 && request.params[3].get_bool();
+            if (force) {
+                const int spend_height = pwallet->GetLastBlockHeightOrZero() + 1;
+                const auto& consensus = Params().GetConsensus();
+                if (consensus.nCTSunsetHeight != std::numeric_limits<int>::max() &&
+                    spend_height >= consensus.nCTSunsetHeight) {
+                    throw JSONRPCError(RPC_WALLET_ERROR, "CT is frozen at the consensus sunset; force cannot override it");
+                }
+                pwallet->WalletLogPrintf("WARNING: sweepct force=true used at height %d; consensus sunset is %d\n", spend_height, consensus.nCTSunsetHeight);
+            }
+            coin_control.m_force_ct_sunset = force;
             if (!dry_run) {
                 if (auto err = pwallet->CommitTransaction(created->tx, {}, {}); err) {
                     throw JSONRPCError(RPC_WALLET_ERROR, err->original);

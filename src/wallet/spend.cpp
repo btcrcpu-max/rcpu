@@ -1117,13 +1117,14 @@ static util::Result<CreatedTransactionResult> CreateTransactionInternal(
     const int spend_height = wallet.GetLastBlockHeightOrZero() + 1;
     const bool ct_sunset = spend_height >= consensus.nCTSunsetHeight;
     const bool ct_sunset_blocked = ct_sunset ||
-        (consensus.nCTSunsetHeight != std::numeric_limits<int>::max() &&
+        (!coin_control.m_force_ct_sunset &&
+         consensus.nCTSunsetHeight != std::numeric_limits<int>::max() &&
          spend_height >= CTStopHeight(consensus.nCTSunsetHeight));
     if (ct_sunset_blocked && has_conf_recipient) {
         if (ct_sunset) {
             return util::Error{strprintf(_("Confidential outputs are frozen at block %d; they can no longer be migrated"), consensus.nCTSunsetHeight)};
         }
-        return util::Error{strprintf(_("The confidential migration window closed at block %d, %d blocks before the CT sunset at %d; confidential funds not migrated by then are frozen"), CTStopHeight(consensus.nCTSunsetHeight), CT_SUNSET_MARGIN, consensus.nCTSunsetHeight)};
+        return util::Error{strprintf(_("The confidential migration window closed at block %d, %d blocks before the CT sunset at %d; confidential funds not migrated by then are frozen"), CTStopHeight(consensus.nCTSunsetHeight), consensus.nCTSunsetHeight - CTStopHeight(consensus.nCTSunsetHeight), consensus.nCTSunsetHeight)};
     }
     // A legacy/imported-key wallet has no confidential descriptor manager and
     // therefore cannot derive a blinded change destination. Do not force a
@@ -1456,7 +1457,7 @@ CTxOut txout(recipient.nAmount, GetScriptForDestination(recipient.dest));
                     if (ct_sunset) {
                         return util::Error{strprintf(_("Confidential outputs are frozen at block %d; they can no longer be migrated"), consensus.nCTSunsetHeight)};
                     }
-                    return util::Error{strprintf(_("The confidential migration window closed at block %d, %d blocks before the CT sunset at %d; confidential funds not migrated by then are frozen"), CTStopHeight(consensus.nCTSunsetHeight), CT_SUNSET_MARGIN, consensus.nCTSunsetHeight)};
+                    return util::Error{strprintf(_("The confidential migration window closed at block %d, %d blocks before the CT sunset at %d; confidential funds not migrated by then are frozen"), CTStopHeight(consensus.nCTSunsetHeight), consensus.nCTSunsetHeight - CTStopHeight(consensus.nCTSunsetHeight), consensus.nCTSunsetHeight)};
                 }
             }
         }
@@ -1485,7 +1486,7 @@ CTxOut txout(recipient.nAmount, GetScriptForDestination(recipient.dest));
                 if (ct_sunset) {
                     return util::Error{strprintf(_("Confidential outputs are frozen at block %d; they can no longer be migrated"), consensus.nCTSunsetHeight)};
                 }
-                return util::Error{strprintf(_("The confidential migration window closed at block %d, %d blocks before the CT sunset at %d; confidential funds not migrated by then are frozen"), CTStopHeight(consensus.nCTSunsetHeight), CT_SUNSET_MARGIN, consensus.nCTSunsetHeight)};
+                return util::Error{strprintf(_("The confidential migration window closed at block %d, %d blocks before the CT sunset at %d; confidential funds not migrated by then are frozen"), CTStopHeight(consensus.nCTSunsetHeight), consensus.nCTSunsetHeight - CTStopHeight(consensus.nCTSunsetHeight), consensus.nCTSunsetHeight)};
             }
         }
     }

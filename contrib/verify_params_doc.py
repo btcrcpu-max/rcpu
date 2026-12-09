@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Fail if the consensus parameter document drifts from chainparams.cpp."""
 from pathlib import Path
+import re
 import sys
 
 root = Path(__file__).resolve().parent.parent
@@ -13,11 +14,13 @@ checks = [
 ]
 
 
-if "1440" not in ct_code:
+failed = False
+if not re.search(r"CT_SUNSET_MARGIN\{1440\}", ct_code):
     print("parameter drift: CT_SUNSET_MARGIN is not 1440 in code", file=sys.stderr)
     failed = True
-
-failed = False
+if "38560" not in doc:
+    print("parameter drift: CT stop height 38560 missing from doc", file=sys.stderr)
+    failed = True
 for value, name in checks:
     if value not in doc or value not in code:
         print(f"parameter drift: {name} {value} missing from doc or code", file=sys.stderr)

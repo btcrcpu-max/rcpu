@@ -14,7 +14,7 @@ static constexpr int CT_SUNSET_MARGIN{1440}; // 5 days at 5-minute blocks
 static constexpr int CT_SUNSET_MARGIN_REGTEST{12};
 static constexpr int CT_SUNSET_WARN_MARGIN{8640}; // 30 days
 
-/** Last height at which CT sends/migration are allowed. */
+/** First height at which CT sends/migration are blocked. */
 inline int CTStopHeight(int sunset_height)
 {
     return sunset_height - (sunset_height <= 1000 ? CT_SUNSET_MARGIN_REGTEST : CT_SUNSET_MARGIN);
