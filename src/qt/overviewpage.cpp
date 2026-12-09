@@ -427,8 +427,9 @@ void OverviewPage::updateAlerts(const QString &warnings)
             if (height >= sunset) {
                 text += tr("CT sunset is active at block %1. Confidential funds are frozen; migration is no longer possible.").arg(sunset);
             } else {
-                text += tr("CT sunset at block %1: %2 blocks left. Stop sending confidential transactions at least %3 blocks before it.")
-                            .arg(sunset).arg(sunset - height).arg(wallet::CT_SUNSET_MARGIN);
+                const int stop_height = wallet::CTStopHeight(sunset);
+                text += tr("CT sunset at block %1: %2 blocks left. Stop sending confidential transactions at block %3 (%4 blocks before sunset).")
+                            .arg(sunset).arg(sunset - height).arg(stop_height).arg(sunset - stop_height);
             }
         }
     }
@@ -443,14 +444,18 @@ void OverviewPage::updateAlerts(const QString &warnings)
     if (!ct_sunset_popup_shown && clientModel && walletModel) {
         const auto balances = walletModel->getCachedBalance();
         const int height = clientModel->getNumBlocks();
-        if (balances.balance != -1 && height > 39000 && balances.ct_balance > 0) {
+        const int sunset = Params().GetConsensus().nCTSunsetHeight;
+        const int stop_height = wallet::CTStopHeight(sunset);
+        if (balances.balance != -1 && sunset != std::numeric_limits<int>::max() &&
+            height + wallet::CT_SUNSET_WARN_MARGIN >= sunset && balances.ct_balance > 0) {
             ct_sunset_popup_shown = true;
             QMessageBox::warning(this, tr("CT sunset migration required"),
                 tr("This wallet still holds %1 in confidential outputs.\n\n"
-                   "CT sending and receiving stop at block 39988; block 40000 is the hard sunset. "
+                   "CT sending and receiving stop at block %2; block %3 is the hard sunset. "
                    "Migrate to a transparent rcpu1... address now. This transaction cannot use RBF, "
                    "so do not wait for the final blocks.")
-                    .arg(BitcoinUnits::formatWithUnit(BitcoinUnits::Unit::BTC, balances.ct_balance)));
+                    .arg(BitcoinUnits::formatWithUnit(BitcoinUnits::Unit::BTC, balances.ct_balance))
+                    .arg(stop_height).arg(sunset));
         }
     }
 }

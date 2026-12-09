@@ -473,7 +473,7 @@ RPCHelpMan getbalances()
                 {
                     {RPCResult::Type::NUM, "height", "current wallet tip height"},
                     {RPCResult::Type::STR_AMOUNT, "ct_balance", "known spendable confidential balance"},
-                    {RPCResult::Type::NUM, "stop_height", "last height at which CT migration is allowed"},
+                    {RPCResult::Type::NUM, "stop_height", "first height at which CT migration is blocked"},
                     {RPCResult::Type::NUM, "sunset_height", "CT sunset height"},
                     {RPCResult::Type::BOOL, "warning", "true when the tip is near the sunset and CT balance is non-zero"},
                 }},
