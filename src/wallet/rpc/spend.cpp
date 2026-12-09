@@ -2017,12 +2017,6 @@ RPCHelpMan sweepct()
             }
             if (selected == 0) throw JSONRPCError(RPC_WALLET_INSUFFICIENT_FUNDS, "No confirmed spendable confidential outputs");
 
-            std::vector<wallet::CRecipient> recipients{{dest, total, true}};
-            int change_pos{-1};
-            CAmount fee{0};
-            auto created = CreateTransaction(*pwallet, recipients, std::nullopt, coin_control, /*sign=*/true);
-            if (!created) throw JSONRPCError(RPC_WALLET_ERROR, util::ErrorString(created).original);
-            fee = created->fee;
             const bool dry_run = request.params.size() > 2 && request.params[2].get_bool();
             const bool force = request.params.size() > 3 && request.params[3].get_bool();
             if (force) {
@@ -2035,6 +2029,13 @@ RPCHelpMan sweepct()
                 pwallet->WalletLogPrintf("WARNING: sweepct force=true used at height %d; consensus sunset is %d\n", spend_height, consensus.nCTSunsetHeight);
             }
             coin_control.m_force_ct_sunset = force;
+
+            std::vector<wallet::CRecipient> recipients{{dest, total, true}};
+            int change_pos{-1};
+            CAmount fee{0};
+            auto created = CreateTransaction(*pwallet, recipients, std::nullopt, coin_control, /*sign=*/true);
+            if (!created) throw JSONRPCError(RPC_WALLET_ERROR, util::ErrorString(created).original);
+            fee = created->fee;
             if (!dry_run) {
                 if (auto err = pwallet->CommitTransaction(created->tx, {}, {}); err) {
                     throw JSONRPCError(RPC_WALLET_ERROR, err->original);
