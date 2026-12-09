@@ -47,10 +47,11 @@
 /** Maximum size of http request (request line + headers) */
 static const size_t MAX_HEADERS_SIZE = 8192;
 
-/** Maximum size of an HTTP request body. This must comfortably hold a
+/** Default maximum size of an HTTP request body. This must comfortably hold a
  *  submitblock hex payload (2 * MAX_BLOCK_SERIALIZED_SIZE plus JSON overhead),
- *  while staying below the 32 MB P2P MAX_SIZE. */
-static const size_t MAX_HTTP_BODY_SIZE = 16 * 1024 * 1024;
+ *  while staying below the 32 MB P2P MAX_SIZE. Override with
+ *  -rpcserverbodysize for pool-specific tuning. */
+static const size_t DEFAULT_HTTP_BODY_SIZE = 16 * 1024 * 1024;
 
 /** HTTP request work item */
 class HTTPWorkItem final : public HTTPClosure
@@ -458,7 +459,10 @@ bool InitHTTPServer(const util::SignalInterrupt& interrupt)
 
     evhttp_set_timeout(http, gArgs.GetIntArg("-rpcservertimeout", DEFAULT_HTTP_SERVER_TIMEOUT));
     evhttp_set_max_headers_size(http, MAX_HEADERS_SIZE);
-    evhttp_set_max_body_size(http, MAX_HTTP_BODY_SIZE);
+    const int64_t configured_body = gArgs.GetIntArg("-rpcserverbodysize", DEFAULT_HTTP_BODY_SIZE);
+    const size_t max_body = static_cast<size_t>(std::clamp<int64_t>(configured_body, 1, MAX_SIZE));
+    LogInfo("HTTP request body limit: %u bytes\n", max_body);
+    evhttp_set_max_body_size(http, max_body);
     evhttp_set_gencb(http, http_request_cb, (void*)&interrupt);
 
     if (!HTTPBindAddresses(http)) {

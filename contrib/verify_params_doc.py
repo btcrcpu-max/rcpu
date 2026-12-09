@@ -1,0 +1,18 @@
+#!/usr/bin/env python3
+"""Fail if the consensus parameter document drifts from chainparams.cpp."""
+from pathlib import Path
+import sys
+
+root = Path(__file__).resolve().parent.parent
+doc = (root / "doc" / "consensus-params.md").read_text()
+code = (root / "src" / "kernel" / "chainparams.cpp").read_text()
+checks = [
+    ("00000000000000000000000000000000000000000000000000016e29b399f1fe", "nMinimumChainWork"),
+    ("7875c770f1b6cf3582304ade02f589dce5d49f89c01d9a3cea1cd844cbf5e8fe", "defaultAssumeValid"),
+]
+failed = False
+for value, name in checks:
+    if value not in doc or value not in code:
+        print(f"parameter drift: {name} {value} missing from doc or code", file=sys.stderr)
+        failed = True
+sys.exit(1 if failed else 0)

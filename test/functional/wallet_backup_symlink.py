@@ -6,6 +6,7 @@
 import os
 from test_framework.test_framework import BitcoinTestFramework
 from test_framework.util import assert_raises_rpc_error
+from test_framework.test_framework import SkipTest
 
 
 class WalletBackupSymlinkTest(BitcoinTestFramework):
@@ -19,7 +20,10 @@ class WalletBackupSymlinkTest(BitcoinTestFramework):
         wallet = node.get_wallet_rpc("w")
         link = os.path.join(self.options.tmpdir, "backup-link.dat")
         target = os.path.join(self.options.tmpdir, "outside.dat")
-        os.symlink(target, link)
+        try:
+            os.symlink(target, link)
+        except OSError:
+            raise SkipTest("symlink creation is not permitted on this platform")
         assert_raises_rpc_error(-8, "is a symlink", wallet.backupwallet, link)
         assert not os.path.exists(target)
 

@@ -48,8 +48,8 @@ They are listed here so other docs have one place to copy from.
 | Base58 prefix (legacy) | 0 / 5 / 128 | `src/kernel/chainparams.cpp` (`base58Prefixes`) |
 | Genesis hash | `8f8128ffccc36d188eabd7846dea187d23cba18cbb45cc16d62ec9b8ac2af8e8` | `CreateRcpuGenesisBlock` (nTime=1788566400) |
 | Genesis coinbase | `22/Feb/2024 S&P 5087.03 @elonmusk ...` | `kernel/chainparams.cpp` (frozen, do not modify) |
-| nMinimumChainWork | `0000000000000000000000000000000000000000000000000000004c8001cf40` | `kernel/chainparams.cpp` (height 21000, 2026-11-02, dual-algo activation) |
-| defaultAssumeValid | `ab9e930cdac3c43d437e9a74adfb0b967e785cf11ac334bb8516cfaa6b7437ac` | `kernel/chainparams.cpp` (height 21000, 2026-11-02) |
+| nMinimumChainWork | `00000000000000000000000000000000000000000000000000016e29b399f1fe` | `kernel/chainparams.cpp` (height 32316, 2026-12-01) |
+| defaultAssumeValid | `7875c770f1b6cf3582304ade02f589dce5d49f89c01d9a3cea1cd844cbf5e8fe` | `kernel/chainparams.cpp` (height 32316) |
 | Checkpoints | 0 (genesis only) | `kernel/chainparams.cpp` (`checkpointData`; historical checkpoints removed) |
 
 ## Notes
@@ -84,7 +84,7 @@ They are listed here so other docs have one place to copy from.
 - Default chain is RCPUMAIN; `rcpud` without `-chain` launches the RCPU mainnet.
 - `ChainType::MAIN` (Bitcoin mainnet) is disabled at runtime; `-chain=main` throws an error.
 - The Bitcoin template (`CMainParams`) remains in source for structure/tests but cannot be selected as the live chain.
-- `nMinimumChainWork` is the chainwork at **height 21,000** (`0000000000000000000000000000000000000000000000000000004c8001cf40`), the dual-algo activation point (2026-11-02). The old height-10,000 value `000000000000000000000000000000000000000000000000000000084efb7f04` is obsolete. Raise it only from a synced node's `getblockchaininfo.chainwork` — never by hand from an old document. Every time a hardening tier is advanced, **this table, this note and the `checkpointData` list must be updated in the same change**, or the doc/code drift reappears.
+- `nMinimumChainWork` is the chainwork at **height 32,316** (`00000000000000000000000000000000000000000000000000016e29b399f1fe`) and `defaultAssumeValid` is the hash at that height (`7875c770f1b6cf3582304ade02f589dce5d49f89c01d9a3cea1cd844cbf5e8fe`). Raise them only from a synced node's `getblockchaininfo.chainwork` / `getblockhash` — never by hand from an old document. Every time this anchor is advanced, **this table, this note and the `checkpointData` list must be updated in the same change**, or the doc/code drift reappears. CI runs `contrib/verify_params_doc.py` to catch drift.
 
 ## Genesis Block
 
