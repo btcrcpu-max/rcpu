@@ -33,6 +33,11 @@ jobs:
           # Fail the build if any scripts/ Python file has a syntax error
           # (e.g. NameError-prone edits like a missing `import os`).
           python3 -m py_compile scripts/*.py
+      - name: Lint - release guard scripts
+        run: |
+          bash -n contrib/release.sh
+          bash -n contrib/release_preflight.sh
+          bash -n .githooks/pre-push
       - name: Lint - CVE-2024-52911 ConnectBlock structural guard
         run: |
           # Fail the build if ConnectBlock reintroduces an early return while

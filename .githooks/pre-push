@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Reject pushing a v* tag whose version files do not match the tag.
+set -euo pipefail
+
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+
+while IFS=' ' read -r local_ref local_sha remote_ref remote_sha; do
+    [[ "$local_ref" == refs/tags/v* ]] || continue
+    tag=${local_ref#refs/tags/}
+    echo "pre-push: checking release tag ${tag}"
+
+    "$root/contrib/release_preflight.sh" "$tag"
+
+    if ! git -C "$root" verify-tag "$tag" >/dev/null 2>&1; then
+        echo "pre-push: ${tag} is not a valid signed tag; refusing to push" >&2
+        exit 1
+    fi
+done
+
+exit 0

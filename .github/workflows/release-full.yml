@@ -70,6 +70,11 @@ jobs:
           fi
           echo "ok=$ok" >> "$GITHUB_OUTPUT"
           echo "publish=$publish" >> "$GITHUB_OUTPUT"
+      - name: Verify release version files
+        if: steps.check.outputs.publish == 'true'
+        shell: bash
+        run: bash contrib/release_preflight.sh "${GITHUB_REF_NAME}"
+
       - name: Verify signed release tag
         if: steps.check.outputs.publish == 'true'
         shell: bash

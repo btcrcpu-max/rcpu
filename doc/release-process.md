@@ -16,6 +16,40 @@ RCPU uses a three-part version number: `vMAJOR.MINOR.PATCH`
 The underlying Bitcoin Core version is tracked separately in `src/clientversion.h`
 and `configure.ac`.
 
+## Automated release gate
+
+Never create a release tag by hand. Install the hook once:
+
+```bash
+contrib/install-hooks.sh
+```
+
+Then write `doc/release-notes-vX.Y.Z.md` and run:
+
+```bash
+contrib/release.sh vX.Y.Z
+```
+
+`contrib/release.sh` updates `configure.ac` and `README.md`, runs
+`contrib/release_preflight.sh`, commits, and creates the signed tag. The
+pre-push hook re-runs the same preflight and also verifies the signature, so a
+tag whose version files disagree with the tag is rejected before it reaches
+GitHub. The release workflow runs the preflight in `tag-guard`, before Linux
+and Windows builds.
+
+Preflight requires all of:
+
+- tag format `vX.Y.Z`;
+- `configure.ac` version equals the tag;
+- `README.md` says `**Current release**: **vX.Y.Z**`;
+- `doc/release-notes-vX.Y.Z.md` exists and is non-empty.
+
+The pre-push hook additionally requires a valid signature; the release
+workflow's `tag-guard` verifies the signature before building.
+
+If a release build fails, do not publish assets or re-point the tag. Fix the
+problem, bump to the next patch version, and create a new signed tag.
+
 ## Building Release Binaries
 
 ### Prerequisites
@@ -27,12 +61,15 @@ and `configure.ac`.
 
 ### Build Steps
 
-1. Tag the release (use the current version being released, e.g.
-   `v1.0.23`):
+1. Create the release commit and tag through the guarded script (use the
+   version being released, e.g. `v1.0.23`):
 
 ```bash
-   git tag -s v1.0.23 -m "RCPU Core v1.0.23"
+   contrib/release.sh v1.0.23
    ```
+
+   The script creates the signed tag only after the version files and release
+   notes pass preflight. Push the commit and tag only after reviewing them.
 
 2. Build on a clean Ubuntu 22.04 environment:
 
@@ -121,17 +158,18 @@ the Bitcoin Core build process can adapt the Guix configuration for RCPU.
 1. [ ] Scoped unit gate is green (the sixteen `--run_test` suites listed above,
        as enforced by CI). Plain `make check` is **not** a release gate today —
        see the note in step 2; re-enabling the remaining suites is follow-up work.
-2. [ ] Version bumped in `configure.ac` and `src/clientversion.h`
-3. [ ] Git tag created and signed
-4. [ ] Binaries built on clean environment
-5. [ ] SHA256SUMS.txt generated and signed (`SHA256SUMS.txt.asc`)
-6. [ ] GitHub Release created with tarball, SHA256SUMS.txt and
+2. [ ] Release notes written in `doc/release-notes-vX.Y.Z.md`
+3. [ ] `contrib/release.sh vX.Y.Z` created the commit and signed tag
+4. [ ] `contrib/release_preflight.sh vX.Y.Z` passes (the hook also runs it)
+5. [ ] Git tag created and signed with the release key
+6. [ ] Binaries built on clean environment
+7. [ ] SHA256SUMS.txt generated and signed (`SHA256SUMS.txt.asc`)
+8. [ ] GitHub Release created with tarball, SHA256SUMS.txt and
       SHA256SUMS.txt.asc
-7. [ ] Release notes added to `doc/release-notes/`
-8. [ ] `doc/consensus-params.md` matches `chainparams.cpp` (chainwork / assumevalid / checkpoints)
-9. [ ] For CT strict-rules releases: re-read `getblockcount` from the release
+9. [ ] `doc/consensus-params.md` matches `chainparams.cpp` (chainwork / assumevalid / checkpoints)
+10. [ ] For CT strict-rules releases: re-read `getblockcount` from the release
        node, freeze `nCTStrictRulesHeight` (recommended `final_tip + 2016`,
        or `+ 2880` for a longer window), update `chainparams.cpp`,
        `doc/consensus-params.md` and the release notes together, and record
        the tip/formula/estimated activation date in the notes.
-10. [ ] Announcement on Telegram
+11. [ ] Announcement on Telegram
