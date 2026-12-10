@@ -1,4 +1,4 @@
-﻿# RCPU Core
+# RCPU Core
 
 [![License](https://img.shields.io/badge/License-MIT-blue.svg)](COPYING)
 [![Release](https://img.shields.io/github/v/release/btcrcpu-max/rcpu)](https://github.com/btcrcpu-max/rcpu/releases)
@@ -10,7 +10,7 @@ ASIC resistance, and has used Pedersen commitments since genesis. From block
 alongside RandomX.
 
 **Repository**: https://github.com/btcrcpu-max/rcpu  
-**Current release**: **v1.6.31**
+**Current release**: **v1.6.32**
 
 ---
 
