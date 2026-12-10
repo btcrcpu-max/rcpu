@@ -9,6 +9,8 @@ advisory is fixed.
 | Advisory | Scope | RCPU status | Evidence |
 |---|---|---|---|
 | CVE-2024-52911 | Script interpreter use-after-free on invalid blocks | **Backported** | `src/validation.cpp` constructs `txsdata` before `CCheckQueueControl`; `test/lint/lint-cve-52911-connectblock.sh` |
+| CVE-2024-52919 | Addrman 32-bit id overflow / addr spam | **Backported** | `src/addrman_impl.h` uses `nid_type = int64_t` and records the CVE |
+| CVE-2024-52920 | Huge `getdata` CPU DoS | **Not affected** | Upstream fix predates Bitcoin Core 27.0 (fixed in 0.20.0) |
 
 ## Triage matrix
 
@@ -20,8 +22,6 @@ source-level comparison before any release note claims they are fixed.
 | CVE-2024-52914 | Orphan handling DoS | Needs audit | Compare `TxOrphanage` limits and reconsideration work bounds |
 | CVE-2024-52915 | Huge `inv` messages | Needs audit | Compare `MAX_INV_SZ` handling and `m_tx_inventory_to_send` bounds |
 | CVE-2024-52916 | Low-difficulty headers | Needs audit | Compare headers-sync memory limits |
-| CVE-2024-52919 | `addr` message spam | Needs audit | Compare addrman `m_addr_known` / token bucket fixes |
-| CVE-2024-52920 | Huge `getdata` messages | Needs audit | Compare `ProcessGetData` request-count limit |
 | CVE-2024-52921 | Mutated blocks | Needs audit | Compare block-download dedup / mutation handling |
 | CVE-2024-52922 | Stalling peers | Needs audit | Compare tx-request / block-download timeouts |
 | CVE-2024-35202 | `blocktxn` crash | Needs audit | Compare compact-block `blocktxn` validation |
@@ -44,11 +44,12 @@ separately. They may require newer base code; do not cherry-pick blindly.
 
 ## First batch
 
-1. Audit `CVE-2024-52920` (`ProcessGetData`) and `CVE-2024-52914`
-   (`TxOrphanage`); these are local DoS surfaces and do not touch CT/PQ.
-2. Audit `CVE-2024-52919` address-spam handling.
-3. Audit dependency CVEs under `depends/packages/`.
-4. Only after the first batch, evaluate `CVE-2024-52921/52922` and the compact
+1. Audit post-27.0 advisories first: `CVE-2025-46598` (unconfirmed-tx CPU
+   DoS), `CVE-2025-54604/54605` (disk filling), and `CVE-2025-62859`
+   (witness-malleation block stall). These require exact upstream commits;
+   do not cherry-pick from a guessed CVE-to-commit mapping.
+2. Audit dependency CVEs under `depends/packages/`.
+3. Only after the first batch, evaluate `CVE-2024-52921/52922` and the compact
    block fix, which touch block-download state.
 
 ## Cadence
