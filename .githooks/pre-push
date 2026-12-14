@@ -4,7 +4,12 @@ set -euo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 
-while IFS=' ' read -r local_ref local_sha remote_ref remote_sha; do
+while IFS=' ' read -r local_ref local_sha remote_ref remote_sha || [[ -n "${local_ref:-}" ]]; do
+    if [[ "$local_ref" == refs/tags/miner-v* ]]; then
+        echo "pre-push: ${local_ref#refs/tags/} is a miner tag and is not covered by this node release guard" >&2
+        echo "pre-push: push miner releases from the miner repository with its own guard" >&2
+        exit 1
+    fi
     [[ "$local_ref" == refs/tags/v* ]] || continue
     tag=${local_ref#refs/tags/}
     echo "pre-push: checking release tag ${tag}"
