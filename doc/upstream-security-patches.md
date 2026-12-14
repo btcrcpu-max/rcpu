@@ -3,8 +3,8 @@
 Track security patches from Bitcoin Core after v27.0 (RCPU's fork base).
 Review quarterly. Update status as patches are backported or assessed.
 
-**Last review**: 2026-11-30 (independent audit of `main` @ `340f14f`)
-**Next review due**: 2026-Q1 (2026-02)
+**Last review**: 2026-12-14 (release-guard and CVE audit of `main` @ `adf8fa4`)
+**Next review due**: 2027-Q1 (2027-01)
 
 ## Status Legend
 
@@ -23,7 +23,7 @@ Severity and fixed versions are taken from the public advisories at
 | CVE-2024-52911 — Script interpreter remote crash (txdata lifetime) | High | 29.0 | **Backported** | `src/validation.cpp:2449` declares `txsdata` before `CCheckQueueControl` (line 2450); reverse destruction order is correct |
 | CVE-2024-52919 (part 2) — addrman 32-bit id overflow | Low | 29.0 | **Already fixed** | `src/addrman_impl.h:41` uses `using nid_type = int64_t;` |
 | CVE-2025-46597 — 32-bit block-size overflow / maxmempool | Low | 29.1, 30.0 | **Not applicable to x64 builds** | 32-bit only; `-maxmempool` has no cap. RCPU release binaries are x86_64/arm64; add the cap if a 32-bit build is ever shipped |
-| CVE-2025-46598 — CPU DoS from unconfirmed tx processing | Low | 30.0 | **Mitigations present** | #32473 `SigHashCache` (`src/script/interpreter.h:251`), #33105 `SpendsWitnessProgram` (`src/policy/policy.cpp:323`, `src/validation.cpp:1094`). #33050 (Tapscript) not re-verified line-by-line |
+| CVE-2025-46598 — CPU DoS from unconfirmed tx processing | Low | 30.0 | **Backported (core)** | #33105 `SpendsWitnessProgram` (`src/policy/policy.cpp:323`, `src/validation.cpp:1094`) and `src/test/transaction_tests.cpp:1034` replace the triple Script execution; #32473 `SigHashCache` is also present (`src/script/interpreter.h`). #33050 relay-policy cleanup is not required for the witness-stripping fix |
 | CVE-2025-54604 — Disk filling from spoofed self connections | Low | 29.1, 30.0 | **Mitigated** | Log rate limiter: `src/logging.h:93` (`RateLimitEntry`), `src/logging.cpp:417` (`ShouldRateLimit`) |
 | CVE-2025-54605 — Disk filling from invalid blocks | Low | 29.1, 30.0 | **Mitigated** | Same log rate limiter |
 | CVE-2025-62859 — Block processing stall via witness malleation | Medium | 29.2, 30.0 | **Backported** | `PartiallyDownloadedBlock::FillBlock` now calls `IsBlockMutated(block, segwit_active)` before returning OK and no longer runs `CheckBlock` (`src/blockencodings.cpp:205-212`, `src/blockencodings.h:137-147`); call sites pass `DeploymentActiveAfter(..., DEPLOYMENT_SEGWIT)` (`src/net_processing.cpp:3590-3594`, `:4857-4859`). Fix: PR #32646 |
@@ -39,10 +39,17 @@ Severity and fixed versions are taken from the public advisories at
 > paths still used `long ftell()` and truncated on Windows at 2 GiB. v1.4.32
 > removes those calls and completes the backport.
 
+> **2026-12-14 correction:** CVE-2024-52920 ("DoS using huge GETDATA") is
+> **not** a post-27.0 issue. The upstream advisory says it was fixed in
+> Bitcoin Core 0.20.0. Do not list it as an open item.
+
 Pre-v27.0 advisories disclosed in 2024 (CVE-2024-35202, -52912…-52922,
 CVE-2019-25220, CVE-2024-52917/-52918/-52920, CVE-2020-14198, etc.) were
-fixed in Bitcoin Core 24.0.1/25.0/25.1/26.0, i.e. before RCPU's v27.0 base,
-and are assumed present. CVE-2022-20707 is also pre-fork and backported.
+fixed before RCPU's v27.0 base, in versions ranging from 0.15.0 to 0.20.0
+(for example CVE-2024-52916 in 0.15.0, CVE-2024-52914 in 0.18.0, and
+CVE-2024-52920 in 0.20.0). The earlier text in this file incorrectly grouped
+these under 24.0.1/25.0/25.1/26.0; the conclusion that 27.0 already contains
+the fixes was correct. CVE-2022-20707 is also pre-fork and backported.
 
 ## Remaining items
 
