@@ -30,25 +30,38 @@ Then write `doc/release-notes-vX.Y.Z.md` and run:
 contrib/release.sh vX.Y.Z
 ```
 
-`contrib/release.sh` updates `configure.ac` and `README.md`, runs
-`contrib/release_preflight.sh`, commits, and creates the signed tag. The
-pre-push hook re-runs the same preflight and also verifies the signature, so a
-tag whose version files disagree with the tag is rejected before it reaches
-GitHub. The release workflow runs the preflight in `tag-guard`, before Linux
-and Windows builds.
+`contrib/release.sh` updates `configure.ac` and `README.md`, commits, creates
+the signed tag, and only then runs `contrib/release_preflight.sh`. Preflight
+reads **the tag's own tree** (`git show <tag>:...`), not the worktree, so a tag
+pointing at an old commit cannot be made to pass by editing the worktree.
+On failure the script deletes the local tag and rolls back the release commit.
+
+The pre-push hook re-runs the same tag-tree preflight and verifies the
+signature, so a tag whose version files disagree with the tag is rejected
+before it reaches GitHub. The release workflow runs the preflight in
+`tag-guard`, before Linux and Windows builds.
 
 Preflight requires all of:
 
-- tag format `vX.Y.Z`;
-- `configure.ac` version equals the tag;
-- `README.md` says `**Current release**: **vX.Y.Z**`;
-- `doc/release-notes-vX.Y.Z.md` exists and is non-empty.
+- tag format `vX.Y.Z` and the tag exists;
+- `configure.ac` in the tag tree equals the tag;
+- `README.md` in the tag tree says `**Current release**: **vX.Y.Z**`;
+- `doc/release-notes-vX.Y.Z.md` exists in the tag tree and is non-empty.
 
 The pre-push hook additionally requires a valid signature; the release
 workflow's `tag-guard` verifies the signature before building.
 
 If a release build fails, do not publish assets or re-point the tag. Fix the
 problem, bump to the next patch version, and create a new signed tag.
+
+### Tag visibility decision
+
+Node release tags are public source markers; binaries are published only after
+the full Linux/Windows workflow succeeds. We accept that a failed tag is
+briefly visible, because deleting it immediately is part of the release
+manager's checklist. For risky releases, use a `-rcN` branch/tag and a
+workflow_dispatch dry build before creating the final signed tag. The tag is
+never a substitute for a successful Release page.
 
 ## Building Release Binaries
 

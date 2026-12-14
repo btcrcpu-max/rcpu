@@ -12,6 +12,21 @@ alongside RandomX.
 **Repository**: https://github.com/btcrcpu-max/rcpu  
 **Current release**: **v1.6.32**
 
+## Release hygiene
+
+Release managers and contributors who create tags must install the repository
+hook once per clone:
+
+```bash
+contrib/install-hooks.sh
+```
+
+The `pre-push` hook rejects any `v*` tag whose **tag tree** does not match the
+release commit, and rejects unsigned tags. Miner `miner-v*` tags are rejected
+here because this node repository has no miner version file; push those from
+the miner repository with its own guard. The release workflow repeats the node
+check in `tag-guard`. See `doc/release-process.md` for the one-command flow.
+
 ---
 
 ## CRITICAL: CT sunset
