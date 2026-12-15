@@ -257,14 +257,11 @@ BOOST_AUTO_TEST_CASE(rangeproof_over_max_rejected)
     BOOST_CHECK(state.GetDebugMessage().find("5135") != std::string::npos);
 }
 
-// RCPU hardening (C-1): an undefined transaction version (v4+) deserializes
-// with the CT wire format (nVersion == CT_VERSION) but is only validated for
-// nVersion == CT_VERSION. Without the version whitelist it would fall through
-// to the legacy accounting, ignoring commitment outputs: a v4 tx carrying a
-// 500 RCPU commitment would effectively spend it from nothing (unlimited
-// mint). Both the consensus entry CheckTransaction and the defense-in-depth
-// CheckTxInputs must reject it.
-BOOST_AUTO_TEST_CASE(v4_mint_rejected)
+// RCPU hardening (C-1): an undefined transaction version (above the defined
+// legacy/CT/PQCT families) must be rejected by both the consensus entry point
+// and the defense-in-depth CheckTxInputs, so it can never fall through to
+// legacy accounting and mint from a commitment output.
+BOOST_AUTO_TEST_CASE(undefined_version_mint_rejected)
 {
     const COutPoint prevout{TxidFromString("0x8888"), 0};
 
@@ -273,9 +270,10 @@ BOOST_AUTO_TEST_CASE(v4_mint_rejected)
 
     CCoinsViewCache view{&base};
 
-    // v4: 1 explicit input -> 1 explicit output + 1 commitment output.
+    // Undefined version above PQ CT: 1 explicit input -> 1 explicit output +
+    // 1 commitment output.
     CMutableTransaction mtx = MakeLegacySpend({prevout}, 500 * COIN);
-    mtx.nVersion = CT_VERSION + 1;
+    mtx.nVersion = PQCT_VERSION + 1;
     CTxOut comm_out;
     uint256 blind, nonce;
     BOOST_REQUIRE(BlindOutput(comm_out.nValue, comm_out.nNonce, comm_out.vchRangeproof, blind, nonce, 500 * COIN));

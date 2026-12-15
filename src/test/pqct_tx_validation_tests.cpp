@@ -10,12 +10,17 @@
 #include <pqct/ctransaction_adapter.h>
 #include <pqct/ctransaction_block.h>
 #include <pqct/merkle.h>
+#include <pqct/note.h>
 #include <pqct/stark.h>
 #include <pqct/stark_serialize.h>
 #include <pqct/statement.h>
 #include <pqct/transaction.h>
 #include <pqct/tx_validation.h>
 #include <pqct/utxo.h>
+#include <coins.h>
+#include <consensus/tx_check.h>
+#include <consensus/tx_verify.h>
+#include <consensus/validation.h>
 #include <primitives/transaction.h>
 
 extern "C" {
@@ -25,6 +30,8 @@ extern "C" {
 #include <boost/test/unit_test.hpp>
 
 #include <cstdint>
+#include <limits>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -48,6 +55,49 @@ struct ValidCase {
     pqct::PqctTransaction tx;
     std::vector<pqct::PqctSpentOutput> spent;
 };
+
+class PqctCoinsView : public CCoinsView
+{
+    std::map<COutPoint, Coin> m_coins;
+
+public:
+    void Add(const COutPoint& outpoint, Coin coin)
+    {
+        m_coins.emplace(outpoint, std::move(coin));
+    }
+
+    bool GetCoin(const COutPoint& outpoint, Coin& coin) const override
+    {
+        auto it = m_coins.find(outpoint);
+        if (it == m_coins.end()) {
+            return false;
+        }
+        coin = it->second;
+        return true;
+    }
+
+    uint256 GetBestBlock() const override { return uint256{}; }
+
+    bool BatchWrite(CCoinsMap& mapCoins, const uint256& hashBlock, bool erase) override
+    {
+        for (auto& [outpoint, entry] : mapCoins) {
+            if (entry.flags & CCoinsCacheEntry::DIRTY) {
+                m_coins[outpoint] = entry.coin;
+            }
+        }
+        return true;
+    }
+};
+
+Coin MakePqctCoin(const pqct::PqctSpentOutput& spent)
+{
+    CTxOut out;
+    const auto commitment = spent.commitment.Serialize();
+    BOOST_REQUIRE(out.nValue.SetToPqctCommitment(commitment.data(), commitment.size()));
+    out.nNonce.SetNull();
+    out.scriptPubKey = CScript(spent.script_pubkey.begin(), spent.script_pubkey.end());
+    return Coin(std::move(out), 100, /*fCoinBase=*/false);
+}
 
 bool MakeKeyPair(std::vector<unsigned char>& public_key,
                  std::vector<unsigned char>& secret_key)
@@ -135,7 +185,8 @@ ValidCase MakeValidCase()
     pqct::PqctTxOutput output;
     output.commitment = result.statement.outputs[0];
     output.script_pubkey = output_script;
-    output.note = {0x01, 0x02, 0x03, 0x04};
+    output.note.assign(pqct::PQCT_NOTE_CIPHERTEXT_SIZE, 0x5A);
+    output.note[0] = pqct::PQCT_NOTE_VERSION;
     result.tx.outputs.push_back(output);
 
     const pqct::PqctTxContext context = pqct::BuildPqctTxContext(result.tx, result.chain_id);
@@ -378,6 +429,77 @@ BOOST_AUTO_TEST_CASE(ctransaction_v4_set_applies_atomically)
     BOOST_REQUIRE(pqct::ValidateAndApplyPqctCTransactionSet(
         std::vector<CTransaction>{tx}, valid.chain_id, applied, &error));
     BOOST_CHECK_EQUAL(applied.Size(), valid.tx.outputs.size());
+}
+
+BOOST_AUTO_TEST_CASE(ctransaction_v4_consensus_checks_and_utxo_write)
+{
+    const ValidCase valid = MakeValidCase();
+    CMutableTransaction mutable_tx;
+    std::string error;
+    BOOST_REQUIRE(pqct::ConvertPqctTransaction(valid.tx, mutable_tx, &error));
+    const CTransaction tx(mutable_tx);
+
+    TxValidationState tx_state;
+    BOOST_CHECK(CheckTransaction(tx, tx_state));
+
+    PqctCoinsView base;
+    for (size_t i = 0; i < valid.spent.size(); ++i) {
+        base.Add(tx.vin[i].prevout, MakePqctCoin(valid.spent[i]));
+    }
+    CCoinsViewCache view{&base};
+
+    const uint256 chain_id{Span<const unsigned char>{
+        valid.chain_id.data(), valid.chain_id.size()}};
+    constexpr int NO_HEIGHT = std::numeric_limits<int>::max();
+    auto check_inputs = [&](const CTransaction& candidate,
+                            TxValidationState& state,
+                            int height,
+                            CAmount& fee,
+                            const uint256& chain) {
+        return Consensus::CheckTxInputs(candidate, state, view, height, fee,
+            /*nCTActivationHeight=*/0, NO_HEIGHT, NO_HEIGHT, NO_HEIGHT,
+            NO_HEIGHT, NO_HEIGHT, /*nPQCTActivationHeight=*/100, chain);
+    };
+
+    CAmount fee = 0;
+    TxValidationState state;
+    BOOST_REQUIRE(check_inputs(tx, state, 100, fee, chain_id));
+    BOOST_CHECK_EQUAL(fee, static_cast<CAmount>(valid.tx.fee));
+
+    TxValidationState before_state;
+    CAmount before_fee = 0;
+    BOOST_CHECK(!check_inputs(tx, before_state, 99, before_fee, chain_id));
+    BOOST_CHECK_EQUAL(before_state.GetRejectReason(), "bad-pqct-before-activation");
+
+    uint256 wrong_chain = chain_id;
+    wrong_chain.begin()[0] ^= 0x01;
+    TxValidationState wrong_chain_state;
+    CAmount wrong_chain_fee = 0;
+    BOOST_CHECK(!check_inputs(tx, wrong_chain_state, 100, wrong_chain_fee, wrong_chain));
+
+    CMutableTransaction bad_proof_tx = mutable_tx;
+    bad_proof_tx.vchPqctProof[0] ^= 0x01;
+    const CTransaction bad_proof(bad_proof_tx);
+    TxValidationState bad_proof_state;
+    CAmount bad_proof_fee = 0;
+    BOOST_CHECK(!check_inputs(bad_proof, bad_proof_state, 100, bad_proof_fee, chain_id));
+
+    CCoinsViewCache utxo_view{&base};
+    for (const CTxIn& input : tx.vin) {
+        utxo_view.SpendCoin(input.prevout);
+    }
+    AddCoins(utxo_view, tx, 100);
+    for (uint32_t i = 0; i < tx.vout.size(); ++i) {
+        BOOST_CHECK(utxo_view.HaveCoin(COutPoint(tx.GetHash(), i)));
+    }
+
+    CMutableTransaction coinbase_tx = mutable_tx;
+    coinbase_tx.vin.resize(1);
+    coinbase_tx.vin[0].prevout.SetNull();
+    const CTransaction coinbase(coinbase_tx);
+    TxValidationState coinbase_state;
+    BOOST_CHECK(!CheckTransaction(coinbase, coinbase_state));
+    BOOST_CHECK_EQUAL(coinbase_state.GetRejectReason(), "bad-txns-pqct-coinbase");
 }
 
 BOOST_AUTO_TEST_CASE(block_applies_atomically_and_rejects_double_spend)

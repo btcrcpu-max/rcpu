@@ -6,6 +6,7 @@
 #define BITCOIN_CONSENSUS_TX_VERIFY_H
 
 #include <consensus/amount.h>
+#include <uint256.h>
 
 #include <limits>
 #include <stdint.h>
@@ -32,7 +33,7 @@ namespace Consensus {
  *   the strict CT nonce rule (M-1) and allow explicit zero values (M-2).
  * Preconditions: tx.IsCoinBase() is false.
  */
-[[nodiscard]] bool CheckTxInputs(const CTransaction& tx, TxValidationState& state, const CCoinsViewCache& inputs, int nSpendHeight, CAmount& txfee, int nCTActivationHeight = 0, int nBanPathAHeight = std::numeric_limits<int>::max(), int nCTStrictRulesHeight = std::numeric_limits<int>::max(), int nCTSunsetHeight = std::numeric_limits<int>::max(), int nPQActivationHeight = std::numeric_limits<int>::max(), int nECDSASunsetHeight = std::numeric_limits<int>::max());
+[[nodiscard]] bool CheckTxInputs(const CTransaction& tx, TxValidationState& state, const CCoinsViewCache& inputs, int nSpendHeight, CAmount& txfee, int nCTActivationHeight = 0, int nBanPathAHeight = std::numeric_limits<int>::max(), int nCTStrictRulesHeight = std::numeric_limits<int>::max(), int nCTSunsetHeight = std::numeric_limits<int>::max(), int nPQActivationHeight = std::numeric_limits<int>::max(), int nECDSASunsetHeight = std::numeric_limits<int>::max(), int nPQCTActivationHeight = std::numeric_limits<int>::max(), const uint256& chain_id = uint256{});
 
 /** True for P2PK or P2TR outputs whose public key is exposed at creation. */
 bool IsLegacyHighRiskOutput(const CScript& scriptPubKey);

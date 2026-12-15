@@ -103,3 +103,21 @@ The next step for a green `make check` is to fix the pre-existing
 `bloom_tests`, `coins_tests`, `blockfilter_index_tests` and
 `validation_block_tests` issues separately; none is part of the PQ CT
 implementation boundary.
+
+## Follow-up: field-level v4 and consensus integration
+
+After the field-level `CTransaction` v4 format and the consensus/mempool
+integration were added, a full MSYS2/MinGW build again succeeded. The full
+test binary passed:
+
+- 73 PQ CT test cases (including the new v4 consensus/UTXO integration case);
+- 90 affected legacy transaction, CT validation, coinbase and blind test cases.
+
+The full `make check` suite was not rerun for this follow-up; its pre-existing
+failures and the `validation_block_tests` hang are recorded above. The new
+targeted logs are:
+
+- `build-msys2/build-consensus-v4b.log` - full build
+- `build-msys2/src/pqct-consensus-test.log` - new v4 consensus test
+- `build-msys2/src/pqct-v5.log` - 73 PQ CT cases
+- `build-msys2/src/regress-v5b.log` - 90 affected legacy cases

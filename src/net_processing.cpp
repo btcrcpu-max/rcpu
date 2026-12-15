@@ -209,6 +209,9 @@ struct QueuedBlock {
  */
 static int64_t CTProofBytes(const CTransaction& tx)
 {
+    // PQ CT v4 proof verification is the expensive step; charge its proof
+    // bytes before the mempool/CheckTxInputs path.
+    if (tx.nVersion == PQCT_VERSION) return tx.vchPqctProof.size();
     if (tx.nVersion != CT_VERSION) return 0;
     int64_t bytes = 0;
     for (const CTxOut& out : tx.vout) {

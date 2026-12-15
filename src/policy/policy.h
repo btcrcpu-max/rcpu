@@ -26,6 +26,8 @@ static constexpr unsigned int DEFAULT_BLOCK_MAX_WEIGHT{MAX_BLOCK_WEIGHT - 4000};
 static constexpr unsigned int DEFAULT_BLOCK_MIN_TX_FEE{1000};
 /** The maximum weight for transactions we're willing to relay/mine */
 static constexpr int32_t MAX_STANDARD_TX_WEIGHT{400000};
+/** PQ CT v4 carries a STARK proof; separate standard weight ceiling. */
+static constexpr int32_t MAX_STANDARD_PQCT_TX_WEIGHT{3000000};
 /** The minimum non-witness size for transactions we're willing to relay/mine: one larger than 64  */
 static constexpr unsigned int MIN_STANDARD_TX_NONWITNESS_SIZE{65};
 /** Maximum number of signature check operations in an IsStandard() P2SH script */
@@ -140,7 +142,7 @@ bool IsStandard(const CScript& scriptPubKey, const std::optional<unsigned>& max_
 // Changing the default transaction version requires a two step process: first
 // adapting relay policy by bumping TX_MAX_STANDARD_VERSION, and then later
 // allowing the new transaction version in the wallet/RPC.
-static constexpr decltype(CTransaction::nVersion) TX_MAX_STANDARD_VERSION{CT_VERSION}; // RCPU: allow CT (v3) transactions
+static constexpr decltype(CTransaction::nVersion) TX_MAX_STANDARD_VERSION{PQCT_VERSION}; // RCPU: allow CT (v3) and PQ CT (v4)
 
 /**
 * Check for standard transaction types

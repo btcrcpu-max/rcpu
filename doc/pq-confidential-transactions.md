@@ -10,9 +10,11 @@ a password-protected key file with atomic I/O, a wallet-side spend builder, an i
 prototype exist. The field-level `CTransaction` v4 layout now uses normal
 `vin`/`vout`, witness-carried ML-DSA signatures, a transaction-level proof and
 fee, and adapters for conversion, validation, UTXO application, and wallet
-scanning, but `CheckTransaction` still rejects v4; no consensus activation
-gates, persistent wallet key/address integration, or production privacy claim
-is enabled by this milestone.
+scanning. Version 4 is wired into `CheckTransaction`, `CheckTxInputs`,
+activation heights, coinbase fees, UTXO insertion, mempool policy, script-skip
+and P2P proof budgeting. The wallet database is not integrated and the proof,
+wallet formats, and parameter set remain unaudited; production privacy is not
+claimed by this milestone.
 
 The final consensus-facing transaction, coinbase, UTXO and activation design
 is specified in [pqct-consensus-design.md](pqct-consensus-design.md).
@@ -399,10 +401,11 @@ lengths of 0 or 3309 bytes, public-key lengths of 0 or 1952 bytes,
 script/note/proof size limits, canonical commitment decoding, and exact-length
 decoding. The field-level `CTransaction` v4 layout now uses normal
 `vin`/`vout` with the PQCT value prefix, witness-carried ML-DSA signatures,
-and transaction-level proof/fee fields; `CheckTransaction` still rejects v4
-until the consensus gates are wired, so it is not consensus-active. The
-standalone prototype validator in `src/pqct/tx_validation.{h,cpp}` does call
-the proof and ML-DSA helpers; it is described below. Output scripts have a v2
+and transaction-level proof/fee fields. `CheckTransaction` validates the v4
+shape and `CheckTxInputs` gates and validates it at
+`nPQCTActivationHeight`; the family is not usable before that height. The
+standalone prototype validator in `src/pqct/tx_validation.{h,cpp}` calls the
+proof and ML-DSA helpers; it is described below. Output scripts have a v2
 PQ CT address format; note ciphertexts have a v1 ML-KEM/AEAD format described
 in section 6, but persistent wallet key management and RCPU wallet integration
 are not wired.
@@ -412,8 +415,9 @@ In `primitives/transaction.h`, v4 serializes as a normal witness transaction:
 vchPqctProof || nPqctFee || nLockTime`. Legacy and CT v1-v3 serialization is
 unchanged. In v4 inputs, ML-DSA signatures/public keys are witness data;
 `vchPqctProof` and `nPqctFee` are non-witness fields and therefore part of the
-txid. `CheckTransaction` still rejects `nVersion > 3` until the activation
-gates are wired.
+txid. `CheckTransaction` validates the v4 shape; `CheckTxInputs` enforces the
+activation height and performs the contextual proof/signature check. Versions
+above 4 are rejected.
 
 `src/pqct/ctransaction_adapter.{h,cpp}` converts between the field-level
 `CTransaction` v4 and the internal `PqctTransaction` via
@@ -423,8 +427,9 @@ gates are wired.
 in-memory `PqctUtxoSet`; `src/pqct/ctransaction_block.{h,cpp}` applies an
 ordered set of v4 transactions atomically on a working UTXO copy.
 `src/pqct/ctransaction_wallet.{h,cpp}` scans v4 outputs with a note key.
-`CheckTransaction` still rejects v4, so these adapters are not yet on a
-consensus path.
+`CheckTransaction` and `CheckTxInputs` now use the conversion/validation
+adapters on the consensus path; wallet integration remains a separate
+prototype.
 
 `src/pqct/address.{h,cpp}` defines the v2 receive address and output script. An
 address carries a SHA-256 hash of the ML-DSA-65 spending public key and the
@@ -566,12 +571,14 @@ are not production-audited; PQ CT remains a prototype.
 ## 7. Activation and rollout constraints
 
 - Keep legacy CT sunset and ECDSA sunset policy unchanged.
-- Do not activate PQ CT at the same height as an unaudited consensus change.
-- Activate as a new optional transaction family with an explicit height gate.
+- Activate as a new optional transaction family at the existing PQ/CT-sunset
+  heights: mainnet 40000, testnet 35000, regtest 500. This is a coordinated
+  hard fork; all nodes must upgrade for those heights.
 - Reject old `CT_VERSION == 3` outputs from the PQ CT pool and reject PQ CT
   outputs from the legacy CT pool.
-- Start on regtest with deterministic vectors, then testnet; mainnet height is
-  set only after review.
+- Start on regtest with deterministic vectors, then testnet, then mainnet.
+  The current heights are the agreed schedule; move them forward if the
+  audit, wallet integration, or release upgrade is not complete.
 - Do not claim "post-quantum privacy" for the wallet until both the STARK and
   the note-delivery construction are independently audited.
 
@@ -615,8 +622,10 @@ masked, candidate zero-knowledge STARK proof over the draft AIR:
 - `src/pqct/block.{h,cpp}`: ordered block-body validation with atomic UTXO
   application.
 - `src/primitives/transaction.{h,cpp}`: field-level `CTransaction` v4 with
-  CT-style vin/vout, witness signatures, proof/fee fields; consensus still
-  rejects v4 in `CheckTransaction`.
+  CT-style vin/vout, witness signatures, proof/fee fields.
+- `src/consensus/tx_check.cpp`: v4 structural checks and coinbase rejection.
+- `src/consensus/tx_verify.cpp`: v4 activation gate, spent-output/proof
+  validation, fee return and sigop/P2P accounting integration.
 - `src/pqct/ctransaction_adapter.{h,cpp}`: conversion/validation bridge between
   field-level CTransaction v4, the standalone validator, and the in-memory PQ
   CT UTXO set.
@@ -665,31 +674,31 @@ Not yet implemented:
   construction;
 - production parameter selection, proof-size reduction/aggregation, and
   performance work;
-- wiring the field-level `CTransaction` v4 into consensus validation and
-  activation, the real UTXO database, block headers, coinbase/rewards, and
-  mempool rules;
+- functional tests across activation boundaries, reorgs, and network upgrade
+  paths, plus a clean release-level `make check` baseline;
 - RCPU wallet DB/master-key integration, wallet backup/restore workflow,
   HD/address integration, compact address encoding, scanning with large key
   sets, nonce lifecycle, and note/address-format security review;
-- consensus activation and mempool policy;
 - independent audit.
 
-The implementation remains isolated from RCPU's active transaction validation,
-policy, wallet database, and consensus. The current isolated harness compiles
-and passes 72 test cases, including full proof generation/verification, wallet
-key-file encryption, field-level CTransaction v4 conversion/validation, and atomic UTXO
-application. `CheckTransaction` still rejects v4. A full MSYS2/MinGW RCPU
-build and `make check` were run; the build succeeded, while `make check`
-reported pre-existing failures also present on `origin/main`. See
-`doc/pqct-build-verification.md`. This is not a claim that PQ CT is usable or
-that the masking construction is an audited private proof.
+Version 4 is now on RCPU's active consensus and mempool path, gated by
+`nPQCTActivationHeight`; the wallet database is still isolated. The current
+tree passes 73 PQ CT test cases, including full proof generation/verification,
+wallet key-file encryption, field-level CTransaction v4 conversion/validation,
+consensus `CheckTransaction`/`CheckTxInputs` integration, and v4 UTXO
+insertion. The affected legacy transaction, CT, coinbase and blind suites pass
+90 test cases. A full MSYS2/MinGW RCPU build succeeded; the full `make check`
+suite has pre-existing failures also present on `origin/main` (see
+`doc/pqct-build-verification.md`), and was not used as a clean gate for this
+integration. This is not a claim that PQ CT is usable or that the masking
+construction is an audited private proof.
 
 The next milestone should:
 
 1. audit the Goldilocks/Poseidon2/STARK parameters and reduce the 381,768-byte
    proof;
-2. wire the field-level v4 transaction into consensus validation,
-   coinbase/reward, UTXO-database, mempool, and activation-gate design;
+2. add functional activation/reorg coverage and run the release-level
+   `make check` baseline;
 3. integrate the wallet key bundle into the RCPU wallet database/master-key
    flow, HD derivation, and compact address/key-directory representation.
 

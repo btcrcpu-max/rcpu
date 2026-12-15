@@ -116,7 +116,8 @@ struct TxOutCompression
         // RCPU CT: serialize the full confidential value (explicit or committed)
         // instead of calling GetAmount(), which asserts for confidential outputs.
         // CConfidentialValue self-describes its type via the first byte:
-        //   0x00 = null, 0x01 = explicit (8 bytes BE), 0x08/0x09 = commitment (32 bytes)
+        //   0x00 = null, 0x01 = explicit (8 bytes BE), 0x08/0x09 = legacy CT
+        //   commitment (32 bytes), 0x0a = PQ CT commitment (32 bytes)
         //
         // RCPU fix: also persist nNonce and vchRangeproof for CT outputs.
         // Omitting them caused VerifyDB (level 3) to report

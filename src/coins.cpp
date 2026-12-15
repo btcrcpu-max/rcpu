@@ -142,6 +142,12 @@ void AddCoins(CCoinsViewCache& cache, const CTransaction &tx, int nHeight, bool 
                       __func__, txid.ToString(), tx.nVersion, i);
             continue; // skip this invalid output, do not abort the process
         }
+        if (tx.nVersion != PQCT_VERSION && tx.vout[i].nValue.IsPqctCommitment()) {
+            LogPrintf("CRITICAL: %s: tx %s (version=%d) carries PQCT commitment output at index %zu but is not PQCT. "
+                      "This indicates a consensus-layer regression. Output will NOT be added to UTXO set.\n",
+                      __func__, txid.ToString(), tx.nVersion, i);
+            continue;
+        }
         bool overwrite = check_for_overwrite ? cache.HaveCoin(COutPoint(txid, i)) : fCoinbase;
         // Coinbase transactions can always be overwritten, in order to correctly
         // deal with the pre-BIP30 occurrences of duplicate coinbase transactions.

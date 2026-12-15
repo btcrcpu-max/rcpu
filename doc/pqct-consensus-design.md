@@ -258,10 +258,12 @@ without changing transaction semantics. Before any production activation:
 
 ## 9. Implementation order
 
-1. version-4 `CConfidentialValue` prefix and `CTransaction` field/serialization;
-2. node converter and `CheckTransaction` structural checks;
+1. version-4 `CConfidentialValue` prefix and `CTransaction` field/serialization
+   (landed);
+2. node converter and `CheckTransaction` structural checks (landed);
 3. `CheckTxInputs`, activation, fee/coinbase, mempool/policy and script-skip
-   integration;
-4. regtest unit/functional coverage and baseline regression comparison;
-5. wallet DB integration;
-6. proof compression and audit preparation.
+   integration (landed);
+4. regtest unit/functional coverage and baseline regression comparison (unit
+   coverage landed; functional/activation-boundary coverage pending);
+5. wallet DB integration (pending);
+6. proof compression and audit preparation (pending).
