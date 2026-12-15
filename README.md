@@ -25,7 +25,9 @@ The `pre-push` hook rejects any `v*` tag whose **tag tree** does not match the
 release commit, and rejects unsigned tags. Miner `miner-v*` tags are rejected
 here because this node repository has no miner version file; push those from
 the miner repository with its own guard. The release workflow repeats the node
-check in `tag-guard`. See `doc/release-process.md` for the one-command flow.
+check in `tag-guard`; if that node tag fails validation, the workflow's
+`tag-reject` job deletes the just-pushed tag. See `doc/release-process.md` for
+the one-command flow.
 
 ---
 
