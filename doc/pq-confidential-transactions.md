@@ -5,10 +5,10 @@ candidate zero-knowledge STARK proof, standalone proof serialization, a
 standalone v4 transaction wire prototype and validator, transaction-context/
 ML-DSA signature binding helpers, an ML-KEM-768 primitive wrapper, an isolated
 AEAD note format, an isolated v2 address/script format, an isolated
-note-key/scanning primitive, a wallet-side spend builder, and an in-memory
-UTXO-set prototype exist. No consensus activation height, `CTransaction`
-integration, persistent wallet key/address integration, or production privacy
-claim is enabled by this milestone.
+note-key/scanning primitive, a wallet-side spend builder, an in-memory UTXO-set
+prototype, and a block-body validation prototype exist. No consensus activation
+height, `CTransaction` integration, persistent wallet key/address integration,
+or production privacy claim is enabled by this milestone.
 
 ## 1. Why this exists
 
@@ -440,6 +440,13 @@ application of the same transaction. Transaction IDs are prototype SHA-256
 digests of the serialized `PQCTTX02` transaction; note ciphertexts are not
 stored in the UTXO entry.
 
+`src/pqct/block.{h,cpp}` defines `PqctBlock` (an ordered transaction body,
+without a block header) and `ValidateAndApplyBlock`. The block validator works
+on a copy of the UTXO set and commits only if every transaction applies in
+order, so intra-block double spends or a bad later transaction leave state
+unchanged. It has no coinbase/reward, difficulty, header chain, or
+`CBlock`/consensus integration.
+
 `src/pqct/tx_builder.{h,cpp}` adds a wallet-side spend builder. It takes owned
 inputs (coin, recovered amount/blinding, ML-DSA public/secret key) and
 recipient outputs (v2 address, amount, blinding, nonce), checks balance,
@@ -557,6 +564,8 @@ masked, candidate zero-knowledge STARK proof over the draft AIR:
   ML-DSA signatures.
 - `src/pqct/utxo.{h,cpp}`: in-memory UTXO set, input resolution, atomic
   validation/application, and prototype transaction IDs.
+- `src/pqct/block.{h,cpp}`: ordered block-body validation with atomic UTXO
+  application.
 - `src/pqct/tx_builder.{h,cpp}`: wallet-side transaction builder that creates
   output commitments/notes, proves the STARK, and signs inputs.
 - `src/pq/pqct_signature.{h,cpp}`: ML-DSA-65 sign/verify helpers for the
@@ -578,7 +587,8 @@ masked, candidate zero-knowledge STARK proof over the draft AIR:
   `src/test/pqct_stark_proof_tests.cpp`: field, permutation KAT, commitment,
   NTT, Merkle, transcript, FRI, AIR, context binding, ML-DSA signature
   binding, transaction codec, standalone transaction validation, in-memory
-  UTXO application, wallet-side transaction building, ML-KEM round-trip/tamper,
+  UTXO application, block-body validation, wallet-side transaction building,
+  ML-KEM round-trip/tamper,
   AEAD note encryption, note scanning, address/script encoding, and end-to-end
   STARK proof tests.
 
@@ -588,9 +598,9 @@ Not yet implemented:
   construction;
 - production parameter selection, proof-size reduction/aggregation, and
   performance work;
-- wiring the standalone v4 transaction/validator/UTXO/wallet-builder prototype
-  into `CTransaction`, the real UTXO database, mempool/consensus, and
-  activation rules;
+- wiring the standalone v4 transaction/validator/UTXO/block/wallet-builder
+  prototype into `CTransaction`, the real UTXO database, block headers,
+  coinbase/rewards, mempool/consensus, and activation rules;
 - persistent wallet note-key storage, HD/address integration, compact address
   encoding, scanning performance, nonce lifecycle, and note/address-format
   security review;

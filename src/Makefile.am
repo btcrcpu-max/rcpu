@@ -658,6 +658,8 @@ libbitcoin_consensus_a_SOURCES = \
   pqct/address.cpp \
   pqct/address.h \
   pqct/air.cpp \
+  pqct/block.cpp \
+  pqct/block.h \
   pqct/air.h \
   pqct/commitment.cpp \
   pqct/commitment.h \

@@ -5,6 +5,7 @@
 #include <pq/mlkem768/mlkem768.h>
 #include <pq/pqct_signature.h>
 #include <pqct/address.h>
+#include <pqct/block.h>
 #include <pqct/commitment.h>
 #include <pqct/merkle.h>
 #include <pqct/stark.h>
@@ -309,6 +310,44 @@ BOOST_AUTO_TEST_CASE(utxo_set_applies_once_and_is_atomic)
     pqct::PqctCoin existing;
     BOOST_CHECK(atomic.GetCoin(valid.spent[0].outpoint, existing));
     BOOST_CHECK(!atomic.AddCoin(valid.spent[0].outpoint, existing));
+}
+
+BOOST_AUTO_TEST_CASE(block_applies_atomically_and_rejects_double_spend)
+{
+    const ValidCase valid = MakeValidCase();
+    std::string error;
+
+    pqct::PqctUtxoSet utxo;
+    for (const pqct::PqctSpentOutput& spent : valid.spent) {
+        pqct::PqctCoin coin;
+        coin.commitment = spent.commitment;
+        coin.script_pubkey = spent.script_pubkey;
+        BOOST_REQUIRE(utxo.AddCoin(spent.outpoint, coin));
+    }
+
+    pqct::PqctBlock double_block;
+    double_block.transactions.push_back(valid.tx);
+    double_block.transactions.push_back(valid.tx);
+    BOOST_CHECK(!pqct::ValidateAndApplyBlock(
+        double_block, valid.chain_id, utxo, &error));
+    BOOST_CHECK(!error.empty());
+    BOOST_CHECK_EQUAL(utxo.Size(), valid.spent.size());
+
+    pqct::PqctCoin coin;
+    BOOST_CHECK(utxo.GetCoin(valid.spent[0].outpoint, coin));
+    BOOST_CHECK(utxo.GetCoin(valid.spent[1].outpoint, coin));
+
+    pqct::PqctBlock block;
+    block.transactions.push_back(valid.tx);
+    BOOST_REQUIRE(pqct::ValidateAndApplyBlock(block, valid.chain_id, utxo, &error));
+    BOOST_CHECK_EQUAL(utxo.Size(), valid.tx.outputs.size());
+
+    BOOST_CHECK(!pqct::ValidateAndApplyBlock(block, valid.chain_id, utxo, &error));
+    BOOST_CHECK_EQUAL(utxo.Size(), valid.tx.outputs.size());
+
+    pqct::PqctBlock empty;
+    BOOST_CHECK(pqct::ValidateAndApplyBlock(empty, valid.chain_id, utxo, &error));
+    BOOST_CHECK_EQUAL(utxo.Size(), valid.tx.outputs.size());
 }
 
 BOOST_AUTO_TEST_SUITE_END()
