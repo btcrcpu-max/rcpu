@@ -264,6 +264,31 @@ The current constants (extension factor 64, degree factor 8, 44 FRI queries,
 64 spot checks) are prototype parameters and have not been independently
 audited. The proof is not yet serialized for the wire format.
 
+### 4.3 Zero-knowledge plan (not implemented)
+
+The current STARK is not zero-knowledge. The planned masking approach is:
+
+- add an independent random polynomial `r_j` to every private trace column:
+  `f'_j(x) = f_j(x) + Z_T(x) * r_j(x)`, where `Z_T(x) = x^T - 1`.
+  The values on the trace domain are unchanged, but the coset evaluations and
+  FRI/spot openings no longer reveal witness values;
+- mask the prefix accumulator with `Z_T * r_prefix`, and set the boundary
+  auxiliary polynomial to `B'(x) = (prefix'(x) - I(x)) / Q(x)`. Because `Q`
+  divides `Z_T`, this is a polynomial and preserves the boundary identity. The
+  mask degree must be included in the degree budget;
+- keep the public selectors and commitments public (they are not secret), and
+  leave the well-formed public values untouched;
+- recompute the constraint combination and quotient from the masked trace, and
+  increase the FRI degree bound and evaluation domain to cover the mask degree;
+- check whether the quotient needs its own randomizer or whether the trace
+  masks already provide sufficient hiding under the chosen degree budget;
+- use fresh randomness for every proof and treat the randomizer lifecycle as
+  part of the wallet/prover security model.
+
+This is a design sketch, not an audited zero-knowledge construction. The
+masking degree, FRI parameters, and prover randomness must be fixed and
+reviewed before a privacy claim.
+
 ## 5. Transaction and signature binding (planned)
 
 The planned PQ CT transaction version is **v4**, distinct from the legacy
