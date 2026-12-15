@@ -46,6 +46,44 @@ void SetError(std::string* error, const char* message)
     }
 }
 
+bool CheckSpendKeyPair(const PqctWalletKey& key)
+{
+    static constexpr unsigned char SELFCHECK_MESSAGE[] = "RCPU-PQCT-WALLET-SPEND-SELFCHECK";
+    static constexpr unsigned char SELFCHECK_CONTEXT[] = "RCPU-PQCT-WALLET-SELFCHECK-v1";
+    std::vector<unsigned char> signature(pq::MLDSA65_SIGNATURE_SIZE, 0);
+    size_t signature_size = 0;
+    const bool signed_ok = PQCLEAN_MLDSA65_CLEAN_crypto_sign_signature_ctx(
+        signature.data(), &signature_size,
+        SELFCHECK_MESSAGE, sizeof(SELFCHECK_MESSAGE) - 1,
+        SELFCHECK_CONTEXT, sizeof(SELFCHECK_CONTEXT) - 1,
+        key.spend_secret_key.data()) == 0 &&
+        signature_size == signature.size();
+    const bool verified = signed_ok && pq::VerifyMLDSA65(
+        Span<const unsigned char>{key.spend_public_key.data(), key.spend_public_key.size()},
+        Span<const unsigned char>{signature.data(), signature.size()},
+        Span<const unsigned char>{SELFCHECK_MESSAGE, sizeof(SELFCHECK_MESSAGE) - 1},
+        Span<const unsigned char>{SELFCHECK_CONTEXT, sizeof(SELFCHECK_CONTEXT) - 1});
+    memory_cleanse(signature.data(), signature.size());
+    return verified;
+}
+
+bool CheckNoteKeyPair(const PqctWalletKey& key)
+{
+    std::vector<unsigned char> ciphertext;
+    std::vector<unsigned char> shared_secret;
+    std::vector<unsigned char> recovered;
+    if (!pq::MLKEM768Encapsulate(key.note_key.public_key, ciphertext, shared_secret) ||
+        !pq::MLKEM768Decapsulate(ciphertext, key.note_key.secret_key, recovered)) {
+        if (!shared_secret.empty()) memory_cleanse(shared_secret.data(), shared_secret.size());
+        if (!recovered.empty()) memory_cleanse(recovered.data(), recovered.size());
+        return false;
+    }
+    const bool matches = shared_secret == recovered;
+    if (!shared_secret.empty()) memory_cleanse(shared_secret.data(), shared_secret.size());
+    if (!recovered.empty()) memory_cleanse(recovered.data(), recovered.size());
+    return matches;
+}
+
 } // namespace
 
 bool GeneratePqctWalletKey(PqctWalletKey& key)
@@ -86,7 +124,10 @@ bool IsValidPqctWalletKey(const PqctWalletKey& key)
         spend_hash != key.address.spend_key_hash) {
         return false;
     }
-    return key.address.note_public_key == key.note_key.public_key;
+    if (key.address.note_public_key != key.note_key.public_key) {
+        return false;
+    }
+    return CheckSpendKeyPair(key) && CheckNoteKeyPair(key);
 }
 
 bool SerializePqctWalletKey(const PqctWalletKey& key,

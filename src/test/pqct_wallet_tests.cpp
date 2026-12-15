@@ -466,6 +466,14 @@ BOOST_AUTO_TEST_CASE(wallet_key_bundle_generation_and_validation)
     auto bad_address = key;
     bad_address.address.spend_key_hash[0] ^= 0x01;
     BOOST_CHECK(!pqct::IsValidPqctWalletKey(bad_address));
+
+    auto bad_spend_secret = key;
+    bad_spend_secret.spend_secret_key[0] ^= 0x01;
+    BOOST_CHECK(!pqct::IsValidPqctWalletKey(bad_spend_secret));
+
+    auto bad_note_secret = key;
+    bad_note_secret.note_key.secret_key[0] ^= 0x01;
+    BOOST_CHECK(!pqct::IsValidPqctWalletKey(bad_note_secret));
 }
 
 BOOST_AUTO_TEST_SUITE_END()

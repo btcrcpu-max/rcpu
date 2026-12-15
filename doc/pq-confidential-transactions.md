@@ -485,7 +485,9 @@ nonces. The builder is not connected to a persistent wallet or
 
 `src/pqct/wallet_key.{h,cpp}` adds a `PqctWalletKey` containing an ML-DSA-65
 spending key pair, an ML-KEM-768 note key pair, and the derived v2 receive
-address. `GeneratePqctWalletKey` and validation are implemented. A checked
+address. `GeneratePqctWalletKey` and validation are implemented; validation
+also self-checks the ML-DSA spend key pair with sign/verify and the ML-KEM note
+key pair with encapsulate/decapsulate. A checked
 plaintext serialization (`PQCTWKEY`, 10,866 bytes) is also implemented; it
 contains secret key material, so persistent storage must encrypt it first.
 `SealPqctWalletKey`/`OpenPqctWalletKey` provide an AEAD-sealed record
@@ -649,7 +651,7 @@ masked, candidate zero-knowledge STARK proof over the draft AIR:
   atomic v4 transaction-set application, and rejection, standalone transaction
   validation, in-memory UTXO application,
   block-body validation, wallet-side transaction building,
-  wallet key generation/serialization/sealing, password-file encryption and write/read, ML-KEM round-trip/tamper, AEAD note encryption,
+  wallet key generation/self-check/serialization/sealing, password-file encryption and write/read, ML-KEM round-trip/tamper, AEAD note encryption,
   script-prefiltered note scanning, address/script encoding and address text,
   and end-to-end STARK proof tests.
 
@@ -668,10 +670,23 @@ Not yet implemented:
 - consensus activation and mempool policy;
 - independent audit.
 
-The implementation is deliberately not wired into transaction validation,
-policy, wallet, or consensus. The current milestone exit condition is a
-passing end-to-end masked STARK proof test; it is not a claim that PQ CT is
-usable or that the masking construction is an audited private proof.
+The implementation remains isolated from RCPU's active transaction validation,
+policy, wallet database, and consensus. The current isolated harness compiles
+and passes 71 test cases, including full proof generation/verification, wallet
+key-file encryption, CTransaction v4 parsing/validation, and atomic UTXO
+application. `CheckTransaction` still rejects v4, and a full RCPU
+autotools/MSVC build has not been run in this environment. This is not a claim
+that PQ CT is usable or that the masking construction is an audited private
+proof.
+
+The next milestone should:
+
+1. audit the Goldilocks/Poseidon2/STARK parameters and reduce the 381,768-byte
+   proof;
+2. replace the opaque v4 wrapper with the final field-level transaction,
+   coinbase/reward, UTXO-database, mempool, and activation-gate design;
+3. integrate the wallet key bundle into the RCPU wallet database/master-key
+   flow, HD derivation, and compact address/key-directory representation.
 
 ## 9. References
 
