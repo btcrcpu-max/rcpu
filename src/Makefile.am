@@ -688,6 +688,8 @@ libbitcoin_consensus_a_SOURCES = \
   pqct/transcript.h \
   pqct/transaction.cpp \
   pqct/transaction.h \
+  pqct/tx_builder.cpp \
+  pqct/tx_builder.h \
   pqct/tx_context.cpp \
   pqct/tx_context.h \
   pqct/tx_validation.cpp \

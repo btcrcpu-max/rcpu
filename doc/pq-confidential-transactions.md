@@ -5,10 +5,10 @@ candidate zero-knowledge STARK proof, standalone proof serialization, a
 standalone v4 transaction wire prototype and validator, transaction-context/
 ML-DSA signature binding helpers, an ML-KEM-768 primitive wrapper, an isolated
 AEAD note format, an isolated v2 address/script format, an isolated
-note-key/scanning primitive, and an in-memory UTXO-set prototype exist. No
-consensus activation height, `CTransaction` integration, persistent wallet
-key/address integration, or production privacy claim is enabled by this
-milestone.
+note-key/scanning primitive, a wallet-side spend builder, and an in-memory
+UTXO-set prototype exist. No consensus activation height, `CTransaction`
+integration, persistent wallet key/address integration, or production privacy
+claim is enabled by this milestone.
 
 ## 1. Why this exists
 
@@ -397,7 +397,8 @@ transaction/signature helper wired into the RCPU `CTransaction` validation path.
 The standalone prototype validator in `src/pqct/tx_validation.{h,cpp}` does call
 the proof and ML-DSA helpers; it is described below. Output scripts have a v2
 PQ CT address format; note ciphertexts have a v1 ML-KEM/AEAD format described
-in section 6, but wallet key management and scanning are not wired.
+in section 6, but persistent wallet key management and RCPU wallet integration
+are not wired.
 
 `src/pqct/address.{h,cpp}` defines the v2 receive address and output script. An
 address carries a SHA-256 hash of the ML-DSA-65 spending public key and the
@@ -438,6 +439,15 @@ new outputs. It also detects missing coins, duplicate insertions, and repeated
 application of the same transaction. Transaction IDs are prototype SHA-256
 digests of the serialized `PQCTTX02` transaction; note ciphertexts are not
 stored in the UTXO entry.
+
+`src/pqct/tx_builder.{h,cpp}` adds a wallet-side spend builder. It takes owned
+inputs (coin, recovered amount/blinding, ML-DSA public/secret key) and
+recipient outputs (v2 address, amount, blinding, nonce), checks balance,
+commitments, input-script/public-key agreement, and duplicate output nonces,
+encrypts the output notes, proves the STARK, and signs each input. The caller
+must supply a fresh proof seed, independent output blinds, and unique output
+nonces. The builder is not connected to a persistent wallet or
+`CTransaction` yet.
 
 The ML-DSA signature is verified natively per input. Aggregating STARK proofs
 does not aggregate ML-DSA verification; that cost remains linear in the number
@@ -547,6 +557,8 @@ masked, candidate zero-knowledge STARK proof over the draft AIR:
   ML-DSA signatures.
 - `src/pqct/utxo.{h,cpp}`: in-memory UTXO set, input resolution, atomic
   validation/application, and prototype transaction IDs.
+- `src/pqct/tx_builder.{h,cpp}`: wallet-side transaction builder that creates
+  output commitments/notes, proves the STARK, and signs inputs.
 - `src/pq/pqct_signature.{h,cpp}`: ML-DSA-65 sign/verify helpers for the
   per-input PQ CT signature message.
 - `src/pq/mlkem768`: vendored PQClean ML-KEM-768 plus the RCPU keygen,
@@ -561,12 +573,14 @@ masked, candidate zero-knowledge STARK proof over the draft AIR:
   `src/test/pqct_air_tests.cpp`, `src/test/pqct_context_tests.cpp`,
   `src/test/pqct_transaction_tests.cpp`, `src/test/pqct_tx_validation_tests.cpp`,
   `src/test/pq_mlkem_tests.cpp`, `src/test/pqct_note_tests.cpp`,
-  `src/test/pqct_wallet_tests.cpp`, `src/test/pqct_address_tests.cpp`, and
+  `src/test/pqct_wallet_tests.cpp`, `src/test/pqct_address_tests.cpp`,
+  `src/test/pqct_builder_tests.cpp`, and
   `src/test/pqct_stark_proof_tests.cpp`: field, permutation KAT, commitment,
   NTT, Merkle, transcript, FRI, AIR, context binding, ML-DSA signature
   binding, transaction codec, standalone transaction validation, in-memory
-  UTXO application, ML-KEM round-trip/tamper, AEAD note encryption, note
-  scanning, address/script encoding, and end-to-end STARK proof tests.
+  UTXO application, wallet-side transaction building, ML-KEM round-trip/tamper,
+  AEAD note encryption, note scanning, address/script encoding, and end-to-end
+  STARK proof tests.
 
 Not yet implemented:
 
@@ -574,9 +588,9 @@ Not yet implemented:
   construction;
 - production parameter selection, proof-size reduction/aggregation, and
   performance work;
-- wiring the standalone v4 transaction/validator/UTXO prototype into
-  `CTransaction`, the real UTXO database, mempool/consensus, and activation
-  rules;
+- wiring the standalone v4 transaction/validator/UTXO/wallet-builder prototype
+  into `CTransaction`, the real UTXO database, mempool/consensus, and
+  activation rules;
 - persistent wallet note-key storage, HD/address integration, compact address
   encoding, scanning performance, nonce lifecycle, and note/address-format
   security review;
