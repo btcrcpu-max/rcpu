@@ -200,16 +200,16 @@ transaction and must not bypass the existing per-peer budget.
 Add `Consensus::Params::nPQCTActivationHeight`, defaulting to `INT_MAX`.
 Proposed height schedule:
 
-| Network | PQ CT activation |
+| Network | PQ activation / CT sunset / PQ CT activation |
 |---|---:|
-| mainnet | 150000 |
-| testnet | 50000 |
-| regtest | 1000 |
+| mainnet | 40000 |
+| testnet | 35000 |
+| regtest | 500 |
 
-The activation is after the existing ECDSA-sunset heights (145120/45000/600),
-so version-4 transactions use the already-active ML-DSA PQ spend environment.
-All nodes must upgrade before the activation height. Old nodes cannot parse
-version-4 transactions and will reject blocks containing them; this is a
+PQ CT v4 activates at the existing PQ/CT-sunset heights. ML-DSA is available
+at the same height; v4 uses ML-DSA and does not depend on the later ECDSA
+sunset. All nodes must upgrade before the activation height. Old nodes cannot
+parse version-4 transactions and will reject blocks containing them; this is a
 coordinated hard fork, not a soft fork. Upgraded nodes need no reindex because
 the UTXO record shape is unchanged.
 
