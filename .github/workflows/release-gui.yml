@@ -40,6 +40,11 @@ jobs:
             echo "::notice::'$tag' is not a node release tag (expected vX.Y.Z with minor >= 1); skipping node builds. Miner releases use miner-v*."
           fi
           echo "ok=$ok" >> "$GITHUB_OUTPUT"
+      - name: Verify release version files
+        if: github.event_name == 'push' && steps.check.outputs.ok == 'true'
+        shell: bash
+        run: bash contrib/release_preflight.sh "${GITHUB_REF_NAME}"
+
       - name: Verify signed release tag
         if: github.event_name == 'push' && steps.check.outputs.ok == 'true'
         shell: bash
