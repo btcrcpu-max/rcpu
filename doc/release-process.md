@@ -38,8 +38,8 @@ On failure the script deletes the local tag and rolls back the release commit.
 
 The pre-push hook re-runs the same tag-tree preflight and verifies the
 signature, so a tag whose version files disagree with the tag is rejected
-before it reaches GitHub. The release workflow runs the preflight in
-`tag-guard`, before Linux and Windows builds.
+before it reaches GitHub. Both Release Full and Release GUI run the preflight
+in `tag-guard`, before Linux/Windows/AppImage builds.
 
 Preflight requires all of:
 
