@@ -1,9 +1,9 @@
 # Post-quantum Confidential Transactions (PQ CT) on RCPU
 
-Status: **research prototype**. This document is the working design for the
-replacement confidential-transaction path. No consensus activation height,
-transaction serialization, wallet support, or STARK verification is enabled by
-this first milestone.
+Status: **research prototype**. The isolated cryptographic foundation, a masked
+candidate zero-knowledge STARK proof, and standalone proof serialization exist.
+No consensus activation height, v4 transaction wire format, wallet support, or
+production privacy claim is enabled by this milestone.
 
 ## 1. Why this exists
 
@@ -215,8 +215,9 @@ candidate zero-knowledge masking. Work still required for this layout:
 
 - independent zero-knowledge analysis and audit of the masking construction;
 - production parameter selection and audit;
-- proof/wire serialization;
-- performance optimization of the wide-row layout (317 private columns).
+- v4 transaction/wire integration (standalone proof serialization exists);
+- performance and proof-size optimization of the wide-row layout (317 private
+  columns).
 
 The wide-row width is a prototype choice. If proving time or proof size become
 the bottleneck, the hash states can be split across rows later without
@@ -402,7 +403,8 @@ masked, candidate zero-knowledge STARK proof over the draft AIR:
 
 Not yet implemented:
 
-- proof serialization for the wire format;
+- v4 transaction/wire format integration (standalone `PQCTSTK1` proof
+  serialization exists and is tested);
 - formal zero-knowledge analysis and independent audit of the masking
   construction;
 - production parameter selection, proof-size reduction/aggregation,
