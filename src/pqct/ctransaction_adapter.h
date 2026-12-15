@@ -6,6 +6,7 @@
 
 #include <pqct/transaction.h>
 #include <pqct/tx_validation.h>
+#include <pqct/utxo.h>
 #include <primitives/transaction.h>
 
 #include <string>
@@ -28,6 +29,12 @@ bool ValidatePqctCTransaction(const CTransaction& tx,
                               const Hash256& chain_id,
                               const std::vector<PqctSpentOutput>& spent_outputs,
                               std::string* error = nullptr);
+
+/** Validate a v4 wrapper and atomically apply it to a PQ CT UTXO set. */
+bool ValidateAndApplyPqctCTransaction(const CTransaction& tx,
+                                      const Hash256& chain_id,
+                                      PqctUtxoSet& utxo,
+                                      std::string* error = nullptr);
 
 } // namespace pqct
 

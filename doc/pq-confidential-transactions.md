@@ -8,8 +8,9 @@ AEAD note format, an isolated v2 address/script format, an isolated
 note-key/scanning primitive, an in-memory wallet key bundle, a wallet-side
 spend builder, an in-memory UTXO-set prototype, and a block-body validation
 prototype exist. A provisional `CTransaction` v4 wrapper now carries a
-serialized `PQCTTX02` payload, with a wrap/parse/validate adapter, but
-`CheckTransaction` still rejects v4; no consensus activation height, final
+serialized `PQCTTX02` payload, with wrap/parse/validate and in-memory
+UTXO-application adapters, but `CheckTransaction` still rejects v4; no
+consensus activation height, final
 field-level `CTransaction` integration, persistent wallet key/address
 integration, or production privacy claim is enabled by this milestone.
 
@@ -415,8 +416,10 @@ design.
 validator: `WrapPqctTransaction`, `ParsePqctCTransaction`, and
 `ValidatePqctCTransaction`. Parsing checks version 4, empty legacy
 `vin`/`vout`, payload framing, payload shape, and wrapper/payload lock-time
-equality; validation then calls `ValidatePqctTransaction`. `CheckTransaction`
-still rejects v4, so this adapter is not yet on a consensus path.
+equality; validation then calls `ValidatePqctTransaction`.
+`ValidateAndApplyPqctCTransaction` also atomically applies an encoded
+transaction to the in-memory `PqctUtxoSet`. `CheckTransaction` still rejects
+v4, so this adapter is not yet on a consensus path.
 
 `src/pqct/address.{h,cpp}` defines the v2 receive address and output script. An
 address carries a SHA-256 hash of the ML-DSA-65 spending public key and the
@@ -591,7 +594,7 @@ masked, candidate zero-knowledge STARK proof over the draft AIR:
 - `src/primitives/transaction.{h,cpp}`: provisional `CTransaction` v4 opaque
   PQ CT wrapper; consensus still rejects v4 in `CheckTransaction`.
 - `src/pqct/ctransaction_adapter.{h,cpp}`: wrap/parse/validate bridge between
-  the v4 wrapper and the standalone validator.
+  the v4 wrapper, the standalone validator, and the in-memory PQ CT UTXO set.
 - `src/pqct/tx_builder.{h,cpp}`: wallet-side transaction builder that creates
   output commitments/notes, proves the STARK, and signs inputs.
 - `src/pqct/wallet_key.{h,cpp}`: in-memory ML-DSA/ML-KEM wallet key bundle and
@@ -616,7 +619,8 @@ masked, candidate zero-knowledge STARK proof over the draft AIR:
   `src/test/pqct_stark_proof_tests.cpp`: field, permutation KAT, commitment,
   NTT, Merkle, transcript, FRI, AIR, context binding, ML-DSA signature
   binding, transaction codec, `CTransaction` v4 wrapper serialization,
-  adapter wrap/parse, and rejection, standalone transaction validation, in-memory UTXO application,
+  adapter wrap/parse/validation, v4 UTXO application, and rejection,
+  standalone transaction validation, in-memory UTXO application,
   block-body validation, wallet-side transaction building,
   wallet key generation, ML-KEM round-trip/tamper, AEAD note encryption,
   script-prefiltered note scanning, address/script encoding, and end-to-end

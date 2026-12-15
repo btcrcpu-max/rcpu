@@ -7,6 +7,7 @@
 #include <pqct/address.h>
 #include <pqct/block.h>
 #include <pqct/commitment.h>
+#include <pqct/ctransaction_adapter.h>
 #include <pqct/merkle.h>
 #include <pqct/stark.h>
 #include <pqct/stark_serialize.h>
@@ -14,6 +15,7 @@
 #include <pqct/transaction.h>
 #include <pqct/tx_validation.h>
 #include <pqct/utxo.h>
+#include <primitives/transaction.h>
 
 extern "C" {
 #include <pq/mldsa65/api.h>
@@ -310,6 +312,31 @@ BOOST_AUTO_TEST_CASE(utxo_set_applies_once_and_is_atomic)
     pqct::PqctCoin existing;
     BOOST_CHECK(atomic.GetCoin(valid.spent[0].outpoint, existing));
     BOOST_CHECK(!atomic.AddCoin(valid.spent[0].outpoint, existing));
+}
+
+BOOST_AUTO_TEST_CASE(ctransaction_v4_validates_and_applies_to_utxo)
+{
+    const ValidCase valid = MakeValidCase();
+    std::string error;
+
+    CMutableTransaction wrapped;
+    BOOST_REQUIRE(pqct::WrapPqctTransaction(valid.tx, wrapped, &error));
+    const CTransaction tx(wrapped);
+    BOOST_CHECK(pqct::ValidatePqctCTransaction(tx, valid.chain_id, valid.spent, &error));
+
+    pqct::PqctUtxoSet utxo;
+    for (const pqct::PqctSpentOutput& spent : valid.spent) {
+        pqct::PqctCoin coin;
+        coin.commitment = spent.commitment;
+        coin.script_pubkey = spent.script_pubkey;
+        BOOST_REQUIRE(utxo.AddCoin(spent.outpoint, coin));
+    }
+    BOOST_REQUIRE(pqct::ValidateAndApplyPqctCTransaction(tx, valid.chain_id, utxo, &error));
+    BOOST_CHECK_EQUAL(utxo.Size(), valid.tx.outputs.size());
+
+    // A second application must fail and leave the post-state unchanged.
+    BOOST_CHECK(!pqct::ValidateAndApplyPqctCTransaction(tx, valid.chain_id, utxo, &error));
+    BOOST_CHECK_EQUAL(utxo.Size(), valid.tx.outputs.size());
 }
 
 BOOST_AUTO_TEST_CASE(block_applies_atomically_and_rejects_double_spend)

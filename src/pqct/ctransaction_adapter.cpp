@@ -97,4 +97,16 @@ bool ValidatePqctCTransaction(const CTransaction& tx,
     return ValidatePqctTransaction(inner, chain_id, spent_outputs, error);
 }
 
+bool ValidateAndApplyPqctCTransaction(const CTransaction& tx,
+                                      const Hash256& chain_id,
+                                      PqctUtxoSet& utxo,
+                                      std::string* error)
+{
+    PqctTransaction inner;
+    if (!ParsePqctCTransaction(tx, inner, error)) {
+        return false;
+    }
+    return utxo.ValidateAndApply(inner, chain_id, error);
+}
+
 } // namespace pqct
