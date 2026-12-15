@@ -115,12 +115,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
-          curl --fail --silent --show-error \
+          # Deleting an already-deleted tag is success for this cleanup job.
+          code=$(curl --silent --show-error -o /dev/null -w '%{http_code}' \
             -X DELETE \
             -H "Authorization: Bearer ${GH_TOKEN}" \
             -H "Accept: application/vnd.github+json" \
             -H "User-Agent: rcpu-release-guard" \
-            "https://api.github.com/repos/${GITHUB_REPOSITORY}/git/refs/tags/${TAG}"
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/git/refs/tags/${TAG}")
+          if [[ "$code" != "204" && "$code" != "404" ]]; then
+            echo "tag-reject: unexpected HTTP ${code}" >&2
+            exit 1
+          fi
 
   build-randomx-linux:
     needs: tag-guard
