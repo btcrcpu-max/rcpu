@@ -54,7 +54,7 @@ BOOST_AUTO_TEST_CASE(stark_proof_accepts_valid_statement)
     pqct::PqctStarkProof proof;
     BOOST_REQUIRE(pqct::ProvePqctStark(fixture.statement, fixture.witness, seed_a, proof));
     BOOST_CHECK_EQUAL(proof.trace_length, 128U);
-    BOOST_CHECK_EQUAL(proof.spots.size(), 64U);
+    BOOST_CHECK_EQUAL(proof.queries.size(), 44U);
     BOOST_CHECK(pqct::VerifyPqctStark(fixture.statement, proof));
 
     pqct::PqctStarkProof second;
@@ -176,27 +176,27 @@ BOOST_AUTO_TEST_CASE(stark_proof_rejects_mutations)
     }
     {
         auto bad = proof;
-        bad.spots[0].trace_here[0] += pqct::Goldilocks::FromU64(1);
+        bad.queries[0].trace_here[0] += pqct::Goldilocks::FromU64(1);
         BOOST_CHECK(!pqct::VerifyPqctStark(fixture.statement, bad));
     }
     {
         auto bad = proof;
-        bad.spots[0].trace_next[0] += pqct::Goldilocks::FromU64(1);
+        bad.queries[0].trace_next[0] += pqct::Goldilocks::FromU64(1);
         BOOST_CHECK(!pqct::VerifyPqctStark(fixture.statement, bad));
     }
     {
         auto bad = proof;
-        bad.spots[0].quotient += pqct::Goldilocks::FromU64(1);
+        bad.queries[0].quotient += pqct::Goldilocks::FromU64(1);
         BOOST_CHECK(!pqct::VerifyPqctStark(fixture.statement, bad));
     }
     {
         auto bad = proof;
-        bad.spots[0].l_value += pqct::Goldilocks::FromU64(1);
+        bad.fri.queries[0].layers[0].first += pqct::Goldilocks::FromU64(1);
         BOOST_CHECK(!pqct::VerifyPqctStark(fixture.statement, bad));
     }
     {
         auto bad = proof;
-        bad.spots[0].index ^= 1;
+        bad.queries[0].index ^= 1;
         BOOST_CHECK(!pqct::VerifyPqctStark(fixture.statement, bad));
     }
     {

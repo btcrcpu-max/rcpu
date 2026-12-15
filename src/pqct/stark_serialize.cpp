@@ -12,12 +12,12 @@
 namespace pqct {
 namespace {
 
-static constexpr unsigned char MAGIC[8] = {'P', 'Q', 'C', 'T', 'S', 'T', 'K', '1'};
+static constexpr unsigned char MAGIC[8] = {'P', 'Q', 'C', 'T', 'S', 'T', 'K', '2'};
 
 static constexpr size_t MAX_PROOF_BYTES = 8 * 1024 * 1024;
 static constexpr size_t MAX_TRACE_LENGTH = size_t{1} << 20;
 static constexpr size_t MAX_TRACE_VECTOR = 1024;
-static constexpr size_t MAX_SPOT_COUNT = 1024;
+static constexpr size_t MAX_STARK_QUERY_COUNT = 1024;
 static constexpr size_t MAX_PATH_LENGTH = 64;
 static constexpr size_t MAX_FRI_ROOTS = 128;
 static constexpr size_t MAX_FRI_QUERIES = 4096;
@@ -188,17 +188,15 @@ std::vector<unsigned char> SerializePqctStarkProof(const PqctStarkProof& proof)
     writer.Hash(proof.quotient_root);
     writer.Hash(proof.l_root);
 
-    writer.U32(static_cast<uint32_t>(proof.spots.size()));
-    for (const PqctStarkSpot& spot : proof.spots) {
-        writer.U64(static_cast<uint64_t>(spot.index));
-        writer.Fields(spot.trace_here);
-        writer.Path(spot.trace_here_path);
-        writer.Fields(spot.trace_next);
-        writer.Path(spot.trace_next_path);
-        writer.Field(spot.quotient);
-        writer.Path(spot.quotient_path);
-        writer.Field(spot.l_value);
-        writer.Path(spot.l_path);
+    writer.U32(static_cast<uint32_t>(proof.queries.size()));
+    for (const PqctStarkQuery& query : proof.queries) {
+        writer.U64(static_cast<uint64_t>(query.index));
+        writer.Fields(query.trace_here);
+        writer.Path(query.trace_here_path);
+        writer.Fields(query.trace_next);
+        writer.Path(query.trace_next_path);
+        writer.Field(query.quotient);
+        writer.Path(query.quotient_path);
     }
 
     writer.U64(static_cast<uint64_t>(proof.fri.domain_size));
@@ -246,25 +244,23 @@ bool DeserializePqctStarkProof(const unsigned char* data, size_t len, PqctStarkP
         return false;
     }
 
-    uint32_t spot_count = 0;
-    if (!reader.U32(spot_count) || spot_count > MAX_SPOT_COUNT) {
+    uint32_t stark_query_count = 0;
+    if (!reader.U32(stark_query_count) || stark_query_count > MAX_STARK_QUERY_COUNT) {
         return false;
     }
-    result.spots.resize(spot_count);
-    for (PqctStarkSpot& spot : result.spots) {
+    result.queries.resize(stark_query_count);
+    for (PqctStarkQuery& query : result.queries) {
         uint64_t index = 0;
         if (!reader.U64(index) || index > std::numeric_limits<size_t>::max()) {
             return false;
         }
-        spot.index = static_cast<size_t>(index);
-        if (!reader.Fields(spot.trace_here, MAX_TRACE_VECTOR) ||
-            !reader.Path(spot.trace_here_path) ||
-            !reader.Fields(spot.trace_next, MAX_TRACE_VECTOR) ||
-            !reader.Path(spot.trace_next_path) ||
-            !reader.Field(spot.quotient) ||
-            !reader.Path(spot.quotient_path) ||
-            !reader.Field(spot.l_value) ||
-            !reader.Path(spot.l_path)) {
+        query.index = static_cast<size_t>(index);
+        if (!reader.Fields(query.trace_here, MAX_TRACE_VECTOR) ||
+            !reader.Path(query.trace_here_path) ||
+            !reader.Fields(query.trace_next, MAX_TRACE_VECTOR) ||
+            !reader.Path(query.trace_next_path) ||
+            !reader.Field(query.quotient) ||
+            !reader.Path(query.quotient_path)) {
             return false;
         }
     }

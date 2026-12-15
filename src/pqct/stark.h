@@ -13,7 +13,7 @@
 
 namespace pqct {
 
-struct PqctStarkSpot {
+struct PqctStarkQuery {
     size_t index{0};
     std::vector<Goldilocks> trace_here;
     std::vector<Hash256> trace_here_path;
@@ -21,8 +21,6 @@ struct PqctStarkSpot {
     std::vector<Hash256> trace_next_path;
     Goldilocks quotient{};
     std::vector<Hash256> quotient_path;
-    Goldilocks l_value{};
-    std::vector<Hash256> l_path;
 };
 
 /**
@@ -40,7 +38,7 @@ struct PqctStarkProof {
     Hash256 trace_root{};
     Hash256 quotient_root{};
     Hash256 l_root{};
-    std::vector<PqctStarkSpot> spots;
+    std::vector<PqctStarkQuery> queries;
     FriProof fri;
 };
 

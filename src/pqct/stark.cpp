@@ -9,7 +9,6 @@
 #include <pqct/poseidon2.h>
 #include <pqct/transcript.h>
 
-#include <algorithm>
 #include <array>
 #include <cassert>
 #include <cstdint>
@@ -40,7 +39,6 @@ static constexpr size_t STARK_CONSTRAINT_COUNT =
 
 static constexpr size_t STARK_EXTENSION_FACTOR = 128;
 static constexpr size_t STARK_FRI_DEGREE_FACTOR = 16;
-static constexpr size_t STARK_SPOT_CHECKS = 64;
 static constexpr size_t STARK_FRI_QUERIES = 44;
 static constexpr size_t STARK_MIN_TRACE_LENGTH = 128;
 static constexpr size_t STARK_MASK_DEGREE = 128;
@@ -51,7 +49,6 @@ static constexpr const char* STARK_TRANSCRIPT_DOMAIN = "pqct-stark-v1";
 static constexpr const char* STARK_FRI_DOMAIN = "pqct-stark-fri-v1";
 static constexpr const char* STARK_WEIGHT_LABEL = "pqct-stark-constraint-v1";
 static constexpr const char* STARK_LINCOMB_LABEL = "pqct-stark-lincomb-v1";
-static constexpr const char* STARK_SPOT_LABEL = "pqct-stark-spot-v1";
 static constexpr const char* STARK_MASK_DOMAIN = "pqct-stark-mask-v1";
 static constexpr const char* STARK_MASK_LABEL = "pqct-stark-mask-field-v1";
 static constexpr const char* STARK_QUOTIENT_MASK_LABEL = "pqct-stark-quotient-mask-v1";
@@ -238,23 +235,6 @@ std::vector<PublicAtPoint> EvaluatePublicOnCoset(const PublicData& data, size_t 
         }
     }
     return result;
-}
-
-std::vector<size_t> GenerateDistinctIndices(Transcript& transcript,
-                                            size_t bound,
-                                            size_t count,
-                                            const char* label)
-{
-    assert(count <= bound);
-    std::vector<size_t> indices;
-    indices.reserve(count);
-    while (indices.size() < count) {
-        const size_t candidate = static_cast<size_t>(transcript.SqueezeU64(label) % bound);
-        if (std::find(indices.begin(), indices.end(), candidate) == indices.end()) {
-            indices.push_back(candidate);
-        }
-    }
-    return indices;
 }
 
 Goldilocks EvaluateConstraints(const TraceRow& current,
@@ -511,36 +491,33 @@ bool ProvePqctStark(const PqctStatement& statement,
     const Hash256 l_root = l_tree.Root();
     transcript.Absorb(l_root);
 
-    const std::vector<size_t> spot_indices =
-        GenerateDistinctIndices(transcript, domain_size, STARK_SPOT_CHECKS, STARK_SPOT_LABEL);
-
     proof = PqctStarkProof{};
     proof.trace_length = trace_length;
     proof.trace_root = trace_root;
     proof.quotient_root = quotient_root;
     proof.l_root = l_root;
-    proof.spots.reserve(spot_indices.size());
-    for (const size_t index : spot_indices) {
-        const size_t next = (index + row_stride) % domain_size;
-        PqctStarkSpot spot;
-        spot.index = index;
-        spot.trace_here = SerializeTraceRow(rows[index]);
-        spot.trace_next = SerializeTraceRow(rows[next]);
-        bool opened = trace_tree.Open(index, spot.trace_here_path);
-        opened = opened && trace_tree.Open(next, spot.trace_next_path);
-        spot.quotient = quotient[index];
-        opened = opened && quotient_tree.Open(index, spot.quotient_path);
-        spot.l_value = l_values[index];
-        opened = opened && l_tree.Open(index, spot.l_path);
-        if (!opened) {
-            return false;
-        }
-        proof.spots.push_back(std::move(spot));
-    }
 
     proof.fri = FriProve(l_values, degree_bound, STARK_FRI_QUERIES, STARK_FRI_DOMAIN);
     if (proof.fri.roots.empty() || proof.fri.roots[0] != l_root) {
         return false;
+    }
+
+    proof.queries.reserve(proof.fri.queries.size());
+    for (const FriQueryProof& fri_query : proof.fri.queries) {
+        const size_t index = fri_query.index;
+        const size_t next = (index + row_stride) % domain_size;
+        PqctStarkQuery query;
+        query.index = index;
+        query.trace_here = SerializeTraceRow(rows[index]);
+        query.trace_next = SerializeTraceRow(rows[next]);
+        bool opened = trace_tree.Open(index, query.trace_here_path);
+        opened = opened && trace_tree.Open(next, query.trace_next_path);
+        query.quotient = quotient[index];
+        opened = opened && quotient_tree.Open(index, query.quotient_path);
+        if (!opened) {
+            return false;
+        }
+        proof.queries.push_back(std::move(query));
     }
     return true;
 }
@@ -593,9 +570,7 @@ bool VerifyPqctStark(const PqctStatement& statement, const PqctStarkProof& proof
         return false;
     }
 
-    const std::vector<size_t> spot_indices =
-        GenerateDistinctIndices(transcript, domain_size, STARK_SPOT_CHECKS, STARK_SPOT_LABEL);
-    if (proof.spots.size() != spot_indices.size()) {
+    if (proof.queries.size() != proof.fri.queries.size()) {
         return false;
     }
 
@@ -607,42 +582,43 @@ bool VerifyPqctStark(const PqctStatement& statement, const PqctStarkProof& proof
     const Goldilocks fee = Goldilocks::FromU64(statement.fee);
     const Goldilocks inv_boundary_denominator = (x_boundary - Goldilocks::FromU64(1)).Inverse();
 
-    for (size_t spot_number = 0; spot_number < proof.spots.size(); ++spot_number) {
-        const PqctStarkSpot& spot = proof.spots[spot_number];
-        if (spot.index != spot_indices[spot_number]) {
+    for (size_t query_number = 0; query_number < proof.queries.size(); ++query_number) {
+        const PqctStarkQuery& query = proof.queries[query_number];
+        const FriQueryProof& fri_query = proof.fri.queries[query_number];
+        if (query.index != fri_query.index || fri_query.layers.empty()) {
             return false;
         }
-        const size_t next = (spot.index + row_stride) % domain_size;
-        if (spot.trace_here.size() != STARK_TRACE_COLUMNS ||
-            spot.trace_next.size() != STARK_TRACE_COLUMNS ||
-            spot.trace_here_path.size() != depth ||
-            spot.trace_next_path.size() != depth ||
-            spot.quotient_path.size() != depth ||
-            spot.l_path.size() != depth) {
+        const Goldilocks l_value = fri_query.layers[0].first;
+
+        const size_t next = (query.index + row_stride) % domain_size;
+        if (query.trace_here.size() != STARK_TRACE_COLUMNS ||
+            query.trace_next.size() != STARK_TRACE_COLUMNS ||
+            query.trace_here_path.size() != depth ||
+            query.trace_next_path.size() != depth ||
+            query.quotient_path.size() != depth) {
             return false;
         }
 
-        if (!MerkleTree::Verify(proof.trace_root, spot.index,
-                                HashLeaf(spot.trace_here, STARK_TRACE_LEAF_DOMAIN),
-                                spot.trace_here_path) ||
+        if (!MerkleTree::Verify(proof.trace_root, query.index,
+                                HashLeaf(query.trace_here, STARK_TRACE_LEAF_DOMAIN),
+                                query.trace_here_path) ||
             !MerkleTree::Verify(proof.trace_root, next,
-                                HashLeaf(spot.trace_next, STARK_TRACE_LEAF_DOMAIN),
-                                spot.trace_next_path) ||
-            !MerkleTree::Verify(proof.quotient_root, spot.index,
-                                HashLeaf({spot.quotient}, STARK_QUOTIENT_LEAF_DOMAIN),
-                                spot.quotient_path) ||
-            !MerkleTree::Verify(proof.l_root, spot.index, FriLeafHash(spot.l_value), spot.l_path)) {
+                                HashLeaf(query.trace_next, STARK_TRACE_LEAF_DOMAIN),
+                                query.trace_next_path) ||
+            !MerkleTree::Verify(proof.quotient_root, query.index,
+                                HashLeaf({query.quotient}, STARK_QUOTIENT_LEAF_DOMAIN),
+                                query.quotient_path)) {
             return false;
         }
 
         TraceRow current;
         TraceRow next_row;
-        if (!DeserializeTraceRow(spot.trace_here, current) ||
-            !DeserializeTraceRow(spot.trace_next, next_row)) {
+        if (!DeserializeTraceRow(query.trace_here, current) ||
+            !DeserializeTraceRow(query.trace_next, next_row)) {
             return false;
         }
 
-        const Goldilocks x = shift * RootOfUnity(domain_size).Pow(spot.index);
+        const Goldilocks x = shift * RootOfUnity(domain_size).Pow(query.index);
         const PublicAtPoint public_point = EvaluatePublicAt(public_data, x);
 
         const Goldilocks interpolant = fee * (x - Goldilocks::FromU64(1)) * inv_boundary_denominator;
@@ -654,15 +630,15 @@ bool VerifyPqctStark(const PqctStatement& statement, const PqctStarkProof& proof
         const Goldilocks c = EvaluateConstraints(current, next_row.prefix, public_point, weights);
         const Goldilocks z_mask = x.Pow(trace_length) - Goldilocks::FromU64(1);
         const Goldilocks c_total = c + z_mask * current.quotient_randomizer;
-        if (c_total * (x - x_last) != z_mask * spot.quotient) {
+        if (c_total * (x - x_last) != z_mask * query.quotient) {
             return false;
         }
 
-        Goldilocks expected_l = l_coefficients[STARK_TRACE_COLUMNS] * spot.quotient;
+        Goldilocks expected_l = l_coefficients[STARK_TRACE_COLUMNS] * query.quotient;
         for (size_t column = 0; column < STARK_TRACE_COLUMNS; ++column) {
-            expected_l += l_coefficients[column] * spot.trace_here[column];
+            expected_l += l_coefficients[column] * query.trace_here[column];
         }
-        if (expected_l != spot.l_value) {
+        if (expected_l != l_value) {
             return false;
         }
     }

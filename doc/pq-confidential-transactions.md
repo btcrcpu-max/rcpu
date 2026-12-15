@@ -251,36 +251,40 @@ The prover uses:
 - a weighted combination `C` of 318 AIR constraints and an independent random
   quotient randomizer `r_C(x)` of degree below 128. The prover forms
   `C'(x) = C(x) + Z_T(x) * r_C(x)` and `D'(x) = C'(x) / Z_1(x)`; the verifier
-  checks `C'(x) * (x - x_last) = Z_T(x) * D'(x)` at spot positions;
+  checks `C'(x) * (x - x_last) = Z_T(x) * D'(x)` at the FRI query positions;
 - a random linear combination `L` of the 317 trace columns and `D'`, a Merkle
   commitment to `L`, and FRI with degree bound `16*T`, domain `128*T`, and 44
   queries;
-- 64 spot checks at transcript-derived coset positions.
+- the 44 FRI query indices are reused as the trace/quotient and consistency
+  check points; there is no separate spot-query set.
 
 The prover requires a caller-supplied 32-byte seed. The seed expands into the
 mask polynomials; it must be fresh and unpredictable for every proof. Reusing
 a seed reuses masks and defeats privacy.
 
-The verifier recomputes the transcript, samples constraint weights, `L`
-coefficients, and spot positions, opens the trace/quotient/L Merkle paths,
-checks the boundary relation, the quotient relation at spot positions, the
-`L` linear-combination consistency, and the FRI proof. The FRI initial root is
+The verifier recomputes the transcript, samples constraint weights and `L`
+coefficients, verifies the FRI proof, and then reuses the FRI query indices to
+open the trace and quotient Merkle paths. At those points it checks the
+boundary relation, the quotient relation, and the `L` linear-combination
+consistency; the `L` value at each query index is taken from the authenticated
+first FRI layer instead of a separate spot opening. The FRI initial root is
 bound to the `L` root in the STARK transcript.
 
-The masking parameters are chosen so that the 317 columns are revealed at 64
-spot points while each masked column carries 128 random coefficients, and the
-trace is padded to at least 128 rows. This is a candidate hiding construction;
-a formal zero-knowledge argument and independent audit are still required.
+The masking parameters are chosen so that the 317 columns are revealed at the
+44 FRI query points while each masked column carries 128 random coefficients,
+and the trace is padded to at least 128 rows. This is a candidate hiding
+construction; a formal zero-knowledge argument and independent audit are still
+required.
 
 The current constants (extension factor 128, degree factor 16, mask degree 128,
-minimum trace length 128, 44 FRI queries, 64 spot checks) are prototype
-parameters and have not been independently audited.
+minimum trace length 128, 44 FRI queries) are prototype parameters and have not
+been independently audited.
 
-The prototype proof now has a standalone `PQCTSTK1` serialization format. At
-`T = 128`, the serialized proof measured about **734 KB** in the unit test.
-That is far too large for production transaction/block use; proof-size
-reduction, batching, or aggregation is a required follow-up. The proof is not
-yet integrated into the transaction wire format.
+The prototype proof has a standalone `PQCTSTK2` serialization format. At
+`T = 128`, the serialized proof measured about **575 KB (575,320 bytes)** in
+the unit test. That is still far too large for production transaction/block
+use; further proof-size reduction, batching, or aggregation is required. The
+proof is not yet integrated into the transaction wire format.
 
 ### 4.3 Zero-knowledge masking implementation (candidate; unaudited)
 
@@ -300,17 +304,17 @@ The masking described in section 4.2 is implemented:
   `C' = C + Z_T * r_C`, `D' = C' / Z_1`;
 - the prover takes a fresh 32-byte seed and expands the masks with a
   domain-separated SHA-256-based generator. The seed is not part of the proof;
-- the trace is padded to at least 128 rows so that the 64 spot openings are
+- the trace is padded to at least 128 rows so that the 44 query openings are
   fewer than the trace length, and the FRI degree bound/domain are raised to
   `16*T` and `128*T` to cover the masks;
-- the mask degree 128 is larger than the combined 64 spot and 44 FRI query
-  points, and the quotient randomizer has the same degree.
+- the mask degree 128 is larger than the 44 FRI query points, and the quotient
+  randomizer has the same degree.
 
 Important limitations of the prototype:
 
-- the masking degree, trace-length floor, quotient-randomizer degree, spot
-  count, and FRI parameters have not been analyzed or audited as a formal
-  zero-knowledge construction;
+- the masking degree, trace-length floor, quotient-randomizer degree, and FRI
+  parameters have not been analyzed or audited as a formal zero-knowledge
+  construction;
 - reusing a seed reuses masks and destroys privacy; the seed lifecycle belongs
   to the wallet/prover security model;
 - the SHA-256-based mask generator is a prototype PRG and should be replaced
@@ -393,8 +397,9 @@ masked, candidate zero-knowledge STARK proof over the draft AIR:
   Merkle query openings and a final constant layer.
 - `src/pqct/stark.{h,cpp}`: masked, candidate zero-knowledge STARK proof
   prototype over the draft AIR, including coset evaluation,
-  quotient/boundary commitments, spot checks, and FRI integration.
-- `src/pqct/stark_serialize.{h,cpp}`: standalone `PQCTSTK1` proof encoding with
+  quotient/boundary commitments, FRI-query-aligned consistency checks, and FRI
+  integration.
+- `src/pqct/stark_serialize.{h,cpp}`: standalone `PQCTSTK2` proof encoding with
   bounded, canonical decoding.
 - `src/test/pqct_tests.cpp`, `src/test/pqct_stark_tests.cpp`,
   `src/test/pqct_air_tests.cpp`, and `src/test/pqct_stark_proof_tests.cpp`:
@@ -403,7 +408,7 @@ masked, candidate zero-knowledge STARK proof over the draft AIR:
 
 Not yet implemented:
 
-- v4 transaction/wire format integration (standalone `PQCTSTK1` proof
+- v4 transaction/wire format integration (standalone `PQCTSTK2` proof
   serialization exists and is tested);
 - formal zero-knowledge analysis and independent audit of the masking
   construction;
