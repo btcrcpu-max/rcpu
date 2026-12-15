@@ -81,7 +81,7 @@ BOOST_AUTO_TEST_CASE(stark_proof_accepts_valid_statement)
     pqct::PqctStarkProof proof;
     BOOST_REQUIRE(pqct::ProvePqctStark(fixture.statement, fixture.witness, context, seed_a, proof));
     BOOST_CHECK_EQUAL(proof.trace_length, 128U);
-    BOOST_CHECK_EQUAL(proof.queries.size(), 44U);
+    BOOST_CHECK_EQUAL(proof.queries.size(), 26U);
     BOOST_CHECK(pqct::VerifyPqctStark(fixture.statement, context, proof));
 
     auto bad_context = context;

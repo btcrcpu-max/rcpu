@@ -37,9 +37,12 @@ static constexpr size_t STARK_CONSTRAINT_COUNT =
     STARK_INITIAL_CONSTRAINTS + STARK_HASH_CONSTRAINTS + STARK_BIT_CONSTRAINTS +
     STARK_AMOUNT_CONSTRAINTS + STARK_FINAL_COMMITMENT_CONSTRAINTS + STARK_PREFIX_CONSTRAINT_COUNT;
 
-static constexpr size_t STARK_EXTENSION_FACTOR = 128;
+// Candidate parameter retune: degree/domain ratio 1/32 and 26 FRI queries.
+// Under the point-check heuristic this is about 130 bits for the constraint
+// checks; a formal FRI low-degree soundness analysis is still required.
+static constexpr size_t STARK_EXTENSION_FACTOR = 512;
 static constexpr size_t STARK_FRI_DEGREE_FACTOR = 16;
-static constexpr size_t STARK_FRI_QUERIES = 44;
+static constexpr size_t STARK_FRI_QUERIES = 26;
 static constexpr size_t STARK_MIN_TRACE_LENGTH = 128;
 static constexpr size_t STARK_MASK_DEGREE = 128;
 

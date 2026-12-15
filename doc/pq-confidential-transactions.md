@@ -208,7 +208,7 @@ The local constraints have maximum degree 7; multiplying by the public active
 selector polynomial raises the bound to 8 in the trace variables. Without
 masking, the weighted constraint polynomial `C` has degree below `8*T`, and
 `D = C / Z_1` has degree below `7*T + 1`. The masked prototype raises the FRI
-degree bound to `16*T` and uses a `128*T` evaluation domain to cover the
+degree bound to `16*T` and uses a `512*T` evaluation domain to cover the
 zero-knowledge masks described in sections 4.2 and 4.3.
 
 The trace builder and deterministic checker are implemented in
@@ -242,7 +242,7 @@ The prover uses:
 - public selector and commitment polynomials built from the transaction
   statement and the fixed layout;
 - trace length `T = max(TraceLength(K), 128)` and evaluation coset `7 * H_M`
-  with `M = 128*T`;
+  with `M = 512*T`;
 - a zero-knowledge mask for every private trace column except the derived
   boundary auxiliary column and the quotient-randomizer column:
   `f'_j(x) = f_j(x) + Z_T(x) * r_j(x)`, where `Z_T(x) = x^T - 1` and `r_j` is
@@ -257,9 +257,9 @@ The prover uses:
   `C'(x) = C(x) + Z_T(x) * r_C(x)` and `D'(x) = C'(x) / Z_1(x)`; the verifier
   checks `C'(x) * (x - x_last) = Z_T(x) * D'(x)` at the FRI query positions;
 - a random linear combination `L` of the 317 trace columns and `D'`, a Merkle
-  commitment to `L`, and FRI with degree bound `16*T`, domain `128*T`, and 44
+  commitment to `L`, and FRI with degree bound `16*T`, domain `512*T`, and 26
   queries;
-- the 44 FRI query indices are reused as the trace/quotient and consistency
+- the 26 FRI query indices are reused as the trace/quotient and consistency
   check points; there is no separate spot-query set.
 
 The prover requires a caller-supplied 32-byte seed. The seed expands into the
@@ -277,20 +277,23 @@ first FRI layer instead of a separate spot opening. The FRI initial root is
 bound to the `L` root in the STARK transcript.
 
 The masking parameters are chosen so that the 317 columns are revealed at the
-44 FRI query points while each masked column carries 128 random coefficients,
+26 FRI query points while each masked column carries 128 random coefficients,
 and the trace is padded to at least 128 rows. This is a candidate hiding
 construction; a formal zero-knowledge argument and independent audit are still
 required.
 
-The current constants (extension factor 128, degree factor 16, mask degree 128,
-minimum trace length 128, 44 FRI queries) are prototype parameters and have not
-been independently audited.
+The current candidate constants (extension factor 512, degree factor 16, mask
+degree 128, minimum trace length 128, 26 FRI queries) are a prototype retune
+and have not been independently audited. Under the point-check heuristic, 26
+queries at a degree/domain ratio of 1/32 give roughly 130 bits for the
+constraint checks; this is not a formal FRI low-degree soundness argument.
 
 The prototype proof has a standalone `PQCTSTK2` serialization format. At
-`T = 128`, the serialized proof measured about **575 KB (575,320 bytes)** in
-the unit test. That is still far too large for production transaction/block
-use; further proof-size reduction, batching, or aggregation is required. The
-proof is not yet integrated into the transaction wire format.
+`T = 128` with the candidate parameters above, the serialized proof measured
+about **382 KB (381,768 bytes)** in the unit test, down from 575,320 bytes.
+That is still far too large for production transaction/block use; further
+proof-size reduction, batching, or aggregation is required. The proof is not
+yet integrated into the transaction wire format.
 
 ### 4.3 Zero-knowledge masking implementation (candidate; unaudited)
 
@@ -310,10 +313,10 @@ The masking described in section 4.2 is implemented:
   `C' = C + Z_T * r_C`, `D' = C' / Z_1`;
 - the prover takes a fresh 32-byte seed and expands the masks with a
   domain-separated SHA-256-based generator. The seed is not part of the proof;
-- the trace is padded to at least 128 rows so that the 44 query openings are
+- the trace is padded to at least 128 rows so that the 26 query openings are
   fewer than the trace length, and the FRI degree bound/domain are raised to
-  `16*T` and `128*T` to cover the masks;
-- the mask degree 128 is larger than the 44 FRI query points, and the quotient
+  `16*T` and `512*T` to cover the masks;
+- the mask degree 128 is larger than the 26 FRI query points, and the quotient
   randomizer has the same degree.
 
 Important limitations of the prototype:
