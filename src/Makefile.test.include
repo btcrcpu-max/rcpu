@@ -158,6 +158,7 @@ BITCOIN_TESTS =\
   test/pqct_air_tests.cpp \
   test/pqct_context_tests.cpp \
   test/pqct_stark_proof_tests.cpp \
+  test/pqct_transaction_tests.cpp \
   test/scriptnum10.h \
   test/scriptnum_tests.cpp \
   test/serfloat_tests.cpp \

@@ -29,8 +29,12 @@ pqct::PqctTxContext MakeContext(const pqct::PqctStatement& statement)
     context.version = pqct::PQCT_TX_VERSION;
     context.chain_id = pqct::Sha256(chain, sizeof(chain) - 1);
     context.lock_time = 0;
-    context.outputs = statement.outputs;
     context.fee = statement.fee;
+    for (const pqct::Commitment& commitment : statement.outputs) {
+        pqct::PqctTxOutput output;
+        output.commitment = commitment;
+        context.outputs.push_back(output);
+    }
     for (size_t i = 0; i < statement.inputs.size(); ++i) {
         const std::string label = "pqct-test-input-" + std::to_string(i);
         pqct::PqctInputRef input;

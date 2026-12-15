@@ -1,10 +1,11 @@
 # Post-quantum Confidential Transactions (PQ CT) on RCPU
 
 Status: **research prototype**. The isolated cryptographic foundation, a masked
-candidate zero-knowledge STARK proof, standalone proof serialization, and
-transaction-context/ML-DSA signature binding helpers exist. No consensus
-activation height, v4 transaction wire format, wallet support, or production
-privacy claim is enabled by this milestone.
+candidate zero-knowledge STARK proof, standalone proof serialization, a
+standalone v4 transaction wire prototype, and transaction-context/ML-DSA
+signature binding helpers exist. No consensus activation height, `CTransaction`
+integration, wallet support, or production privacy claim is enabled by this
+milestone.
 
 ## 1. Why this exists
 
@@ -329,8 +330,9 @@ prototype, not an audited private proof.
 ## 5. Transaction and signature binding (prototype)
 
 The planned PQ CT transaction version is **v4**, distinct from the legacy
-`CT_VERSION == 3`. The exact wire format is intentionally not frozen in this
-milestone, but the following properties are requirements:
+`CT_VERSION == 3`. The final `CTransaction` wire format is intentionally not
+frozen in this milestone; the standalone `PQCTTX01` prototype below is not
+final. The following properties are requirements:
 
 - Inputs are referenced by outpoint. The proof is bound to the actual UTXO
   commitment retrieved for that outpoint, not merely to an arbitrary hash.
@@ -350,7 +352,8 @@ The prototype implementation of this boundary is in
 `src/pqct/tx_context.{h,cpp}`:
 
 - `PqctTxContext` carries version 4, a 32-byte chain ID, `nLockTime`, input
-  outpoints with sequences, output commitments, and the explicit fee;
+  outpoints with sequences, output commitments plus opaque output script/note
+  bytes, and the explicit fee;
 - `ComputePqctContextDigest` hashes that context with a domain-separated
   SHA-256 encoding, and the STARK transcript absorbs this digest;
 - `ComputePqctProofHash` hashes the serialized `PQCTSTK2` proof;
@@ -369,11 +372,22 @@ helpers for this message:
 - `VerifyPqctInputSignature` recomputes the context digest, proof hash, and
   input-bound message and verifies the signature.
 
-The actual v4 transaction serialization and consensus integration are not
-implemented yet. In particular, output scripts and encrypted note ciphertexts
-are not yet part of `PqctTxContext`; they must be added before the signature
-binds the complete transaction. The helpers are also not yet called from a v4
-transaction/script validation path.
+`src/pqct/transaction.{h,cpp}` adds a standalone v4 prototype. Its `PQCTTX01`
+wire format contains:
+
+- version 4 and `nLockTime`;
+- inputs with outpoint, sequence, and optional 3309-byte ML-DSA signature;
+- outputs with commitment, opaque recipient script, and opaque note bytes;
+- explicit fee and the serialized `PQCTSTK2` proof.
+
+The transaction codec enforces the 50-input/50-output limits, signature
+lengths of 0 or 3309 bytes, script/note/proof size limits, canonical
+commitment decoding, and exact-length decoding. It is deliberately not yet the
+`CTransaction` wire format: this prototype is not consensus-active, does not
+bind input commitments inside the transaction itself, and still needs the
+transaction/signature helper wired into the RCPU validation path. Output
+scripts and note ciphertexts are still opaque formats; ML-KEM note encryption
+is not implemented.
 
 The ML-DSA signature is verified natively per input. Aggregating STARK proofs
 does not aggregate ML-DSA verification; that cost remains linear in the number
@@ -435,13 +449,16 @@ masked, candidate zero-knowledge STARK proof over the draft AIR:
   bounded, canonical decoding.
 - `src/pqct/tx_context.{h,cpp}`: prototype v4 transaction context digest,
   proof hash, and per-input ML-DSA signature message binding.
+- `src/pqct/transaction.{h,cpp}`: standalone v4 transaction structure and
+  `PQCTTX01` codec with structural limits.
 - `src/pq/pqct_signature.{h,cpp}`: ML-DSA-65 sign/verify helpers for the
   per-input PQ CT signature message.
 - `src/test/pqct_tests.cpp`, `src/test/pqct_stark_tests.cpp`,
-  `src/test/pqct_air_tests.cpp`, `src/test/pqct_context_tests.cpp`, and
+  `src/test/pqct_air_tests.cpp`, `src/test/pqct_context_tests.cpp`,
+  `src/test/pqct_transaction_tests.cpp`, and
   `src/test/pqct_stark_proof_tests.cpp`: field, permutation KAT, commitment,
   NTT, Merkle, transcript, FRI, AIR, context binding, ML-DSA signature
-  binding, and end-to-end STARK proof tests.
+  binding, transaction codec, and end-to-end STARK proof tests.
 
 Not yet implemented:
 
@@ -452,8 +469,8 @@ Not yet implemented:
 - production parameter selection, proof-size reduction/aggregation,
   performance work, and independent audit;
 - v4 transaction serialization and validation;
-- wiring the ML-DSA helpers into a v4 transaction/script validation path and
-  full v4 transaction serialization/consensus integration;
+- wiring the standalone v4 prototype and ML-DSA helpers into `CTransaction`,
+  script validation, mempool/consensus, and activation rules;
 - ML-KEM note encryption and wallet scanning;
 - consensus activation and mempool policy;
 - independent audit.

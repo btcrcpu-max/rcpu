@@ -53,9 +53,17 @@ Hash256 ComputePqctContextDigest(const PqctTxContext& context)
         WriteU32(hasher, input.sequence);
     }
     WriteU32(hasher, static_cast<uint32_t>(context.outputs.size()));
-    for (const Commitment& output : context.outputs) {
-        const auto bytes = output.Serialize();
-        hasher.Write(bytes.data(), bytes.size());
+    for (const PqctTxOutput& output : context.outputs) {
+        const auto commitment = output.commitment.Serialize();
+        hasher.Write(commitment.data(), commitment.size());
+        WriteU32(hasher, static_cast<uint32_t>(output.script_pubkey.size()));
+        if (!output.script_pubkey.empty()) {
+            hasher.Write(output.script_pubkey.data(), output.script_pubkey.size());
+        }
+        WriteU32(hasher, static_cast<uint32_t>(output.note.size()));
+        if (!output.note.empty()) {
+            hasher.Write(output.note.data(), output.note.size());
+        }
     }
     WriteU64(hasher, context.fee);
     return Finish(hasher);
@@ -98,8 +106,13 @@ bool PqctContextMatchesStatement(const PqctTxContext& context,
     if (context.inputs.size() != statement.inputs.size()) {
         return false;
     }
-    if (context.outputs != statement.outputs) {
+    if (context.outputs.size() != statement.outputs.size()) {
         return false;
+    }
+    for (size_t i = 0; i < context.outputs.size(); ++i) {
+        if (context.outputs[i].commitment != statement.outputs[i]) {
+            return false;
+        }
     }
     return context.fee == statement.fee;
 }

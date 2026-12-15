@@ -25,6 +25,7 @@
     <ClCompile Include="..\..\src\pqct\stark.cpp" />
     <ClCompile Include="..\..\src\pqct\stark_serialize.cpp" />
     <ClCompile Include="..\..\src\pqct\statement.cpp" />
+    <ClCompile Include="..\..\src\pqct\transaction.cpp" />
     <ClCompile Include="..\..\src\pqct\tx_context.cpp" />
     <ClCompile Include="..\..\src\pqct\transcript.cpp" />
     <ClCompile Include="..\..\src\pubkey.cpp" />

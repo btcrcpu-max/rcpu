@@ -31,16 +31,27 @@ struct PqctInputRef {
 };
 
 /**
+ * A prototype PQ CT output. The script is opaque until the wallet/output
+ * format is fixed; the note is expected to become the ML-KEM-protected amount
+ * and blinding payload.
+ */
+struct PqctTxOutput {
+    Commitment commitment{};
+    std::vector<unsigned char> script_pubkey;
+    std::vector<unsigned char> note;
+};
+
+/**
  * The public transaction context bound to both the STARK statement and the
- * ML-DSA signature. Output scripts/notes are not yet represented here; this is
- * the current prototype boundary and must be extended before consensus use.
+ * ML-DSA signature. It includes the full output bytes (commitment, recipient
+ * script, encrypted note) while the statement itself carries commitments.
  */
 struct PqctTxContext {
     uint32_t version{PQCT_TX_VERSION};
     Hash256 chain_id{};
     uint32_t lock_time{0};
     std::vector<PqctInputRef> inputs;
-    std::vector<Commitment> outputs;
+    std::vector<PqctTxOutput> outputs;
     uint64_t fee{0};
 };
 

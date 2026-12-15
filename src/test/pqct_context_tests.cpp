@@ -32,6 +32,7 @@ pqct::PqctTxContext MakeContext()
     using pqct::PqctInputRef;
     using pqct::PqctOutPoint;
     using pqct::PqctTxContext;
+    using pqct::PqctTxOutput;
 
     PqctTxContext context;
     context.version = pqct::PQCT_TX_VERSION;
@@ -45,8 +46,17 @@ pqct::PqctTxContext MakeContext()
     input.sequence = 0xFFFFFFFEU;
     context.inputs.push_back(input);
 
-    context.outputs.push_back(CommitAmount(Goldilocks::FromU64(100), Goldilocks::FromU64(11)));
-    context.outputs.push_back(CommitAmount(Goldilocks::FromU64(50), Goldilocks::FromU64(12)));
+    PqctTxOutput first_output;
+    first_output.commitment = CommitAmount(Goldilocks::FromU64(100), Goldilocks::FromU64(11));
+    first_output.script_pubkey = {0x51, 0x21, 0xaa, 0xbb};
+    first_output.note = {0x01, 0x02, 0x03, 0x04, 0x05};
+    context.outputs.push_back(first_output);
+
+    PqctTxOutput second_output;
+    second_output.commitment = CommitAmount(Goldilocks::FromU64(50), Goldilocks::FromU64(12));
+    second_output.script_pubkey = {0x51, 0x21, 0xcc, 0xdd};
+    second_output.note = {0x06, 0x07, 0x08};
+    context.outputs.push_back(second_output);
     return context;
 }
 
@@ -92,8 +102,18 @@ BOOST_AUTO_TEST_CASE(context_digest_is_deterministic_and_binds_fields)
     }
     {
         auto context = base;
-        context.outputs[0] = pqct::CommitAmount(pqct::Goldilocks::FromU64(101),
-                                                pqct::Goldilocks::FromU64(11));
+        context.outputs[0].commitment = pqct::CommitAmount(pqct::Goldilocks::FromU64(101),
+                                                           pqct::Goldilocks::FromU64(11));
+        BOOST_CHECK(pqct::ComputePqctContextDigest(context) != base_digest);
+    }
+    {
+        auto context = base;
+        context.outputs[0].script_pubkey[0] ^= 0x01;
+        BOOST_CHECK(pqct::ComputePqctContextDigest(context) != base_digest);
+    }
+    {
+        auto context = base;
+        context.outputs[0].note[0] ^= 0x01;
         BOOST_CHECK(pqct::ComputePqctContextDigest(context) != base_digest);
     }
     {
@@ -178,7 +198,9 @@ BOOST_AUTO_TEST_CASE(context_matches_statement)
     const pqct::PqctTxContext base = MakeContext();
     PqctStatement statement;
     statement.inputs.push_back(CommitAmount(Goldilocks::FromU64(1), Goldilocks::FromU64(1)));
-    statement.outputs = base.outputs;
+    for (const auto& output : base.outputs) {
+        statement.outputs.push_back(output.commitment);
+    }
     statement.fee = base.fee;
     BOOST_CHECK(pqct::PqctContextMatchesStatement(base, statement));
 
