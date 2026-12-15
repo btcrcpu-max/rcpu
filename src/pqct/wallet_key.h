@@ -8,6 +8,7 @@
 #include <pqct/note_key.h>
 
 #include <cstddef>
+#include <span.h>
 #include <string>
 #include <vector>
 
@@ -41,6 +42,22 @@ bool DeserializePqctWalletKey(const unsigned char* data,
                               size_t len,
                               PqctWalletKey& key,
                               std::string* error = nullptr);
+
+/**
+ * AEAD-sealed wallet key record using a caller-supplied 32-byte key and a
+ * caller-supplied 12-byte nonce. The nonce is stored in the record, but the
+ * caller is responsible for never reusing a (key, nonce) pair. Key derivation
+ * or password handling (for example from the wallet master key) is external.
+ */
+bool SealPqctWalletKey(const PqctWalletKey& key,
+                       Span<const unsigned char> encryption_key,
+                       Span<const unsigned char> nonce,
+                       std::vector<unsigned char>& sealed,
+                       std::string* error = nullptr);
+bool OpenPqctWalletKey(Span<const unsigned char> sealed,
+                       Span<const unsigned char> encryption_key,
+                       PqctWalletKey& key,
+                       std::string* error = nullptr);
 
 } // namespace pqct
 

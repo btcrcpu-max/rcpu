@@ -3,14 +3,18 @@
 
 #include <pqct/wallet_key.h>
 
+#include <crypto/chacha20poly1305.h>
+#include <crypto/common.h>
 #include <pq/mldsa65/mldsa65.h>
 #include <pq/mlkem768/mlkem768.h>
 #include <pqct/merkle.h>
+#include <support/cleanse.h>
 
 extern "C" {
 #include <pq/mldsa65/api.h>
 }
 
+#include <array>
 #include <cstring>
 #include <utility>
 
@@ -25,6 +29,15 @@ static constexpr size_t WALLET_KEY_SIZE{
     sizeof(WALLET_KEY_MAGIC) + 1 + pq::MLDSA65_PUBKEY_SIZE +
     PQCLEAN_MLDSA65_CLEAN_CRYPTO_SECRETKEYBYTES + pq::MLKEM768_PUBKEY_SIZE +
     pq::MLKEM768_SECRETKEY_SIZE + WALLET_KEY_ADDRESS_SIZE + 32};
+
+static constexpr unsigned char SEAL_MAGIC[8] = {'P', 'Q', 'C', 'T', 'S', 'E', 'A', 'L'};
+static constexpr unsigned char SEAL_VERSION{1};
+static constexpr size_t SEAL_NONCE_SIZE{12};
+static constexpr size_t SEAL_HEADER_SIZE{
+    sizeof(SEAL_MAGIC) + 1 + SEAL_NONCE_SIZE};
+static constexpr size_t SEAL_OVERHEAD{SEAL_HEADER_SIZE + 16};
+static constexpr size_t SEALED_WALLET_KEY_SIZE{WALLET_KEY_SIZE + SEAL_OVERHEAD};
+static constexpr unsigned char SEAL_AAD_DOMAIN[]{"RCPU-PQCT-WALLET-SEAL-AAD-v1"};
 
 void SetError(std::string* error, const char* message)
 {
@@ -162,6 +175,116 @@ bool DeserializePqctWalletKey(const unsigned char* data,
     offset += WALLET_KEY_ADDRESS_SIZE;
     if (offset != len - 32 || !IsValidPqctWalletKey(parsed)) {
         SetError(error, "PQ CT wallet key serialization is inconsistent");
+        return false;
+    }
+    key = std::move(parsed);
+    return true;
+}
+
+bool SealPqctWalletKey(const PqctWalletKey& key,
+                       Span<const unsigned char> encryption_key,
+                       Span<const unsigned char> nonce,
+                       std::vector<unsigned char>& sealed,
+                       std::string* error)
+{
+    if (error != nullptr) {
+        error->clear();
+    }
+    if (encryption_key.size() != AEADChaCha20Poly1305::KEYLEN) {
+        SetError(error, "PQ CT wallet sealing key must be 32 bytes");
+        return false;
+    }
+    if (nonce.size() != SEAL_NONCE_SIZE) {
+        SetError(error, "PQ CT wallet sealing nonce must be 12 bytes");
+        return false;
+    }
+    std::vector<unsigned char> plain;
+    if (!SerializePqctWalletKey(key, plain, error)) {
+        return false;
+    }
+
+    std::vector<unsigned char> aad;
+    aad.insert(aad.end(), SEAL_AAD_DOMAIN, SEAL_AAD_DOMAIN + sizeof(SEAL_AAD_DOMAIN) - 1);
+    aad.insert(aad.end(), SEAL_MAGIC, SEAL_MAGIC + sizeof(SEAL_MAGIC));
+    aad.push_back(SEAL_VERSION);
+
+    std::vector<unsigned char> out;
+    out.reserve(SEALED_WALLET_KEY_SIZE);
+    out.insert(out.end(), SEAL_MAGIC, SEAL_MAGIC + sizeof(SEAL_MAGIC));
+    out.push_back(SEAL_VERSION);
+    out.insert(out.end(), nonce.begin(), nonce.end());
+    const size_t cipher_offset = out.size();
+    out.resize(cipher_offset + plain.size() + AEADChaCha20Poly1305::EXPANSION);
+
+    AEADChaCha20Poly1305 aead{Span<const std::byte>{
+        reinterpret_cast<const std::byte*>(encryption_key.data()), encryption_key.size()}};
+    aead.Encrypt(
+        Span<const std::byte>{reinterpret_cast<const std::byte*>(plain.data()), plain.size()},
+        Span<const std::byte>{reinterpret_cast<const std::byte*>(aad.data()), aad.size()},
+        AEADChaCha20Poly1305::Nonce96{ReadLE32(nonce.data()), ReadLE64(nonce.data() + 4)},
+        Span<std::byte>{reinterpret_cast<std::byte*>(out.data() + cipher_offset),
+                        out.size() - cipher_offset});
+    memory_cleanse(plain.data(), plain.size());
+    if (out.size() != SEALED_WALLET_KEY_SIZE) {
+        SetError(error, "PQ CT wallet sealing produced the wrong size");
+        return false;
+    }
+    sealed = std::move(out);
+    return true;
+}
+
+bool OpenPqctWalletKey(Span<const unsigned char> sealed,
+                       Span<const unsigned char> encryption_key,
+                       PqctWalletKey& key,
+                       std::string* error)
+{
+    if (error != nullptr) {
+        error->clear();
+    }
+    if (encryption_key.size() != AEADChaCha20Poly1305::KEYLEN) {
+        SetError(error, "PQ CT wallet sealing key must be 32 bytes");
+        return false;
+    }
+    if (sealed.size() != SEALED_WALLET_KEY_SIZE) {
+        SetError(error, "sealed PQ CT wallet key has the wrong size");
+        return false;
+    }
+    const unsigned char* nonce = sealed.data() + sizeof(SEAL_MAGIC) + 1;
+    if (std::memcmp(sealed.data(), SEAL_MAGIC, sizeof(SEAL_MAGIC)) != 0) {
+        SetError(error, "sealed PQ CT wallet key has the wrong magic");
+        return false;
+    }
+    if (sealed.data()[sizeof(SEAL_MAGIC)] != SEAL_VERSION) {
+        SetError(error, "unsupported sealed PQ CT wallet key version");
+        return false;
+    }
+
+    std::vector<unsigned char> aad;
+    aad.insert(aad.end(), SEAL_AAD_DOMAIN, SEAL_AAD_DOMAIN + sizeof(SEAL_AAD_DOMAIN) - 1);
+    aad.insert(aad.end(), SEAL_MAGIC, SEAL_MAGIC + sizeof(SEAL_MAGIC));
+    aad.push_back(SEAL_VERSION);
+
+    const size_t cipher_offset = SEAL_HEADER_SIZE;
+    const size_t cipher_size = sealed.size() - cipher_offset;
+    std::vector<unsigned char> plain(cipher_size - AEADChaCha20Poly1305::EXPANSION);
+    AEADChaCha20Poly1305 aead{Span<const std::byte>{
+        reinterpret_cast<const std::byte*>(encryption_key.data()), encryption_key.size()}};
+    const bool decrypted = aead.Decrypt(
+        Span<const std::byte>{reinterpret_cast<const std::byte*>(sealed.data() + cipher_offset),
+                              cipher_size},
+        Span<const std::byte>{reinterpret_cast<const std::byte*>(aad.data()), aad.size()},
+        AEADChaCha20Poly1305::Nonce96{ReadLE32(nonce), ReadLE64(nonce + 4)},
+        Span<std::byte>{reinterpret_cast<std::byte*>(plain.data()), plain.size()});
+    if (!decrypted) {
+        memory_cleanse(plain.data(), plain.size());
+        SetError(error, "sealed PQ CT wallet key authentication failed");
+        return false;
+    }
+
+    PqctWalletKey parsed;
+    const bool parsed_ok = DeserializePqctWalletKey(plain.data(), plain.size(), parsed, error);
+    memory_cleanse(plain.data(), plain.size());
+    if (!parsed_ok) {
         return false;
     }
     key = std::move(parsed);

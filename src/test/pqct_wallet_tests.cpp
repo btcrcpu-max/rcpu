@@ -13,6 +13,7 @@
 
 #include <boost/test/unit_test.hpp>
 
+#include <array>
 #include <cstdint>
 #include <vector>
 
@@ -231,6 +232,82 @@ BOOST_AUTO_TEST_CASE(wallet_key_bundle_serialization_roundtrip)
     std::vector<unsigned char> rejected;
     BOOST_CHECK(!pqct::SerializePqctWalletKey(invalid, rejected, &error));
     BOOST_CHECK(!error.empty());
+}
+
+BOOST_AUTO_TEST_CASE(wallet_key_bundle_sealing_roundtrip)
+{
+    pqct::PqctWalletKey key;
+    BOOST_REQUIRE(pqct::GeneratePqctWalletKey(key));
+    std::array<unsigned char, 32> sealing_key{};
+    std::array<unsigned char, 12> nonce{};
+    for (size_t i = 0; i < sealing_key.size(); ++i) {
+        sealing_key[i] = static_cast<unsigned char>(i + 1);
+    }
+    for (size_t i = 0; i < nonce.size(); ++i) {
+        nonce[i] = static_cast<unsigned char>(i + 11);
+    }
+    std::string error;
+    std::vector<unsigned char> sealed;
+    BOOST_REQUIRE(pqct::SealPqctWalletKey(
+        key,
+        Span<const unsigned char>{sealing_key.data(), sealing_key.size()},
+        Span<const unsigned char>{nonce.data(), nonce.size()},
+        sealed, &error));
+    BOOST_CHECK_EQUAL(sealed.size(), 10903U);
+
+    pqct::PqctWalletKey opened;
+    BOOST_REQUIRE(pqct::OpenPqctWalletKey(
+        Span<const unsigned char>{sealed.data(), sealed.size()},
+        Span<const unsigned char>{sealing_key.data(), sealing_key.size()},
+        opened, &error));
+    BOOST_CHECK(opened.spend_public_key == key.spend_public_key);
+    BOOST_CHECK(opened.spend_secret_key == key.spend_secret_key);
+    BOOST_CHECK(opened.note_key.secret_key == key.note_key.secret_key);
+    BOOST_CHECK(opened.address.note_public_key == key.address.note_public_key);
+
+    auto wrong_key = sealing_key;
+    wrong_key[0] ^= 0x01;
+    BOOST_CHECK(!pqct::OpenPqctWalletKey(
+        Span<const unsigned char>{sealed.data(), sealed.size()},
+        Span<const unsigned char>{wrong_key.data(), wrong_key.size()},
+        opened, &error));
+
+    auto bad_nonce = sealed;
+    bad_nonce[9] ^= 0x01;
+    BOOST_CHECK(!pqct::OpenPqctWalletKey(
+        Span<const unsigned char>{bad_nonce.data(), bad_nonce.size()},
+        Span<const unsigned char>{sealing_key.data(), sealing_key.size()},
+        opened, &error));
+
+    auto bad_ciphertext = sealed;
+    bad_ciphertext.back() ^= 0x01;
+    BOOST_CHECK(!pqct::OpenPqctWalletKey(
+        Span<const unsigned char>{bad_ciphertext.data(), bad_ciphertext.size()},
+        Span<const unsigned char>{sealing_key.data(), sealing_key.size()},
+        opened, &error));
+
+    auto bad_version = sealed;
+    bad_version[8] = 2;
+    BOOST_CHECK(!pqct::OpenPqctWalletKey(
+        Span<const unsigned char>{bad_version.data(), bad_version.size()},
+        Span<const unsigned char>{sealing_key.data(), sealing_key.size()},
+        opened, &error));
+
+    auto truncated = sealed;
+    truncated.pop_back();
+    BOOST_CHECK(!pqct::OpenPqctWalletKey(
+        Span<const unsigned char>{truncated.data(), truncated.size()},
+        Span<const unsigned char>{sealing_key.data(), sealing_key.size()},
+        opened, &error));
+
+    std::vector<unsigned char> short_key(31, 0);
+    BOOST_CHECK(!pqct::SealPqctWalletKey(
+        key, Span<const unsigned char>{short_key.data(), short_key.size()},
+        Span<const unsigned char>{nonce.data(), nonce.size()}, sealed, &error));
+    std::vector<unsigned char> short_nonce(11, 0);
+    BOOST_CHECK(!pqct::SealPqctWalletKey(
+        key, Span<const unsigned char>{sealing_key.data(), sealing_key.size()},
+        Span<const unsigned char>{short_nonce.data(), short_nonce.size()}, sealed, &error));
 }
 
 BOOST_AUTO_TEST_CASE(wallet_key_bundle_generation_and_validation)
