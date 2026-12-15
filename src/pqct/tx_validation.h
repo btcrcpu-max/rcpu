@@ -17,17 +17,17 @@ namespace pqct {
 struct PqctSpentOutput {
     PqctOutPoint outpoint{};
     Commitment commitment{};
-    std::vector<unsigned char> public_key; // prototype: direct ML-DSA public key
+    std::vector<unsigned char> script_pubkey;
 };
 
 /**
  * Standalone validation for a prototype v4 PQ CT transaction.
  *
  * This checks transaction shape, outpoint/UTXO correspondence, duplicate
- * inputs, statement/context consistency, the STARK proof, and every ML-DSA
- * input signature. It does not yet resolve scripts from the UTXO set, check
- * that the public key is committed by the input script, validate note
- * ciphertexts, or integrate into CTransaction/consensus.
+ * inputs, output and spent-output script formats, statement/context
+ * consistency, the STARK proof, and every ML-DSA input signature. It does not
+ * yet resolve scripts from a UTXO set, validate note ciphertexts, or integrate
+ * into CTransaction/consensus.
  */
 bool ValidatePqctTransaction(const PqctTransaction& tx,
                              const Hash256& chain_id,

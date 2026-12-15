@@ -2,7 +2,9 @@
 // Distributed under the MIT software license.
 
 #include <pq/mldsa65/mldsa65.h>
+#include <pq/mlkem768/mlkem768.h>
 #include <pq/pqct_signature.h>
+#include <pqct/address.h>
 #include <pqct/commitment.h>
 #include <pqct/merkle.h>
 #include <pqct/stark.h>
@@ -51,6 +53,15 @@ bool MakeKeyPair(std::vector<unsigned char>& public_key,
                public_key.data(), secret_key.data()) == 0;
 }
 
+pqct::PqctAddress MakeAddress(const std::vector<unsigned char>& spend_public_key,
+                              const std::vector<unsigned char>& note_public_key)
+{
+    pqct::PqctAddress address;
+    address.spend_public_key = spend_public_key;
+    address.note_public_key = note_public_key;
+    return address;
+}
+
 ValidCase MakeValidCase()
 {
     using pqct::CommitAmount;
@@ -65,6 +76,23 @@ ValidCase MakeValidCase()
     std::vector<unsigned char> secret_key_1;
     BOOST_REQUIRE(MakeKeyPair(public_key_0, secret_key_0));
     BOOST_REQUIRE(MakeKeyPair(public_key_1, secret_key_1));
+
+    std::vector<unsigned char> note_public_key;
+    std::vector<unsigned char> note_secret_key;
+    BOOST_REQUIRE(pq::MLKEM768KeyPair(note_public_key, note_secret_key));
+
+    const pqct::PqctAddress input_address_0 = MakeAddress(public_key_0, note_public_key);
+    const pqct::PqctAddress input_address_1 = MakeAddress(public_key_1, note_public_key);
+    const pqct::PqctAddress output_address = MakeAddress(public_key_0, note_public_key);
+    const std::vector<unsigned char> input_script_0 =
+        pqct::SerializePqctScriptPubKey(input_address_0);
+    const std::vector<unsigned char> input_script_1 =
+        pqct::SerializePqctScriptPubKey(input_address_1);
+    const std::vector<unsigned char> output_script =
+        pqct::SerializePqctScriptPubKey(output_address);
+    BOOST_REQUIRE(!input_script_0.empty());
+    BOOST_REQUIRE(!input_script_1.empty());
+    BOOST_REQUIRE(!output_script.empty());
 
     result.statement.fee = 10;
     result.statement.inputs.push_back(CommitAmount(Goldilocks::FromU64(100),
@@ -97,7 +125,7 @@ ValidCase MakeValidCase()
 
     pqct::PqctTxOutput output;
     output.commitment = result.statement.outputs[0];
-    output.script_pubkey = {0x51, 0x21, 0xaa, 0xbb};
+    output.script_pubkey = output_script;
     output.note = {0x01, 0x02, 0x03, 0x04};
     result.tx.outputs.push_back(output);
 
@@ -119,10 +147,10 @@ ValidCase MakeValidCase()
     result.spent.resize(2);
     result.spent[0].outpoint = result.tx.inputs[0].outpoint;
     result.spent[0].commitment = result.statement.inputs[0];
-    result.spent[0].public_key = public_key_0;
+    result.spent[0].script_pubkey = input_script_0;
     result.spent[1].outpoint = result.tx.inputs[1].outpoint;
     result.spent[1].commitment = result.statement.inputs[1];
-    result.spent[1].public_key = public_key_1;
+    result.spent[1].script_pubkey = input_script_1;
     return result;
 }
 
@@ -178,7 +206,7 @@ BOOST_AUTO_TEST_CASE(validation_rejects_proof_context_and_signature_tampering)
     }
     {
         auto spent = valid.spent;
-        spent[0].public_key[0] ^= 0x01;
+        spent[0].script_pubkey[5] ^= 0x01;
         BOOST_CHECK(!pqct::ValidatePqctTransaction(valid.tx, valid.chain_id, spent, &error));
     }
     {

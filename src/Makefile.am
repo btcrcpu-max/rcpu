@@ -655,6 +655,8 @@ libbitcoin_consensus_a_SOURCES = \
   primitives/confidential.h \
   primitives/transaction.cpp \
   primitives/transaction.h \
+  pqct/address.cpp \
+  pqct/address.h \
   pqct/air.cpp \
   pqct/air.h \
   pqct/commitment.cpp \

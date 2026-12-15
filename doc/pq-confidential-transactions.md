@@ -4,10 +4,10 @@ Status: **research prototype**. The isolated cryptographic foundation, a masked
 candidate zero-knowledge STARK proof, standalone proof serialization, a
 standalone v4 transaction wire prototype and validator, transaction-context/
 ML-DSA signature binding helpers, an ML-KEM-768 primitive wrapper, an isolated
-AEAD note format, and an isolated note-key/scanning primitive exist. No
-consensus activation height, `CTransaction` integration, persistent wallet
-key/address integration, or production privacy claim is enabled by this
-milestone.
+AEAD note format, an isolated v1 address/script format, and an isolated
+note-key/scanning primitive exist. No consensus activation height,
+`CTransaction` integration, persistent wallet key/address integration, or
+production privacy claim is enabled by this milestone.
 
 ## 1. Why this exists
 
@@ -354,7 +354,7 @@ The prototype implementation of this boundary is in
 `src/pqct/tx_context.{h,cpp}`:
 
 - `PqctTxContext` carries version 4, a 32-byte chain ID, `nLockTime`, input
-  outpoints with sequences, output commitments plus opaque output script/note
+  outpoints with sequences, output commitments plus v1 output-script and note
   bytes, and the explicit fee;
 - `ComputePqctContextDigest` hashes that context with a domain-separated
   SHA-256 encoding, and the STARK transcript absorbs this digest;
@@ -379,7 +379,7 @@ wire format contains:
 
 - version 4 and `nLockTime`;
 - inputs with outpoint, sequence, and optional 3309-byte ML-DSA signature;
-- outputs with commitment, opaque recipient script, and opaque note bytes;
+- outputs with commitment, v1 recipient script, and v1 note bytes;
 - explicit fee and the serialized `PQCTSTK2` proof.
 
 The transaction codec enforces the 50-input/50-output limits, signature
@@ -389,9 +389,16 @@ commitment decoding, and exact-length decoding. It is deliberately not yet the
 bind input commitments inside the transaction itself, and still needs the
 transaction/signature helper wired into the RCPU `CTransaction` validation path.
 The standalone prototype validator in `src/pqct/tx_validation.{h,cpp}` does call
-the proof and ML-DSA helpers; it is described below. Output scripts are still
-opaque; note ciphertexts have a v1 ML-KEM/AEAD format described in section 6,
-but wallet key management and scanning are not wired.
+the proof and ML-DSA helpers; it is described below. Output scripts have a v1
+PQ CT address format; note ciphertexts have a v1 ML-KEM/AEAD format described
+in section 6, but wallet key management and scanning are not wired.
+
+`src/pqct/address.{h,cpp}` defines the v1 receive address and output script. An
+address carries the full ML-DSA-65 spending public key and the full ML-KEM-768
+note public key. The binary address is 3177 bytes (magic, version, both keys,
+and a SHA-256 checksum); the output script is 3141 bytes (magic, version, and
+both keys). A production design will need a more compact address/key
+representation, for example a key directory or a shorter committed form.
 
 `src/pqct/tx_validation.{h,cpp}` adds an isolated transaction validator. It
 checks:
@@ -399,6 +406,8 @@ checks:
 - transaction shape and limits;
 - that each input's outpoint matches the supplied spent output;
 - that no input outpoint is duplicated;
+- that the spent-output scripts and every transaction output script parse as
+  v1 PQ CT scripts;
 - that the proof statement and v4 context agree on input count, output
   commitments, and fee;
 - that the serialized proof parses and verifies;
@@ -406,10 +415,10 @@ checks:
   proof hash, and input index.
 
 The validator takes a prototype `PqctSpentOutput` carrying the outpoint,
-commitment, and a direct ML-DSA public key. It does **not** yet resolve scripts
-from a UTXO set, check that the public key is committed by the input script,
-validate output scripts or note ciphertexts, or connect to `CTransaction`
-consensus validation.
+commitment, and `script_pubkey`. It parses the v1 scripts and verifies each
+input signature with the ML-DSA key in the spent-output script. It does
+**not** yet resolve scripts from a UTXO set, validate note ciphertexts, or
+connect to `CTransaction` consensus validation.
 
 The ML-DSA signature is verified natively per input. Aggregating STARK proofs
 does not aggregate ML-DSA verification; that cost remains linear in the number
@@ -459,12 +468,16 @@ one secret key and returns the matching output indices and decrypted
 amount/blinding pairs. Tests cover multiple keys, wrong keys, tampered notes,
 mismatched commitments, invalid notes, and invalid secret-key sizes.
 
+The v1 output script embeds the recipient's ML-KEM-768 note public key, so a
+wallet can eventually prefilter outputs before trial decapsulation; the current
+scanner still tries every output note.
+
 Still missing: persistent/encrypted wallet storage for note secret keys, HD
-derivation, address/key discovery, scanning performance, the nonce lifecycle,
-output script format, and a security audit of the note format. The note
-encryption is bound to the output commitment, not directly to a chain ID or
-transaction context. ML-KEM-768 and the note format are not production-audited;
-PQ CT remains a prototype.
+derivation, address/key discovery, compact production address encoding,
+scanning performance, the nonce lifecycle, and a security audit of the note and
+address formats. The note encryption is bound to the output commitment, not
+directly to a chain ID or transaction context. ML-KEM-768 and the note format
+are not production-audited; PQ CT remains a prototype.
 
 ## 7. Activation and rollout constraints
 
@@ -521,30 +534,30 @@ masked, candidate zero-knowledge STARK proof over the draft AIR:
   decryption, commitment binding, and payload validation.
 - `src/pqct/note_key.{h,cpp}` and `src/pqct/note_scan.{h,cpp}`: ML-KEM-768
   note-key generation/validation and trial-decryption scanning.
+- `src/pqct/address.{h,cpp}`: v1 receive address and output-script format with
+  full ML-DSA-65 and ML-KEM-768 public keys.
 - `src/test/pqct_tests.cpp`, `src/test/pqct_stark_tests.cpp`,
   `src/test/pqct_air_tests.cpp`, `src/test/pqct_context_tests.cpp`,
   `src/test/pqct_transaction_tests.cpp`, `src/test/pqct_tx_validation_tests.cpp`,
   `src/test/pq_mlkem_tests.cpp`, `src/test/pqct_note_tests.cpp`,
-  `src/test/pqct_wallet_tests.cpp`, and
+  `src/test/pqct_wallet_tests.cpp`, `src/test/pqct_address_tests.cpp`, and
   `src/test/pqct_stark_proof_tests.cpp`: field, permutation KAT, commitment,
   NTT, Merkle, transcript, FRI, AIR, context binding, ML-DSA signature
   binding, transaction codec, standalone transaction validation, ML-KEM
-  round-trip/tamper, AEAD note encryption, note scanning, and end-to-end STARK
-  proof tests.
+  round-trip/tamper, AEAD note encryption, note scanning, address/script
+  encoding, and end-to-end STARK proof tests.
 
 Not yet implemented:
 
-- v4 transaction/wire format integration (standalone `PQCTSTK2` proof
-  serialization exists and is tested);
 - formal zero-knowledge analysis and independent audit of the masking
   construction;
-- production parameter selection, proof-size reduction/aggregation,
-  performance work, and independent audit;
-- v4 transaction serialization and validation;
-- wiring the standalone v4 transaction/validator into `CTransaction`, actual
-  script/UTXO resolution, mempool/consensus, and activation rules;
-- persistent wallet note-key storage, HD/address integration, scanning
-  performance, nonce lifecycle, and note-format security review;
+- production parameter selection, proof-size reduction/aggregation, and
+  performance work;
+- wiring the standalone v4 transaction/validator into `CTransaction`,
+  UTXO-set script resolution, mempool/consensus, and activation rules;
+- persistent wallet note-key storage, HD/address integration, compact address
+  encoding, scanning performance, nonce lifecycle, and note/address-format
+  security review;
 - consensus activation and mempool policy;
 - independent audit.
 

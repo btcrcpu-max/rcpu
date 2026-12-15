@@ -4,6 +4,7 @@
 #include <pqct/tx_validation.h>
 
 #include <pq/mldsa65/mldsa65.h>
+#include <pqct/address.h>
 #include <pq/pqct_signature.h>
 #include <pqct/stark.h>
 #include <pqct/stark_serialize.h>
@@ -43,6 +44,8 @@ bool ValidatePqctTransaction(const PqctTransaction& tx,
     if (spent_outputs.size() != tx.inputs.size()) {
         return fail("spent output count does not match transaction inputs");
     }
+    std::vector<std::vector<unsigned char>> spend_public_keys;
+    spend_public_keys.reserve(tx.inputs.size());
     for (size_t i = 0; i < tx.inputs.size(); ++i) {
         if (!SameOutpoint(tx.inputs[i].outpoint, spent_outputs[i].outpoint)) {
             return fail("spent output outpoint does not match transaction input");
@@ -51,6 +54,21 @@ bool ValidatePqctTransaction(const PqctTransaction& tx,
             if (SameOutpoint(tx.inputs[i].outpoint, tx.inputs[j].outpoint)) {
                 return fail("duplicate PQ CT transaction input");
             }
+        }
+        PqctAddress spent_address;
+        if (!ParsePqctScriptPubKey(spent_outputs[i].script_pubkey.data(),
+                                   spent_outputs[i].script_pubkey.size(),
+                                   spent_address)) {
+            return fail("invalid PQ CT spent-output script");
+        }
+        spend_public_keys.push_back(std::move(spent_address.spend_public_key));
+    }
+    for (const PqctTxOutput& output : tx.outputs) {
+        PqctAddress output_address;
+        if (!ParsePqctScriptPubKey(output.script_pubkey.data(),
+                                   output.script_pubkey.size(),
+                                   output_address)) {
+            return fail("invalid PQ CT output script");
         }
     }
 
@@ -83,12 +101,12 @@ bool ValidatePqctTransaction(const PqctTransaction& tx,
         if (tx.inputs[i].signature.size() != pq::MLDSA65_SIGNATURE_SIZE) {
             return fail("missing or malformed PQ CT input signature");
         }
-        if (spent_outputs[i].public_key.size() != pq::MLDSA65_PUBKEY_SIZE) {
+        if (spend_public_keys[i].size() != pq::MLDSA65_PUBKEY_SIZE) {
             return fail("invalid PQ CT input public key");
         }
         if (!pq::VerifyPqctInputSignature(
-                Span<const unsigned char>{spent_outputs[i].public_key.data(),
-                                          spent_outputs[i].public_key.size()},
+                Span<const unsigned char>{spend_public_keys[i].data(),
+                                          spend_public_keys[i].size()},
                 Span<const unsigned char>{tx.inputs[i].signature.data(),
                                           tx.inputs[i].signature.size()},
                 context, proof_hash, static_cast<uint32_t>(i))) {

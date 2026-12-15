@@ -163,6 +163,7 @@ BITCOIN_TESTS =\
   test/pqct_wallet_tests.cpp \
   test/pqct_transaction_tests.cpp \
   test/pqct_tx_validation_tests.cpp \
+  test/pqct_address_tests.cpp \
   test/scriptnum10.h \
   test/scriptnum_tests.cpp \
   test/serfloat_tests.cpp \

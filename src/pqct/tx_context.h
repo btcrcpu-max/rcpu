@@ -31,8 +31,8 @@ struct PqctInputRef {
 };
 
 /**
- * A prototype PQ CT output. The script is opaque until the wallet/output
- * format is fixed; the note can hold the v1 ML-KEM/AEAD note ciphertext from
+ * A prototype PQ CT output. The script can hold the v1 PQ CT address script
+ * from address.h; the note can hold the v1 ML-KEM/AEAD note ciphertext from
  * note.h.
  */
 struct PqctTxOutput {
