@@ -674,10 +674,11 @@ The implementation remains isolated from RCPU's active transaction validation,
 policy, wallet database, and consensus. The current isolated harness compiles
 and passes 71 test cases, including full proof generation/verification, wallet
 key-file encryption, CTransaction v4 parsing/validation, and atomic UTXO
-application. `CheckTransaction` still rejects v4, and a full RCPU
-autotools/MSVC build has not been run in this environment. This is not a claim
-that PQ CT is usable or that the masking construction is an audited private
-proof.
+application. `CheckTransaction` still rejects v4. A full MSYS2/MinGW RCPU
+build and `make check` were run; the build succeeded, while `make check`
+reported pre-existing failures also present on `origin/main`. See
+`doc/pqct-build-verification.md`. This is not a claim that PQ CT is usable or
+that the masking construction is an audited private proof.
 
 The next milestone should:
 

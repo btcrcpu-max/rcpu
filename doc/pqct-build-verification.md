@@ -1,0 +1,105 @@
+# PQ CT full-build verification
+
+This note records the first full MSYS2/MinGW build and `make check` run of the
+`feature/pqct` branch (code at commit `0921b7a`, based on `origin/main`
+`85fd059`).
+
+## Environment and configuration
+
+- Windows workspace with the in-repo MSYS2/MinGW-w64 toolchain
+- GCC 16.2.0, GNU make, autoconf/automake/libtool
+- Boost, libevent, SQLite, BDB 6.2 (`--with-incompatible-bdb`), OpenSSL,
+  libsodium
+- Tests enabled; wallet enabled with SQLite and BDB; GUI, ZMQ, benchmarks and
+  fuzz binary disabled
+
+The build used:
+
+```sh
+./autogen.sh
+mkdir build-msys2 && cd build-msys2
+../configure --build=x86_64-w64-mingw32 --host=x86_64-w64-mingw32 \
+  --prefix=/mingw64 --without-gui --disable-bench --disable-zmq \
+  --with-incompatible-bdb --enable-tests --disable-fuzz-binary
+make -j12
+make -j12 check
+```
+
+An initial configuration with `--with-boost=/mingw64` generated
+`-isystem /mingw64/include`; with GCC 16 this duplicated the compiler's
+system include directory and made `#include_next <stdlib.h>` fail. Removing
+the explicit Boost path fixed the standard-header lookup. That initial failed
+build directory is `build-msys`; the verified build is `build-msys2`.
+
+## Build result
+
+`make -j12` completed with exit code 0 and produced:
+
+- `rcpud.exe`, `rcpu-cli.exe`, `rcpu-pq-tool.exe`, `rcpu-tx.exe`,
+  `rcpu-wallet.exe`, `rcpu-util.exe`
+- `src/test/test_bitcoin.exe`
+- `src/.libs/libbitcoinconsensus.a` and `libbitcoinconsensus-0.dll`
+
+The build log contains nine libtool `ln: failed to create hard link ...
+Permission denied` warnings while creating convenience-archive links. The
+build still exited successfully and the static archive contains the expected
+objects. These warnings should be investigated separately from PQ CT.
+
+## `make check` result
+
+`make check` exited with status 2. Failures were reported in three suites, all
+outside the PQ CT code:
+
+- `bloom_tests`: assertion `vTxid.size() != 0` at
+  `src/merkleblock.cpp:60` in `merkle_block_2`.
+- `coins_tests`: repeated `DynamicMemoryUsage() == ret` mismatches at
+  `src/test/coins_tests.cpp:95`.
+- `blockfilter_index_tests`: `BuildChain` failed with a RandomX
+  proof-of-work error (`hashRandomX=<null>`, missing commitment field).
+
+Because the make-level run stops at failing targets, it did not report the
+PQ CT suites. Those suites were run directly in the same full
+`test_bitcoin.exe` binary:
+
+```text
+Running 71 test cases...
+*** No errors detected
+```
+
+The run covered `pqct_tests`, `pqct_stark_tests`, `pqct_air_tests`,
+`pqct_context_tests`, `pqct_stark_proof_tests`, `pq_mlkem_tests`,
+`pqct_note_tests`, `pqct_wallet_tests`, `pqct_address_tests`,
+`pqct_builder_tests`, `pqct_tx_validation_tests`, `pqct_primitives_tests`
+and `pqct_transaction_tests`.
+
+## Baseline comparison
+
+A detached worktree of `origin/main` (`85fd059`) was configured and built
+with the same toolchain and options. Its `make check` failed in the same
+three suites with the same assertions. `bloom_tests` and
+`blockfilter_index_tests` failed at the same points; `coins_tests` reported
+the same memory-usage mismatch assertion.
+
+A further isolated run of `validation_block_tests` hung in
+`processnewblock_signals_ordering` on both the feature branch and the
+baseline at the 120-second timeout. This suite is part of the project's CI
+list but is also not identifiable as a PQ CT regression.
+
+No additional failing suite attributable to the PQ CT changes was observed.
+The pre-existing failures and the `validation_block_tests` hang were not
+fixed here.
+
+## Logs
+
+- `build-msys2/build.log` - full compile/link log
+- `build-msys2/check.log` - make check log
+- `build-msys2/src/pqct-full.log` - 71-case PQ CT run in the full binary
+- `build-msys2/src/ci-suites.log` - CI-suite run that reached the
+  `validation_block_tests` hang
+- `rcpu-base-check/build-msys/` - baseline configure/build/check/targeted
+  logs (`build.log`, `check.log`, `targeted.log`)
+
+The next step for a green `make check` is to fix the pre-existing
+`bloom_tests`, `coins_tests`, `blockfilter_index_tests` and
+`validation_block_tests` issues separately; none is part of the PQ CT
+implementation boundary.
