@@ -233,9 +233,9 @@ candidate zero-knowledge masking. Work still required for this layout:
 
 - independent zero-knowledge analysis and audit of the masking construction;
 - production parameter selection and audit;
-- v4 transaction/wire integration (standalone proof serialization exists);
-- performance and proof-size optimization of the wide-row layout (317 private
-  columns).
+- further performance and proof-size optimization of the wide-row layout (317
+  private columns); the PQCTSTK3 serialization has reduced the proof from
+  381,768 to 320,916 bytes but more reduction/aggregation is still required.
 
 The wide-row width is a prototype choice. If proving time or proof size become
 the bottleneck, the hash states can be split across rows later without
@@ -302,12 +302,14 @@ and have not been independently audited. Under the point-check heuristic, 26
 queries at a degree/domain ratio of 1/32 give roughly 130 bits for the
 constraint checks; this is not a formal FRI low-degree soundness argument.
 
-The prototype proof has a standalone `PQCTSTK2` serialization format. At
-`T = 128` with the candidate parameters above, the serialized proof measured
-about **382 KB (381,768 bytes)** in the unit test, down from 575,320 bytes.
-That is still far too large for production transaction/block use; further
-proof-size reduction, batching, or aggregation is required. The proof is not
-yet integrated into the transaction wire format.
+The proof uses the `PQCTSTK3` serialization format, which deduplicates all
+32-byte Merkle/FRI hashes into a canonical first-occurrence table. At `T = 128`
+with the candidate parameters above, the serialized proof measured
+**320,916 bytes** in the unit test, down from 381,768 bytes in `PQCTSTK2` and
+575,320 bytes in the earlier parameter setting. That is still large for
+production transaction/block use; further proof-size reduction, batching, or
+aggregation is required. The proof bytes are now carried by the consensus v4
+transaction format.
 
 ### 4.3 Zero-knowledge masking implementation (candidate; unaudited)
 
@@ -348,10 +350,11 @@ prototype, not an audited private proof.
 
 ## 5. Transaction and signature binding (prototype)
 
-The planned PQ CT transaction version is **v4**, distinct from the legacy
-`CT_VERSION == 3`. The final `CTransaction` wire format is intentionally not
-frozen in this milestone; the standalone `PQCTTX02` prototype below is not
-final. The following properties are requirements:
+The PQ CT transaction version is **v4**, distinct from the legacy
+`CT_VERSION == 3`. The consensus-facing field-level `CTransaction` v4 wire
+format is fixed by [pqct-consensus-design.md](pqct-consensus-design.md); the
+standalone `PQCTTX02` codec remains for internal/tool use. The following
+properties are requirements:
 
 - Inputs are referenced by outpoint. The proof is bound to the actual UTXO
   commitment retrieved for that outpoint, not merely to an arbitrary hash.
@@ -375,7 +378,7 @@ The prototype implementation of this boundary is in
   bytes, and the explicit fee;
 - `ComputePqctContextDigest` hashes that context with a domain-separated
   SHA-256 encoding, and the STARK transcript absorbs this digest;
-- `ComputePqctProofHash` hashes the serialized `PQCTSTK2` proof;
+- `ComputePqctProofHash` hashes the serialized `PQCTSTK3` proof;
 - `ComputePqctSignatureHash` hashes the context digest, proof hash, and input
   index, domain-separated for PQ CT;
 - `PQCT_MLDSA_CONTEXT` is `RCPU-PQCT-TX-v1`, used as the ML-DSA context
@@ -398,7 +401,7 @@ wire format contains:
 - inputs with outpoint, sequence, optional 3309-byte ML-DSA signature, and
   optional 1952-byte ML-DSA spending public key;
 - outputs with commitment, v2 recipient script, and v1 note bytes;
-- explicit fee and the serialized `PQCTSTK2` proof.
+- explicit fee and the serialized `PQCTSTK3` proof.
 
 The transaction codec enforces the 50-input/50-output limits, signature
 lengths of 0 or 3309 bytes, public-key lengths of 0 or 1952 bytes,
@@ -411,8 +414,9 @@ shape and `CheckTxInputs` gates and validates it at
 standalone prototype validator in `src/pqct/tx_validation.{h,cpp}` calls the
 proof and ML-DSA helpers; it is described below. Output scripts have a v2
 PQ CT address format; note ciphertexts have a v1 ML-KEM/AEAD format described
-in section 6, but persistent wallet key management and RCPU wallet integration
-are not wired.
+in section 6. The RCPU wallet DB now stores the ML-DSA spend key, ML-KEM note
+key, and PQ CT address; wallet-side transaction building/scanning remains
+pending.
 
 In `primitives/transaction.h`, v4 serializes as a normal witness transaction:
 `nVersion(4) || [witness marker/flag] || vin || vout || [witness] ||
@@ -623,8 +627,8 @@ masked, candidate zero-knowledge STARK proof over the draft AIR:
   prototype over the draft AIR, including coset evaluation,
   quotient/boundary commitments, FRI-query-aligned consistency checks, and FRI
   integration.
-- `src/pqct/stark_serialize.{h,cpp}`: standalone `PQCTSTK2` proof encoding with
-  bounded, canonical decoding.
+- `src/pqct/stark_serialize.{h,cpp}`: `PQCTSTK3` proof encoding with a
+  canonical deduplicated hash table and bounded, canonical decoding.
 - `src/pqct/tx_context.{h,cpp}`: prototype v4 transaction context digest,
   proof hash, and per-input ML-DSA signature message binding.
 - `src/pqct/transaction.{h,cpp}`: standalone v4 transaction structure and
@@ -716,8 +720,8 @@ construction is an audited private proof.
 
 The next milestone should:
 
-1. audit the Goldilocks/Poseidon2/STARK parameters and reduce the 381,768-byte
-   proof;
+1. audit the Goldilocks/Poseidon2/STARK parameters and further reduce the
+   320,916-byte `PQCTSTK3` proof;
 2. add functional activation/reorg coverage and run the release-level
    `make check` baseline;
 3. wire the wallet key material into wallet transaction building/spending and
@@ -730,4 +734,5 @@ The next milestone should:
 - Plonky3 Goldilocks Poseidon2 parameters and KAT:
   <https://github.com/Plonky3/Plonky3/blob/main/goldilocks/src/poseidon2.rs>
 - RCPU ML-DSA audit scope: `doc/pq-mldsa-audit-scope.md`
+- RCPU PQ CT audit scope: [pqct-audit-scope.md](pqct-audit-scope.md)
 - RCPU legacy CT behavior: `doc/confidential-transactions.md`

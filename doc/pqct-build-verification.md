@@ -139,3 +139,20 @@ Wallet logs:
 - `build-msys2/src/wallet-load.log` - 2 wallet-load tests
 - `build-msys2/src/wallet-crypto.log` - 3 wallet-crypto tests
 - `build-msys2/src/wallet-db.log` - 10 DB tests
+
+## Follow-up: PQCTSTK3 proof compression
+
+The STARK proof serializer was changed from `PQCTSTK2` to `PQCTSTK3`, which
+deduplicates 32-byte Merkle/FRI hashes in a canonical first-occurrence table
+and rejects duplicate, out-of-order, and unused table entries. The full build
+succeeded and the serialized proof for the standard test instance dropped from
+381,768 bytes to 320,916 bytes. The full PQ CT suite passed 73 cases and the
+affected legacy suite passed 90 cases.
+
+Additional logs:
+
+- `build-msys2/build-proof-compress.log` - full build
+- `build-msys2/src/proof-compress-test.log` - proof-size measurement and
+  canonicality tests
+- `build-msys2/src/pqct-v7.log` - 73 PQ CT cases
+- `build-msys2/src/regress-v7.log` - 90 affected legacy cases

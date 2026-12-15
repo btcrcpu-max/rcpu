@@ -4,17 +4,21 @@
 #include <pqct/stark_serialize.h>
 
 #include <array>
+#include <cassert>
 #include <cstdint>
 #include <cstring>
 #include <limits>
+#include <map>
+#include <set>
 #include <utility>
 
 namespace pqct {
 namespace {
 
-static constexpr unsigned char MAGIC[8] = {'P', 'Q', 'C', 'T', 'S', 'T', 'K', '2'};
+static constexpr unsigned char MAGIC[8] = {'P', 'Q', 'C', 'T', 'S', 'T', 'K', '3'};
 
 static constexpr size_t MAX_PROOF_BYTES = 8 * 1024 * 1024;
+static constexpr size_t MAX_UNIQUE_HASHES = MAX_PROOF_BYTES / 32;
 static constexpr size_t MAX_TRACE_LENGTH = size_t{1} << 20;
 static constexpr size_t MAX_TRACE_VECTOR = 1024;
 static constexpr size_t MAX_STARK_QUERY_COUNT = 1024;
@@ -23,9 +27,24 @@ static constexpr size_t MAX_FRI_ROOTS = 128;
 static constexpr size_t MAX_FRI_QUERIES = 4096;
 static constexpr size_t MAX_FRI_LAYERS = 128;
 
+struct HashTable {
+    std::vector<Hash256> hashes;
+    std::map<Hash256, uint32_t> index;
+
+    void Intern(const Hash256& hash)
+    {
+        if (index.find(hash) != index.end()) return;
+        const uint32_t id = static_cast<uint32_t>(hashes.size());
+        hashes.push_back(hash);
+        index.emplace(hash, id);
+    }
+};
+
 class Writer
 {
 public:
+    explicit Writer(const std::map<Hash256, uint32_t>& index) : m_index(index) {}
+
     void U32(uint32_t value)
     {
         for (size_t i = 0; i < 4; ++i) {
@@ -50,6 +69,17 @@ public:
         Bytes(hash.data(), hash.size());
     }
 
+    void HashRef(const Hash256& hash)
+    {
+        const auto it = m_index.find(hash);
+        if (it == m_index.end()) {
+            assert(false);
+            U32(0);
+            return;
+        }
+        U32(it->second);
+    }
+
     void Field(const Goldilocks& value)
     {
         const auto bytes = value.ToLittleEndian();
@@ -68,7 +98,7 @@ public:
     {
         U32(static_cast<uint32_t>(path.size()));
         for (const Hash256& hash : path) {
-            Hash(hash);
+            HashRef(hash);
         }
     }
 
@@ -79,6 +109,7 @@ public:
 
 private:
     std::vector<unsigned char> m_data;
+    const std::map<Hash256, uint32_t>& m_index;
 };
 
 class Reader
@@ -127,6 +158,30 @@ public:
         return Bytes(out.data(), out.size());
     }
 
+    bool HashRef(Hash256& out)
+    {
+        uint32_t index = 0;
+        if (!U32(index) || index >= m_hashes.size() || index > m_next_new) {
+            return false;
+        }
+        if (index == m_next_new) {
+            ++m_next_new;
+        }
+        out = m_hashes[index];
+        return true;
+    }
+
+    void SetHashes(std::vector<Hash256>&& hashes)
+    {
+        m_hashes = std::move(hashes);
+        m_next_new = 0;
+    }
+
+    bool AllHashesUsed() const
+    {
+        return m_next_new == m_hashes.size();
+    }
+
     bool Field(Goldilocks& out)
     {
         if (m_size - m_offset < 8) {
@@ -162,7 +217,7 @@ public:
         }
         path.resize(count);
         for (Hash256& hash : path) {
-            if (!Hash(hash)) {
+            if (!HashRef(hash)) {
                 return false;
             }
         }
@@ -175,18 +230,59 @@ private:
     const unsigned char* m_data;
     size_t m_size;
     size_t m_offset{0};
+    std::vector<Hash256> m_hashes;
+    uint32_t m_next_new{0};
 };
+
+void CollectPathHashes(const std::vector<Hash256>& path, HashTable& table)
+{
+    for (const Hash256& hash : path) {
+        table.Intern(hash);
+    }
+}
+
+void CollectHashes(const PqctStarkProof& proof, HashTable& table)
+{
+    table.Intern(proof.trace_root);
+    table.Intern(proof.quotient_root);
+    table.Intern(proof.l_root);
+    for (const PqctStarkQuery& query : proof.queries) {
+        CollectPathHashes(query.trace_here_path, table);
+        CollectPathHashes(query.trace_next_path, table);
+        CollectPathHashes(query.quotient_path, table);
+    }
+    for (const Hash256& root : proof.fri.roots) {
+        table.Intern(root);
+    }
+    for (const FriQueryProof& query : proof.fri.queries) {
+        for (const FriLayerOpening& layer : query.layers) {
+            CollectPathHashes(layer.first_path, table);
+            CollectPathHashes(layer.second_path, table);
+        }
+    }
+}
 
 } // namespace
 
 std::vector<unsigned char> SerializePqctStarkProof(const PqctStarkProof& proof)
 {
-    Writer writer;
+    HashTable table;
+    CollectHashes(proof, table);
+    if (table.hashes.size() > MAX_UNIQUE_HASHES ||
+        table.hashes.size() > std::numeric_limits<uint32_t>::max()) {
+        return {};
+    }
+
+    Writer writer(table.index);
     writer.Bytes(MAGIC, sizeof(MAGIC));
     writer.U32(static_cast<uint32_t>(proof.trace_length));
-    writer.Hash(proof.trace_root);
-    writer.Hash(proof.quotient_root);
-    writer.Hash(proof.l_root);
+    writer.U32(static_cast<uint32_t>(table.hashes.size()));
+    for (const Hash256& hash : table.hashes) {
+        writer.Hash(hash);
+    }
+    writer.HashRef(proof.trace_root);
+    writer.HashRef(proof.quotient_root);
+    writer.HashRef(proof.l_root);
 
     writer.U32(static_cast<uint32_t>(proof.queries.size()));
     for (const PqctStarkQuery& query : proof.queries) {
@@ -204,7 +300,7 @@ std::vector<unsigned char> SerializePqctStarkProof(const PqctStarkProof& proof)
     writer.U64(static_cast<uint64_t>(proof.fri.num_queries));
     writer.U32(static_cast<uint32_t>(proof.fri.roots.size()));
     for (const Hash256& root : proof.fri.roots) {
-        writer.Hash(root);
+        writer.HashRef(root);
     }
     writer.Field(proof.fri.final_value);
     writer.U32(static_cast<uint32_t>(proof.fri.queries.size()));
@@ -239,8 +335,22 @@ bool DeserializePqctStarkProof(const unsigned char* data, size_t len, PqctStarkP
         return false;
     }
     result.trace_length = trace_length;
-    if (!reader.Hash(result.trace_root) || !reader.Hash(result.quotient_root) ||
-        !reader.Hash(result.l_root)) {
+
+    uint32_t unique_hash_count = 0;
+    if (!reader.U32(unique_hash_count) || unique_hash_count > MAX_UNIQUE_HASHES) {
+        return false;
+    }
+    std::vector<Hash256> hashes(unique_hash_count);
+    std::set<Hash256> seen_hashes;
+    for (Hash256& hash : hashes) {
+        if (!reader.Hash(hash) || !seen_hashes.insert(hash).second) {
+            return false;
+        }
+    }
+    reader.SetHashes(std::move(hashes));
+
+    if (!reader.HashRef(result.trace_root) || !reader.HashRef(result.quotient_root) ||
+        !reader.HashRef(result.l_root)) {
         return false;
     }
 
@@ -281,7 +391,7 @@ bool DeserializePqctStarkProof(const unsigned char* data, size_t len, PqctStarkP
     }
     result.fri.roots.resize(root_count);
     for (Hash256& root : result.fri.roots) {
-        if (!reader.Hash(root)) {
+        if (!reader.HashRef(root)) {
             return false;
         }
     }
@@ -314,7 +424,7 @@ bool DeserializePqctStarkProof(const unsigned char* data, size_t len, PqctStarkP
         }
     }
 
-    if (!reader.AtEnd()) {
+    if (!reader.AtEnd() || !reader.AllHashesUsed()) {
         return false;
     }
     proof = std::move(result);

@@ -7,6 +7,7 @@
 #include <boost/test/unit_test.hpp>
 
 #include <cstdint>
+#include <cstring>
 #include <string>
 
 namespace {
@@ -115,13 +116,35 @@ BOOST_AUTO_TEST_CASE(stark_proof_accepts_valid_statement)
     bad_magic[0] ^= 0x01;
     BOOST_CHECK(!pqct::DeserializePqctStarkProof(bad_magic.data(), bad_magic.size(), parsed));
 
-    // The first trace_here field begins at offset 124 in the prototype format.
+    // PQCTSTK3 header: magic, trace length, unique hash count, then the hash
+    // table. The first trace_here field follows the roots and query header.
+    uint32_t unique_hashes = 0;
+    for (size_t i = 0; i < 4; ++i) {
+        unique_hashes |= static_cast<uint32_t>(bytes[12 + i]) << (8 * i);
+    }
+    const size_t first_field_offset = 44 + static_cast<size_t>(unique_hashes) * 32;
     auto noncanonical = bytes;
     const uint64_t modulus = pqct::Goldilocks::MODULUS;
     for (size_t i = 0; i < 8; ++i) {
-        noncanonical[124 + i] = static_cast<unsigned char>((modulus >> (8 * i)) & 0xFF);
+        noncanonical[first_field_offset + i] =
+            static_cast<unsigned char>((modulus >> (8 * i)) & 0xFF);
     }
     BOOST_CHECK(!pqct::DeserializePqctStarkProof(noncanonical.data(), noncanonical.size(), parsed));
+
+    // A hash table with duplicate entries is not canonical.
+    if (unique_hashes > 1) {
+        auto duplicate = bytes;
+        std::memcpy(duplicate.data() + 16 + 32, duplicate.data() + 16, 32);
+        BOOST_CHECK(!pqct::DeserializePqctStarkProof(duplicate.data(), duplicate.size(), parsed));
+    }
+
+    // References must introduce new table entries in first-occurrence order.
+    if (unique_hashes > 1) {
+        auto unordered = bytes;
+        const size_t first_root_ref = 16 + static_cast<size_t>(unique_hashes) * 32;
+        unordered[first_root_ref] = 1;
+        BOOST_CHECK(!pqct::DeserializePqctStarkProof(unordered.data(), unordered.size(), parsed));
+    }
 }
 
 BOOST_AUTO_TEST_CASE(stark_proof_accepts_single_input)

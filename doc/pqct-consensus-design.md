@@ -247,7 +247,8 @@ representation remain open for a later phase.
 ## 8. Proof compression and independent audit
 
 Proof size and audit are follow-on work, not prerequisites for fixing this
-consensus format. The current proof is about 381,768 bytes; the version-4
+consensus format. The current PQCTSTK3 proof is 320,916 bytes (down from
+381,768 bytes in PQCTSTK2); the version-4
 wire format and standardness limit are designed so the proof can be replaced
 without changing transaction semantics. Before any production activation:
 
@@ -258,6 +259,9 @@ without changing transaction semantics. Before any production activation:
 - review proof verification DoS economics and the relay/standardness limits;
 - review whether storing the note ciphertext in the UTXO is acceptable or
   should move to a separate commitment/note store.
+
+The reviewer's starting checklist and acceptance gates are in
+[pqct-audit-scope.md](pqct-audit-scope.md).
 
 ## 9. Implementation order
 
@@ -270,4 +274,5 @@ without changing transaction semantics. Before any production activation:
    coverage landed; functional/activation-boundary coverage pending);
 5. wallet DB integration (landed for key storage/encryption/RPC; wallet
    transaction/scan integration remains);
-6. proof compression and audit preparation (pending).
+6. proof compression and audit preparation (PQCTSTK3 hash-table compression
+   landed; further compression and independent audit pending).
