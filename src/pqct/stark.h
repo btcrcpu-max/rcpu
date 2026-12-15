@@ -28,9 +28,11 @@ struct PqctStarkSpot {
 /**
  * Prototype STARK proof for the PQ CT AIR.
  *
- * This is intentionally not zero-knowledge yet. It proves the AIR for a
- * statement/witness and binds the public commitments, but the spot openings
- * expose trace evaluations. Do not treat this proof as private.
+ * The prover masks private trace columns with independent polynomials that
+ * vanish on the trace domain, and requires a caller-supplied 32-byte seed for
+ * that randomness. The seed must be fresh and unpredictable for every proof;
+ * reusing it destroys privacy. The masking and parameter choices are a
+ * prototype and have not been independently audited.
  */
 struct PqctStarkProof {
     size_t trace_length{0};
@@ -46,10 +48,12 @@ struct PqctStarkProof {
  * evaluation domain, a quotient polynomial, a boundary polynomial for the
  * prefix accumulator, and FRI for the low-degree test.
  *
- * Requires at least one input or output and a valid witness/statement.
+ * Requires at least one input or output, a valid witness/statement, and a
+ * fresh unpredictable randomness seed.
  */
 bool ProvePqctStark(const PqctStatement& statement,
                     const PqctWitness& witness,
+                    const Hash256& randomness_seed,
                     PqctStarkProof& proof);
 
 /**

@@ -37,10 +37,12 @@ static constexpr size_t STARK_CONSTRAINT_COUNT =
     STARK_INITIAL_CONSTRAINTS + STARK_HASH_CONSTRAINTS + STARK_BIT_CONSTRAINTS +
     STARK_AMOUNT_CONSTRAINTS + STARK_FINAL_COMMITMENT_CONSTRAINTS + STARK_PREFIX_CONSTRAINT_COUNT;
 
-static constexpr size_t STARK_EXTENSION_FACTOR = 64;
-static constexpr size_t STARK_FRI_DEGREE_FACTOR = 8;
+static constexpr size_t STARK_EXTENSION_FACTOR = 128;
+static constexpr size_t STARK_FRI_DEGREE_FACTOR = 16;
 static constexpr size_t STARK_SPOT_CHECKS = 64;
 static constexpr size_t STARK_FRI_QUERIES = 44;
+static constexpr size_t STARK_MIN_TRACE_LENGTH = 128;
+static constexpr size_t STARK_MASK_DEGREE = 128;
 
 static constexpr uint64_t STARK_TRACE_LEAF_DOMAIN = 0x53545201ULL;
 static constexpr uint64_t STARK_QUOTIENT_LEAF_DOMAIN = 0x53545202ULL;
@@ -49,6 +51,8 @@ static constexpr const char* STARK_FRI_DOMAIN = "pqct-stark-fri-v1";
 static constexpr const char* STARK_WEIGHT_LABEL = "pqct-stark-constraint-v1";
 static constexpr const char* STARK_LINCOMB_LABEL = "pqct-stark-lincomb-v1";
 static constexpr const char* STARK_SPOT_LABEL = "pqct-stark-spot-v1";
+static constexpr const char* STARK_MASK_DOMAIN = "pqct-stark-mask-v1";
+static constexpr const char* STARK_MASK_LABEL = "pqct-stark-mask-field-v1";
 
 size_t Log2(size_t value)
 {
@@ -58,6 +62,12 @@ size_t Log2(size_t value)
         ++result;
     }
     return result;
+}
+
+size_t StarkTraceLength(size_t active_items)
+{
+    const size_t length = PqctAir::TraceLength(active_items);
+    return length < STARK_MIN_TRACE_LENGTH ? STARK_MIN_TRACE_LENGTH : length;
 }
 
 struct TraceRow {
@@ -143,7 +153,7 @@ bool BuildPublicData(const PqctStatement& statement, size_t trace_length, Public
     if (statement.fee >= PQCT_MAX_FEE) {
         return false;
     }
-    if (trace_length != PqctAir::TraceLength(input_count + output_count)) {
+    if (trace_length != StarkTraceLength(input_count + output_count)) {
         return false;
     }
 
@@ -352,11 +362,12 @@ TraceRow RowAt(const std::vector<std::vector<Goldilocks>>& evaluations, size_t i
 
 bool ProvePqctStark(const PqctStatement& statement,
                     const PqctWitness& witness,
+                    const Hash256& randomness_seed,
                     PqctStarkProof& proof)
 {
     PqctTrace trace;
     PqctValidationError validation_error;
-    if (!PqctAir::BuildTrace(statement, witness, trace, validation_error)) {
+    if (!PqctAir::BuildTrace(statement, witness, trace, validation_error, STARK_MIN_TRACE_LENGTH)) {
         return false;
     }
 
@@ -387,6 +398,28 @@ bool ProvePqctStark(const PqctStatement& statement,
         for (size_t i = 0; i < domain_size; ++i) {
             xs[i] = x;
             x *= omega;
+        }
+    }
+
+    std::vector<Goldilocks> z_values(domain_size);
+    for (size_t i = 0; i < domain_size; ++i) {
+        z_values[i] = xs[i].Pow(trace_length) - Goldilocks::FromU64(1);
+    }
+
+    Transcript mask_rng(STARK_MASK_DOMAIN);
+    mask_rng.Absorb(randomness_seed);
+    for (size_t column = 0; column < STARK_TRACE_COLUMNS; ++column) {
+        if (column == STARK_BOUNDARY_COLUMN) {
+            continue;
+        }
+        std::vector<Goldilocks> mask_coefficients(STARK_MASK_DEGREE);
+        for (Goldilocks& coefficient : mask_coefficients) {
+            coefficient = mask_rng.SqueezeField(STARK_MASK_LABEL);
+        }
+        const std::vector<Goldilocks> mask_evaluations =
+            EvaluateOnCoset(mask_coefficients, domain_size, shift);
+        for (size_t i = 0; i < domain_size; ++i) {
+            evaluations[column][i] += mask_evaluations[i] * z_values[i];
         }
     }
 
@@ -430,8 +463,7 @@ bool ProvePqctStark(const PqctStatement& statement,
     for (size_t i = 0; i < domain_size; ++i) {
         const size_t next = (i + row_stride) % domain_size;
         const Goldilocks c = EvaluateConstraints(rows[i], rows[next].prefix, public_at[i], weights);
-        const Goldilocks x_power = xs[i].Pow(trace_length);
-        quotient[i] = c * (xs[i] - x_last) * (x_power - Goldilocks::FromU64(1)).Inverse();
+        quotient[i] = c * (xs[i] - x_last) * z_values[i].Inverse();
     }
 
     std::vector<Hash256> quotient_leaves(domain_size);
@@ -506,7 +538,7 @@ bool VerifyPqctStark(const PqctStatement& statement, const PqctStarkProof& proof
         input_count + output_count == 0 || statement.fee >= PQCT_MAX_FEE) {
         return false;
     }
-    const size_t trace_length = PqctAir::TraceLength(input_count + output_count);
+    const size_t trace_length = StarkTraceLength(input_count + output_count);
     if (proof.trace_length != trace_length) {
         return false;
     }

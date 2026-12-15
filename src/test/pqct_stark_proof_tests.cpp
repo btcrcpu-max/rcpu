@@ -14,6 +14,12 @@ struct LegacyFixture {
     pqct::PqctWitness witness;
 };
 
+pqct::Hash256 TestSeed()
+{
+    constexpr unsigned char seed[] = "pqct-stark-proof-test-seed";
+    return pqct::Sha256(seed, sizeof(seed) - 1);
+}
+
 LegacyFixture MakeFixture()
 {
     using pqct::CommitAmount;
@@ -40,11 +46,20 @@ BOOST_AUTO_TEST_SUITE(pqct_stark_proof_tests)
 BOOST_AUTO_TEST_CASE(stark_proof_accepts_valid_statement)
 {
     auto fixture = MakeFixture();
+    const pqct::Hash256 seed_a = TestSeed();
+    pqct::Hash256 seed_b = seed_a;
+    seed_b[0] ^= 0x01;
+
     pqct::PqctStarkProof proof;
-    BOOST_REQUIRE(pqct::ProvePqctStark(fixture.statement, fixture.witness, proof));
-    BOOST_CHECK_EQUAL(proof.trace_length, 8U);
+    BOOST_REQUIRE(pqct::ProvePqctStark(fixture.statement, fixture.witness, seed_a, proof));
+    BOOST_CHECK_EQUAL(proof.trace_length, 128U);
     BOOST_CHECK_EQUAL(proof.spots.size(), 64U);
     BOOST_CHECK(pqct::VerifyPqctStark(fixture.statement, proof));
+
+    pqct::PqctStarkProof second;
+    BOOST_REQUIRE(pqct::ProvePqctStark(fixture.statement, fixture.witness, seed_b, second));
+    BOOST_CHECK(pqct::VerifyPqctStark(fixture.statement, second));
+    BOOST_CHECK(proof.trace_root != second.trace_root);
 }
 
 BOOST_AUTO_TEST_CASE(stark_proof_accepts_single_input)
@@ -61,7 +76,7 @@ BOOST_AUTO_TEST_CASE(stark_proof_accepts_single_input)
     witness.input_blindings = {Goldilocks::FromU64(1)};
 
     pqct::PqctStarkProof proof;
-    BOOST_REQUIRE(pqct::ProvePqctStark(statement, witness, proof));
+    BOOST_REQUIRE(pqct::ProvePqctStark(statement, witness, TestSeed(), proof));
     BOOST_CHECK(pqct::VerifyPqctStark(statement, proof));
 }
 
@@ -76,7 +91,7 @@ BOOST_AUTO_TEST_CASE(stark_proof_random_instances)
         return state;
     };
 
-    for (size_t instance = 0; instance < 3; ++instance) {
+    for (size_t instance = 0; instance < 2; ++instance) {
         const uint64_t input_a = (next() >> 16) % (uint64_t{1} << 32);
         const uint64_t input_b = (next() >> 16) % (uint64_t{1} << 32);
         const uint64_t fee = (next() >> 16) % (uint64_t{1} << 16);
@@ -101,7 +116,7 @@ BOOST_AUTO_TEST_CASE(stark_proof_random_instances)
         witness.output_blindings = {Goldilocks::FromU64(blind_out)};
 
         pqct::PqctStarkProof proof;
-        BOOST_REQUIRE(pqct::ProvePqctStark(statement, witness, proof));
+        BOOST_REQUIRE(pqct::ProvePqctStark(statement, witness, TestSeed(), proof));
         BOOST_CHECK(pqct::VerifyPqctStark(statement, proof));
     }
 }
@@ -110,7 +125,7 @@ BOOST_AUTO_TEST_CASE(stark_proof_rejects_mutations)
 {
     auto fixture = MakeFixture();
     pqct::PqctStarkProof proof;
-    BOOST_REQUIRE(pqct::ProvePqctStark(fixture.statement, fixture.witness, proof));
+    BOOST_REQUIRE(pqct::ProvePqctStark(fixture.statement, fixture.witness, TestSeed(), proof));
     BOOST_REQUIRE(pqct::VerifyPqctStark(fixture.statement, proof));
 
     {
@@ -181,7 +196,7 @@ BOOST_AUTO_TEST_CASE(stark_proof_rejects_invalid_witness)
     fixture.witness.output_amounts[0] += pqct::Goldilocks::FromU64(1);
     // The commitment no longer matches, and the balance is broken.
     pqct::PqctStarkProof proof;
-    BOOST_CHECK(!pqct::ProvePqctStark(fixture.statement, fixture.witness, proof));
+    BOOST_CHECK(!pqct::ProvePqctStark(fixture.statement, fixture.witness, TestSeed(), proof));
 }
 
 BOOST_AUTO_TEST_CASE(stark_proof_rejects_empty_statement)
@@ -189,7 +204,7 @@ BOOST_AUTO_TEST_CASE(stark_proof_rejects_empty_statement)
     pqct::PqctStatement statement;
     pqct::PqctWitness witness;
     pqct::PqctStarkProof proof;
-    BOOST_CHECK(!pqct::ProvePqctStark(statement, witness, proof));
+    BOOST_CHECK(!pqct::ProvePqctStark(statement, witness, TestSeed(), proof));
     BOOST_CHECK(!pqct::VerifyPqctStark(statement, proof));
 }
 

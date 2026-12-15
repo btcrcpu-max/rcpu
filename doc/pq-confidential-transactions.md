@@ -201,21 +201,20 @@ Constraints (all local to a row except `prefix`):
    polynomials from the statement, so the prover does not choose them.
 
 The local constraints have maximum degree 7; multiplying by the public active
-selector polynomial raises the bound to 8 in the trace variables. Thus the
-weighted constraint polynomial `C` has degree below `8*T`, and the quotient
-`D = C / Z_1` has degree below `7*T + 1`. The prototype uses FRI degree bound
-`8*T`, and the trace/quotient evaluation domain must include a blowup factor.
+selector polynomial raises the bound to 8 in the trace variables. Without
+masking, the weighted constraint polynomial `C` has degree below `8*T`, and
+`D = C / Z_1` has degree below `7*T + 1`. The masked prototype raises the FRI
+degree bound to `16*T` and uses a `128*T` evaluation domain to cover the
+zero-knowledge masks described in sections 4.2 and 4.3.
 
 The trace builder and deterministic checker are implemented in
-`src/pqct/air.{h,cpp}`. The non-private STARK prototype in
+`src/pqct/air.{h,cpp}`. The masked STARK prototype in
 `src/pqct/stark.{h,cpp}` adds explicit constraint evaluation, trace/quotient
-commitments, the boundary auxiliary polynomial, and FRI root binding. Work
-still required for this layout:
+commitments, the boundary auxiliary polynomial, FRI root binding, and
+candidate zero-knowledge masking. Work still required for this layout:
 
-- zero-knowledge randomization of the trace, boundary, and quotient openings,
-  so spot checks and FRI queries do not reveal the private amounts and
-  blindings;
-- production parameter selection and independent audit;
+- independent zero-knowledge analysis and audit of the masking construction;
+- production parameter selection and audit;
 - proof/wire serialization;
 - performance optimization of the wide-row layout (316 private columns).
 
@@ -223,11 +222,12 @@ The wide-row width is a prototype choice. If proving time or proof size become
 the bottleneck, the hash states can be split across rows later without
 changing the statement or the commitment format.
 
-### 4.2 Prototype STARK protocol (not zero-knowledge)
+### 4.2 Prototype STARK protocol (candidate zero-knowledge)
 
 `src/pqct/stark.{h,cpp}` implements a prototype proof for the AIR in section
-4.1. The current proof is deliberately **not zero-knowledge**; it is an engine
-validation milestone, not a private transaction proof.
+4.1. The prover applies candidate zero-knowledge masking as described below.
+The masking and parameter choices have **not** been independently audited and
+must not be treated as production privacy yet.
 
 The prover uses:
 
@@ -235,18 +235,28 @@ The prover uses:
   auxiliary column, and the 32x8 Poseidon2 state columns (316 columns total);
 - public selector and commitment polynomials built from the transaction
   statement and the fixed layout;
-- trace length `T = TraceLength(K)` and evaluation coset `7 * H_M` with
-  `M = 64*T`;
-- the boundary auxiliary column `B(x) = (prefix(x) - I(x)) / Q(x)`, where `I`
-  interpolates the expected prefix values at rows 0 and `K`, and
-  `Q(x) = (x - 1)(x - x_K)`;
+- trace length `T = max(TraceLength(K), 128)` and evaluation coset `7 * H_M`
+  with `M = 128*T`;
+- a zero-knowledge mask for every private trace column except the boundary
+  auxiliary column: `f'_j(x) = f_j(x) + Z_T(x) * r_j(x)`, where
+  `Z_T(x) = x^T - 1` and `r_j` is a fresh random polynomial of degree below
+  128. The mask vanishes on the trace domain and is applied before the coset
+  tree is built;
+- the boundary auxiliary column `B'(x) = (prefix'(x) - I(x)) / Q(x)`, where
+  `I` interpolates the expected prefix values at rows 0 and `K`, and
+  `Q(x) = (x - 1)(x - x_K)`. Because `Q` divides `Z_T`, the masked boundary
+  column remains a polynomial;
 - a weighted combination of 318 AIR constraints and its quotient
   `D(x) = C(x) / Z_1(x)`, where
   `Z_1(x) = (x^T - 1) / (x - x_last)`;
 - a random linear combination `L` of the 316 trace columns and `D`, a Merkle
-  commitment to `L`, and FRI with degree bound `8*T`, domain `64*T`, and 44
+  commitment to `L`, and FRI with degree bound `16*T`, domain `128*T`, and 44
   queries;
 - 64 spot checks at transcript-derived coset positions.
+
+The prover requires a caller-supplied 32-byte seed. The seed expands into the
+mask polynomials; it must be fresh and unpredictable for every proof. Reusing
+a seed reuses masks and defeats privacy.
 
 The verifier recomputes the transcript, samples constraint weights, `L`
 coefficients, and spot positions, opens the trace/quotient/L Merkle paths,
@@ -254,45 +264,50 @@ checks the boundary relation, the quotient relation at spot positions, the
 `L` linear-combination consistency, and the FRI proof. The FRI initial root is
 bound to the `L` root in the STARK transcript.
 
-The proof is **not yet** suitable for wallet use: the spot openings expose all
-316 trace columns at sampled coset points. In particular, for small traces the
-64 sampled points can exceed the trace degree and allow full reconstruction of
-the amount/blinding trace. Zero-knowledge randomization is a required
-follow-up before any privacy claim.
+The masking parameters are chosen so that the 316 columns are revealed at 64
+spot points while each masked column carries 128 random coefficients, and the
+trace is padded to at least 128 rows. This is a candidate hiding construction;
+a formal zero-knowledge argument and independent audit are still required.
 
-The current constants (extension factor 64, degree factor 8, 44 FRI queries,
-64 spot checks) are prototype parameters and have not been independently
-audited. The proof is not yet serialized for the wire format.
+The current constants (extension factor 128, degree factor 16, mask degree 128,
+minimum trace length 128, 44 FRI queries, 64 spot checks) are prototype
+parameters and have not been independently audited. The proof is not yet
+serialized for the wire format.
 
-### 4.3 Zero-knowledge plan (not implemented)
+### 4.3 Zero-knowledge masking implementation (candidate; unaudited)
 
-The current STARK is not zero-knowledge. The planned masking approach is:
+The masking described in section 4.2 is implemented:
 
-- add an independent random polynomial `r_j` to every private trace column:
-  `f'_j(x) = f_j(x) + Z_T(x) * r_j(x)`, where `Z_T(x) = x^T - 1`.
-  The values on the trace domain are unchanged, but the coset evaluations and
-  FRI/spot openings no longer reveal witness values;
-- mask the prefix accumulator with `Z_T * r_prefix`, and set the boundary
-  auxiliary polynomial to `B'(x) = (prefix'(x) - I(x)) / Q(x)`. Because `Q`
-  divides `Z_T`, this is a polynomial and preserves the boundary identity. The
-  mask degree must be included in the degree budget;
-- keep the public selectors and commitments public (they are not secret), and
-  leave the well-formed public values untouched;
-- recompute the constraint combination and quotient from the masked trace, and
-  increase the FRI degree bound and evaluation domain to cover the mask degree;
-- check whether the quotient needs its own randomizer or whether the trace
-  masks already provide sufficient hiding under the chosen degree budget;
-- use fresh randomness for every proof and treat the randomizer lifecycle as
-  part of the wallet/prover security model;
-- account for the fact that the prototype exposes all 316 columns at 64
-  sampled points: the mask degree and padded trace length must make those
-  openings insufficient to interpolate the masked trace and recover the
-  witness. A minimum padded trace length larger than the spot-check count, or
-  a different hiding strategy, is required.
+- every private trace column except the boundary auxiliary column receives an
+  independent random polynomial `r_j` of degree below 128:
+  `f'_j(x) = f_j(x) + Z_T(x) * r_j(x)`, where `Z_T(x) = x^T - 1`;
+- the prefix accumulator is masked by `Z_T * r_prefix`, and the boundary
+  auxiliary polynomial is recomputed as `B'(x) = (prefix'(x) - I(x)) / Q(x)`;
+  because `Q` divides `Z_T`, this remains a polynomial and preserves the
+  boundary identity;
+- public selectors and commitments stay public and are not randomized;
+- the constraint combination and quotient are recomputed from the masked
+  trace;
+- the prover takes a fresh 32-byte seed and expands the masks with a
+  domain-separated SHA-256-based generator. The seed is not part of the proof;
+- the trace is padded to at least 128 rows so that the 64 spot openings are
+  fewer than the trace length, and the FRI degree bound/domain are raised to
+  `16*T` and `128*T` to cover the masks.
 
-This is a design sketch, not an audited zero-knowledge construction. The
-masking degree, trace-length floor, FRI parameters, and prover randomness must
-be fixed and reviewed before a privacy claim.
+Important limitations of the prototype:
+
+- the quotient `D` is a deterministic function of the masked trace and public
+  values; it is not independently randomized, so the zero-knowledge property of
+  the full proof has not been established;
+- the masking degree, trace-length floor, spot count, and FRI parameters have
+  not been analyzed or audited as a formal zero-knowledge construction;
+- reusing a seed reuses masks and destroys privacy; the seed lifecycle belongs
+  to the wallet/prover security model;
+- the SHA-256-based mask generator is a prototype PRG and should be replaced
+  or reviewed before production use.
+
+The masking implementation is therefore a **candidate** zero-knowledge
+prototype, not an audited private proof.
 
 ## 5. Transaction and signature binding (planned)
 
@@ -347,7 +362,7 @@ that is documented as such.
 ## 8. Current implementation status
 
 The current prototype implements the isolated cryptographic foundation plus a
-non-zero-knowledge STARK proof over the draft AIR:
+masked, candidate zero-knowledge STARK proof over the draft AIR:
 
 - `src/pqct/params.h`: field, commitment, amount/fee, and count budget.
 - `src/pqct/goldilocks.{h,cpp}`: portable Goldilocks arithmetic.
@@ -366,9 +381,9 @@ non-zero-knowledge STARK proof over the draft AIR:
   counter separation.
 - `src/pqct/fri.{h,cpp}`: fold-by-two FRI low-degree-test prototype with
   Merkle query openings and a final constant layer.
-- `src/pqct/stark.{h,cpp}`: non-zero-knowledge STARK proof prototype over the
-  draft AIR, including coset evaluation, quotient/boundary commitments, spot
-  checks, and FRI integration.
+- `src/pqct/stark.{h,cpp}`: masked, candidate zero-knowledge STARK proof
+  prototype over the draft AIR, including coset evaluation,
+  quotient/boundary commitments, spot checks, and FRI integration.
 - `src/test/pqct_tests.cpp`, `src/test/pqct_stark_tests.cpp`,
   `src/test/pqct_air_tests.cpp`, and `src/test/pqct_stark_proof_tests.cpp`:
   field, permutation KAT, commitment, NTT, Merkle, transcript, FRI, AIR, and
@@ -377,8 +392,8 @@ non-zero-knowledge STARK proof over the draft AIR:
 Not yet implemented:
 
 - proof serialization for the wire format;
-- zero-knowledge randomization (the current STARK is a non-private proof
-  prototype);
+- formal zero-knowledge analysis and independent audit of the masking
+  construction;
 - production parameter selection, performance work, and independent audit;
 - v4 transaction serialization and validation;
 - ML-DSA sighash/proof binding and chain ID;
@@ -388,8 +403,8 @@ Not yet implemented:
 
 The implementation is deliberately not wired into transaction validation,
 policy, wallet, or consensus. The current milestone exit condition is a
-passing end-to-end non-private STARK proof test; it is not a claim that PQ CT
-is usable or private.
+passing end-to-end masked STARK proof test; it is not a claim that PQ CT is
+usable or that the masking construction is an audited private proof.
 
 ## 9. References
 

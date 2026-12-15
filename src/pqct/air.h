@@ -57,7 +57,8 @@ public:
     static bool BuildTrace(const PqctStatement& statement,
                            const PqctWitness& witness,
                            PqctTrace& trace,
-                           PqctValidationError& error);
+                           PqctValidationError& error,
+                           size_t min_rows = 0);
 
     /**
      * Check the trace's local constraints and boundaries. This is a

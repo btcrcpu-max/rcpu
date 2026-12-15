@@ -58,7 +58,8 @@ size_t PqctAir::TraceLength(size_t active_items)
 bool PqctAir::BuildTrace(const PqctStatement& statement,
                          const PqctWitness& witness,
                          PqctTrace& trace,
-                         PqctValidationError& error)
+                         PqctValidationError& error,
+                         size_t min_rows)
 {
     if (!ValidatePqctWitness(statement, witness, error)) {
         return false;
@@ -67,7 +68,10 @@ bool PqctAir::BuildTrace(const PqctStatement& statement,
     const size_t input_count = statement.inputs.size();
     const size_t output_count = statement.outputs.size();
     const size_t active_items = input_count + output_count;
-    const size_t rows = TraceLength(active_items);
+    size_t rows = TraceLength(active_items);
+    while (rows < min_rows) {
+        rows <<= 1;
+    }
 
     trace = PqctTrace{};
     trace.rows = rows;
