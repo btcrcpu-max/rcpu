@@ -321,6 +321,10 @@ consensus.fPowRandomX = true;
         consensus.nPQActivationHeight = 40000;
         consensus.nCTSunsetHeight = 40000;
         consensus.nECDSASunsetHeight = 145120;
+        // PQ CT version 4: planned after the ECDSA sunset, with time for the
+        // coordinated hard-fork upgrade. Move this forward if the audit is not
+        // complete before release.
+        consensus.nPQCTActivationHeight = 150000;
         // RCPU (P1-1): canonical hash domain is byte-identical to the live
         // raw-memory domain (static_asserts in primitives/block.h), so no
         // consensus change occurs at this height; it is the versioning guard
@@ -477,6 +481,8 @@ consensus.fPowRandomX = true;
         consensus.nPQActivationHeight = 35000;
         consensus.nCTSunsetHeight = 35000;
         consensus.nECDSASunsetHeight = 45000;
+        // Planned PQ CT v4 activation after the testnet ECDSA sunset.
+        consensus.nPQCTActivationHeight = 50000;
         // RCPU (P1-1): testnet uses the canonical 112-byte hash domain from
         // genesis height (byte-identical to the legacy domain).
         g_isRandomX = true; // !RCPU: 112-byte RCPU header from genesis on
@@ -603,6 +609,8 @@ public:
         consensus.nPQActivationHeight = 500;
         consensus.nCTSunsetHeight = 500;
         consensus.nECDSASunsetHeight = 600;
+        // PQ CT v4 test activation after the regtest ECDSA sunset.
+        consensus.nPQCTActivationHeight = 1000;
         consensus.nRandomXEpochDuration = 24 * 60 * 60;     // one day
         // !RCPU (dual-algo): regtest activates dual-algo early (height 150) so
         // unit and functional tests exercise both algorithms. Difficulty is

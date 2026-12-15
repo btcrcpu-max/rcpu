@@ -14,6 +14,9 @@ rejects v4; no consensus activation height, final
 field-level `CTransaction` integration, persistent wallet key/address
 integration, or production privacy claim is enabled by this milestone.
 
+The final consensus-facing transaction, coinbase, UTXO and activation design
+is specified in [pqct-consensus-design.md](pqct-consensus-design.md).
+
 ## 1. Why this exists
 
 RCPU's original confidential transactions are based on secp256k1 Pedersen
