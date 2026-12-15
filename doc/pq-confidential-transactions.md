@@ -2,11 +2,11 @@
 
 Status: **research prototype**. The isolated cryptographic foundation, a masked
 candidate zero-knowledge STARK proof, standalone proof serialization, a
-standalone v4 transaction wire prototype, transaction-context/ML-DSA signature
-binding helpers, an ML-KEM-768 primitive wrapper, and an isolated AEAD note
-format exist. No consensus activation height, `CTransaction` integration,
-wallet key management/scanning, or production privacy claim is enabled by this
-milestone.
+standalone v4 transaction wire prototype and validator, transaction-context/
+ML-DSA signature binding helpers, an ML-KEM-768 primitive wrapper, and an
+isolated AEAD note format exist. No consensus activation height, `CTransaction`
+integration, wallet key management/scanning, or production privacy claim is
+enabled by this milestone.
 
 ## 1. Why this exists
 
@@ -386,9 +386,29 @@ lengths of 0 or 3309 bytes, script/note/proof size limits, canonical
 commitment decoding, and exact-length decoding. It is deliberately not yet the
 `CTransaction` wire format: this prototype is not consensus-active, does not
 bind input commitments inside the transaction itself, and still needs the
-transaction/signature helper wired into the RCPU validation path. Output
-scripts are still opaque; note ciphertexts have a v1 ML-KEM/AEAD format
-described in section 6, but wallet key management and scanning are not wired.
+transaction/signature helper wired into the RCPU `CTransaction` validation path.
+The standalone prototype validator in `src/pqct/tx_validation.{h,cpp}` does call
+the proof and ML-DSA helpers; it is described below. Output scripts are still
+opaque; note ciphertexts have a v1 ML-KEM/AEAD format described in section 6,
+but wallet key management and scanning are not wired.
+
+`src/pqct/tx_validation.{h,cpp}` adds an isolated transaction validator. It
+checks:
+
+- transaction shape and limits;
+- that each input's outpoint matches the supplied spent output;
+- that no input outpoint is duplicated;
+- that the proof statement and v4 context agree on input count, output
+  commitments, and fee;
+- that the serialized proof parses and verifies;
+- that every input carries a valid ML-DSA signature over the context digest,
+  proof hash, and input index.
+
+The validator takes a prototype `PqctSpentOutput` carrying the outpoint,
+commitment, and a direct ML-DSA public key. It does **not** yet resolve scripts
+from a UTXO set, check that the public key is committed by the input script,
+validate output scripts or note ciphertexts, or connect to `CTransaction`
+consensus validation.
 
 The ML-DSA signature is verified natively per input. Aggregating STARK proofs
 does not aggregate ML-DSA verification; that cost remains linear in the number
@@ -482,6 +502,9 @@ masked, candidate zero-knowledge STARK proof over the draft AIR:
   proof hash, and per-input ML-DSA signature message binding.
 - `src/pqct/transaction.{h,cpp}`: standalone v4 transaction structure and
   `PQCTTX01` codec with structural limits.
+- `src/pqct/tx_validation.{h,cpp}`: isolated v4 validator covering shape,
+  UTXO outpoint binding, duplicate inputs, statement/context, STARK proof, and
+  ML-DSA signatures.
 - `src/pq/pqct_signature.{h,cpp}`: ML-DSA-65 sign/verify helpers for the
   per-input PQ CT signature message.
 - `src/pq/mlkem768`: vendored PQClean ML-KEM-768 plus the RCPU keygen,
@@ -490,12 +513,12 @@ masked, candidate zero-knowledge STARK proof over the draft AIR:
   decryption, commitment binding, and payload validation.
 - `src/test/pqct_tests.cpp`, `src/test/pqct_stark_tests.cpp`,
   `src/test/pqct_air_tests.cpp`, `src/test/pqct_context_tests.cpp`,
-  `src/test/pqct_transaction_tests.cpp`, `src/test/pq_mlkem_tests.cpp`,
-  `src/test/pqct_note_tests.cpp`, and
+  `src/test/pqct_transaction_tests.cpp`, `src/test/pqct_tx_validation_tests.cpp`,
+  `src/test/pq_mlkem_tests.cpp`, `src/test/pqct_note_tests.cpp`, and
   `src/test/pqct_stark_proof_tests.cpp`: field, permutation KAT, commitment,
   NTT, Merkle, transcript, FRI, AIR, context binding, ML-DSA signature
-  binding, transaction codec, ML-KEM round-trip/tamper, AEAD note encryption,
-  and end-to-end STARK proof tests.
+  binding, transaction codec, standalone transaction validation, ML-KEM
+  round-trip/tamper, AEAD note encryption, and end-to-end STARK proof tests.
 
 Not yet implemented:
 
@@ -506,8 +529,8 @@ Not yet implemented:
 - production parameter selection, proof-size reduction/aggregation,
   performance work, and independent audit;
 - v4 transaction serialization and validation;
-- wiring the standalone v4 prototype and ML-DSA helpers into `CTransaction`,
-  script validation, mempool/consensus, and activation rules;
+- wiring the standalone v4 transaction/validator into `CTransaction`, actual
+  script/UTXO resolution, mempool/consensus, and activation rules;
 - wallet ML-KEM key management, note scanning/decryption, nonce lifecycle, and
   note-format security review;
 - consensus activation and mempool policy;
