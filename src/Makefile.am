@@ -663,6 +663,8 @@ libbitcoin_consensus_a_SOURCES = \
   pqct/air.h \
   pqct/commitment.cpp \
   pqct/commitment.h \
+  pqct/ctransaction_adapter.cpp \
+  pqct/ctransaction_adapter.h \
   pqct/fri.cpp \
   pqct/fri.h \
   pqct/goldilocks.cpp \

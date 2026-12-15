@@ -5,6 +5,7 @@
 #include <consensus/validation.h>
 #include <primitives/transaction.h>
 #include <pqct/commitment.h>
+#include <pqct/ctransaction_adapter.h>
 #include <pqct/transaction.h>
 #include <streams.h>
 
@@ -89,6 +90,66 @@ BOOST_AUTO_TEST_CASE(v2_serialization_has_no_v4_payload)
     BOOST_CHECK_EQUAL(parsed.vin.size(), 1U);
     BOOST_CHECK_EQUAL(parsed.vout.size(), 1U);
     BOOST_CHECK(parsed.vchPqct.empty());
+}
+
+BOOST_AUTO_TEST_CASE(v4_adapter_wrap_and_parse)
+{
+    using pqct::CommitAmount;
+    using pqct::Goldilocks;
+
+    pqct::PqctTransaction inner;
+    inner.version = pqct::PQCT_TX_VERSION;
+    inner.lock_time = 42;
+    inner.fee = 7;
+    pqct::PqctTxInput input;
+    input.outpoint.vout = 1;
+    inner.inputs.push_back(input);
+    pqct::PqctTxOutput output;
+    output.commitment = CommitAmount(Goldilocks::FromU64(10), Goldilocks::FromU64(1));
+    inner.outputs.push_back(output);
+
+    std::string error;
+    CMutableTransaction wrapped;
+    BOOST_REQUIRE(pqct::WrapPqctTransaction(inner, wrapped, &error));
+    BOOST_CHECK(error.empty());
+    BOOST_CHECK_EQUAL(wrapped.nVersion, PQCT_VERSION);
+    BOOST_CHECK_EQUAL(wrapped.nLockTime, inner.lock_time);
+    BOOST_CHECK(!wrapped.vchPqct.empty());
+    BOOST_CHECK(wrapped.vin.empty());
+    BOOST_CHECK(wrapped.vout.empty());
+
+    const CTransaction immutable(wrapped);
+    pqct::PqctTransaction parsed;
+    BOOST_REQUIRE(pqct::ParsePqctCTransaction(immutable, parsed, &error));
+    BOOST_CHECK_EQUAL(parsed.version, inner.version);
+    BOOST_CHECK_EQUAL(parsed.lock_time, inner.lock_time);
+    BOOST_CHECK_EQUAL(parsed.fee, inner.fee);
+    BOOST_REQUIRE_EQUAL(parsed.inputs.size(), 1U);
+    BOOST_REQUIRE_EQUAL(parsed.outputs.size(), 1U);
+
+    pqct::PqctTransaction invalid_inner;
+    CMutableTransaction rejected;
+    BOOST_CHECK(!pqct::WrapPqctTransaction(invalid_inner, rejected, &error));
+    BOOST_CHECK(!error.empty());
+
+    auto bad_locktime = wrapped;
+    bad_locktime.nLockTime += 1;
+    const CTransaction bad_locktime_tx(bad_locktime);
+    BOOST_CHECK(!pqct::ParsePqctCTransaction(bad_locktime_tx, parsed, &error));
+
+    auto bad_payload = wrapped;
+    bad_payload.vchPqct[0] ^= 0x01;
+    const CTransaction bad_payload_tx(bad_payload);
+    BOOST_CHECK(!pqct::ParsePqctCTransaction(bad_payload_tx, parsed, &error));
+
+    auto legacy_fields = wrapped;
+    legacy_fields.vin.emplace_back();
+    const CTransaction legacy_fields_tx(legacy_fields);
+    BOOST_CHECK(!pqct::ParsePqctCTransaction(legacy_fields_tx, parsed, &error));
+
+    const CTransaction wrapped_tx(wrapped);
+    BOOST_CHECK(!pqct::ValidatePqctCTransaction(
+        wrapped_tx, pqct::Hash256{}, {}, &error));
 }
 
 BOOST_AUTO_TEST_SUITE_END()
