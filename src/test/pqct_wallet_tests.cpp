@@ -10,6 +10,7 @@
 #include <pqct/note_scan.h>
 #include <pqct/transaction.h>
 #include <pqct/wallet_key.h>
+#include <pqct/wallet_key_file.h>
 
 #include <boost/test/unit_test.hpp>
 
@@ -308,6 +309,86 @@ BOOST_AUTO_TEST_CASE(wallet_key_bundle_sealing_roundtrip)
     BOOST_CHECK(!pqct::SealPqctWalletKey(
         key, Span<const unsigned char>{sealing_key.data(), sealing_key.size()},
         Span<const unsigned char>{short_nonce.data(), short_nonce.size()}, sealed, &error));
+}
+
+BOOST_AUTO_TEST_CASE(wallet_key_file_password_roundtrip)
+{
+    pqct::PqctWalletKey key;
+    BOOST_REQUIRE(pqct::GeneratePqctWalletKey(key));
+    std::vector<unsigned char> password = {'c', 'o', 'r', 'r', 'e', 'c', 't', ' ',
+                                           'h', 'o', 'r', 's', 'e'};
+    std::array<unsigned char, 16> salt{};
+    std::array<unsigned char, 12> nonce{};
+    for (size_t i = 0; i < salt.size(); ++i) {
+        salt[i] = static_cast<unsigned char>(i + 3);
+    }
+    for (size_t i = 0; i < nonce.size(); ++i) {
+        nonce[i] = static_cast<unsigned char>(i + 5);
+    }
+    std::string error;
+    std::vector<unsigned char> file;
+    BOOST_REQUIRE(pqct::EncryptPqctWalletKeyFile(
+        key,
+        Span<const unsigned char>{password.data(), password.size()},
+        Span<const unsigned char>{salt.data(), salt.size()},
+        Span<const unsigned char>{nonce.data(), nonce.size()},
+        file, &error));
+    BOOST_CHECK_EQUAL(file.size(), 10933U);
+
+    pqct::PqctWalletKey decrypted;
+    BOOST_REQUIRE(pqct::DecryptPqctWalletKeyFile(
+        Span<const unsigned char>{file.data(), file.size()},
+        Span<const unsigned char>{password.data(), password.size()},
+        decrypted, &error));
+    BOOST_CHECK(decrypted.spend_public_key == key.spend_public_key);
+    BOOST_CHECK(decrypted.spend_secret_key == key.spend_secret_key);
+    BOOST_CHECK(decrypted.note_key.public_key == key.note_key.public_key);
+    BOOST_CHECK(decrypted.note_key.secret_key == key.note_key.secret_key);
+    BOOST_CHECK(decrypted.address.note_public_key == key.address.note_public_key);
+
+    auto wrong_password = password;
+    wrong_password[0] ^= 0x01;
+    BOOST_CHECK(!pqct::DecryptPqctWalletKeyFile(
+        Span<const unsigned char>{file.data(), file.size()},
+        Span<const unsigned char>{wrong_password.data(), wrong_password.size()},
+        decrypted, &error));
+
+    auto bad_salt = file;
+    bad_salt[14] ^= 0x01;
+    BOOST_CHECK(!pqct::DecryptPqctWalletKeyFile(
+        Span<const unsigned char>{bad_salt.data(), bad_salt.size()},
+        Span<const unsigned char>{password.data(), password.size()},
+        decrypted, &error));
+
+    auto bad_iterations = file;
+    bad_iterations[10] ^= 0x01;
+    BOOST_CHECK(!pqct::DecryptPqctWalletKeyFile(
+        Span<const unsigned char>{bad_iterations.data(), bad_iterations.size()},
+        Span<const unsigned char>{password.data(), password.size()},
+        decrypted, &error));
+
+    auto bad_ciphertext = file;
+    bad_ciphertext.back() ^= 0x01;
+    BOOST_CHECK(!pqct::DecryptPqctWalletKeyFile(
+        Span<const unsigned char>{bad_ciphertext.data(), bad_ciphertext.size()},
+        Span<const unsigned char>{password.data(), password.size()},
+        decrypted, &error));
+
+    std::vector<unsigned char> empty_password;
+    BOOST_CHECK(!pqct::EncryptPqctWalletKeyFile(
+        key,
+        Span<const unsigned char>{empty_password.data(), empty_password.size()},
+        Span<const unsigned char>{salt.data(), salt.size()},
+        Span<const unsigned char>{nonce.data(), nonce.size()},
+        file, &error));
+
+    std::array<unsigned char, 15> short_salt{};
+    BOOST_CHECK(!pqct::EncryptPqctWalletKeyFile(
+        key,
+        Span<const unsigned char>{password.data(), password.size()},
+        Span<const unsigned char>{short_salt.data(), short_salt.size()},
+        Span<const unsigned char>{nonce.data(), nonce.size()},
+        file, &error));
 }
 
 BOOST_AUTO_TEST_CASE(wallet_key_bundle_generation_and_validation)

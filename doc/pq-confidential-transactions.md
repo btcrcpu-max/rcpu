@@ -6,7 +6,7 @@ standalone v4 transaction wire prototype and validator, transaction-context/
 ML-DSA signature binding helpers, an ML-KEM-768 primitive wrapper, an isolated
 AEAD note format, an isolated v2 address/script format, an isolated
 note-key/scanning primitive, a serializable and AEAD-sealable wallet key bundle,
-a wallet-side spend builder, an in-memory UTXO-set prototype, and a block-body validation
+a password-protected key-file body, a wallet-side spend builder, an in-memory UTXO-set prototype, and a block-body validation
 prototype exist. A provisional `CTransaction` v4 wrapper now carries a
 serialized `PQCTTX02` payload, with wrap/parse/validate, in-memory UTXO,
 wallet-scan, and atomic transaction-set adapters, but `CheckTransaction` still
@@ -489,7 +489,11 @@ contains secret key material, so persistent storage must encrypt it first.
 (`PQCTSEAL`, 10,903 bytes) using ChaCha20-Poly1305. The caller supplies a
 32-byte encryption key and a fresh 12-byte nonce; the nonce is stored in the
 record. Key derivation/passphrase handling and wallet DB integration are
-external and still missing.
+external and still missing. `src/pqct/wallet_key_file.{h,cpp}` wraps that
+record in a 10,933-byte password file body: PBKDF2-HMAC-SHA512 (200,000
+iterations, 16-byte salt) derives the 32-byte sealing key, and
+ChaCha20-Poly1305 authenticates the bundle. The caller supplies a 12-byte
+nonce and must write the bytes with secure file permissions.
 
 The ML-DSA signature is verified natively per input. Aggregating STARK proofs
 does not aggregate ML-DSA verification; that cost remains linear in the number
@@ -543,8 +547,8 @@ keys, tampered notes, mismatched commitments, invalid notes, mismatched script
 keys, and invalid secret-key sizes. `ScanPqctCTransaction` wraps the same scan
 behind the CTransaction v4 adapter.
 
-Still missing: wallet DB integration, passphrase/key derivation, HD
-derivation, address/key discovery, compact production address encoding,
+Still missing: RCPU wallet DB/master-key integration, secure file I/O and
+backup/restore, HD derivation, address/key discovery, compact production address encoding,
 scanning performance, the nonce lifecycle, and a security audit of the note and
 address formats. The note encryption is bound to the output commitment, not
 directly to a chain ID or transaction context. ML-KEM-768 and the note format
@@ -613,6 +617,8 @@ masked, candidate zero-knowledge STARK proof over the draft AIR:
   output commitments/notes, proves the STARK, and signs inputs.
 - `src/pqct/wallet_key.{h,cpp}`: ML-DSA/ML-KEM wallet key bundle, derived v2
   receive address, checked plaintext serialization, and AEAD-sealed record.
+- `src/pqct/wallet_key_file.{h,cpp}`: password-protected key-file body using
+  PBKDF2-HMAC-SHA512 and the sealed wallet key record.
 - `src/pq/pqct_signature.{h,cpp}`: ML-DSA-65 sign/verify helpers for the
   per-input PQ CT signature message.
 - `src/pq/mlkem768`: vendored PQClean ML-KEM-768 plus the RCPU keygen,
@@ -637,7 +643,7 @@ masked, candidate zero-knowledge STARK proof over the draft AIR:
   atomic v4 transaction-set application, and rejection, standalone transaction
   validation, in-memory UTXO application,
   block-body validation, wallet-side transaction building,
-  wallet key generation/serialization/sealing, ML-KEM round-trip/tamper, AEAD note encryption,
+  wallet key generation/serialization/sealing and password-file encryption, ML-KEM round-trip/tamper, AEAD note encryption,
   script-prefiltered note scanning, address/script encoding, and end-to-end
   STARK proof tests.
 
@@ -650,9 +656,9 @@ Not yet implemented:
 - replacing the opaque `CTransaction` v4 wrapper with the final field-level
   layout and implementing its consensus validation/activation, real UTXO
   database, block headers, coinbase/rewards, and mempool rules;
-- wallet DB integration, passphrase/key derivation, HD/address integration,
-  compact address encoding, scanning with large key sets, nonce lifecycle,
-  and note/address-format security review;
+- RCPU wallet DB/master-key integration, secure file I/O and backup/restore,
+  HD/address integration, compact address encoding, scanning with large key
+  sets, nonce lifecycle, and note/address-format security review;
 - consensus activation and mempool policy;
 - independent audit.
 

@@ -706,6 +706,8 @@ libbitcoin_consensus_a_SOURCES = \
   pqct/utxo.h \
   pqct/wallet_key.cpp \
   pqct/wallet_key.h \
+  pqct/wallet_key_file.cpp \
+  pqct/wallet_key_file.h \
   pq/mldsa65/fips202.c \
   pq/mldsa65/mldsa65.cpp \
   pq/mldsa65/ntt.c \
