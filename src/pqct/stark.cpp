@@ -25,7 +25,8 @@ static constexpr size_t STARK_BITS_COLUMN = 2;
 static constexpr size_t STARK_PREFIX_COLUMN = STARK_BITS_COLUMN + PQCT_AMOUNT_BITS;
 static constexpr size_t STARK_BOUNDARY_COLUMN = STARK_PREFIX_COLUMN + 1;
 static constexpr size_t STARK_STATE_COLUMN = STARK_BOUNDARY_COLUMN + 1;
-static constexpr size_t STARK_TRACE_COLUMNS = STARK_STATE_COLUMN + Poseidon2::TRACE_STATES * Poseidon2::WIDTH;
+static constexpr size_t STARK_RANDOMIZER_COLUMN = STARK_STATE_COLUMN + Poseidon2::TRACE_STATES * Poseidon2::WIDTH;
+static constexpr size_t STARK_TRACE_COLUMNS = STARK_RANDOMIZER_COLUMN + 1;
 
 static constexpr size_t STARK_INITIAL_CONSTRAINTS = Poseidon2::WIDTH;
 static constexpr size_t STARK_HASH_CONSTRAINTS = Poseidon2::TRACE_STEPS * Poseidon2::WIDTH;
@@ -53,6 +54,7 @@ static constexpr const char* STARK_LINCOMB_LABEL = "pqct-stark-lincomb-v1";
 static constexpr const char* STARK_SPOT_LABEL = "pqct-stark-spot-v1";
 static constexpr const char* STARK_MASK_DOMAIN = "pqct-stark-mask-v1";
 static constexpr const char* STARK_MASK_LABEL = "pqct-stark-mask-field-v1";
+static constexpr const char* STARK_QUOTIENT_MASK_LABEL = "pqct-stark-quotient-mask-v1";
 
 size_t Log2(size_t value)
 {
@@ -77,6 +79,7 @@ struct TraceRow {
     Goldilocks prefix{};
     Goldilocks boundary{};
     std::array<Poseidon2::State, Poseidon2::TRACE_STATES> states{};
+    Goldilocks quotient_randomizer{};
 };
 
 std::vector<Goldilocks> SerializeTraceRow(const TraceRow& row)
@@ -95,6 +98,7 @@ std::vector<Goldilocks> SerializeTraceRow(const TraceRow& row)
             result.push_back(word);
         }
     }
+    result.push_back(row.quotient_randomizer);
     return result;
 }
 
@@ -116,6 +120,7 @@ bool DeserializeTraceRow(const std::vector<Goldilocks>& values, TraceRow& row)
             word = values[index++];
         }
     }
+    row.quotient_randomizer = values[index++];
     return index == values.size();
 }
 
@@ -308,7 +313,7 @@ bool BuildPrivateTraceEvaluations(const PqctTrace& trace,
     const size_t trace_length = trace.rows;
     evaluations.assign(STARK_TRACE_COLUMNS, {});
     for (size_t column = 0; column < STARK_TRACE_COLUMNS; ++column) {
-        if (column == STARK_BOUNDARY_COLUMN) {
+        if (column == STARK_BOUNDARY_COLUMN || column == STARK_RANDOMIZER_COLUMN) {
             continue;
         }
 
@@ -321,7 +326,7 @@ bool BuildPrivateTraceEvaluations(const PqctTrace& trace,
             trace_column = PqctAir::COLUMN_BITS + (column - STARK_BITS_COLUMN);
         } else if (column == STARK_PREFIX_COLUMN) {
             trace_column = PqctAir::COLUMN_PREFIX;
-        } else if (column >= STARK_STATE_COLUMN) {
+        } else if (column >= STARK_STATE_COLUMN && column < STARK_RANDOMIZER_COLUMN) {
             const size_t state_index = column - STARK_STATE_COLUMN;
             trace_column = PqctAir::StateColumn(state_index / Poseidon2::WIDTH,
                                                 state_index % Poseidon2::WIDTH);
@@ -337,6 +342,7 @@ bool BuildPrivateTraceEvaluations(const PqctTrace& trace,
     }
 
     evaluations[STARK_BOUNDARY_COLUMN].resize(domain_size);
+    evaluations[STARK_RANDOMIZER_COLUMN].resize(domain_size);
     return true;
 }
 
@@ -355,6 +361,7 @@ TraceRow RowAt(const std::vector<std::vector<Goldilocks>>& evaluations, size_t i
             row.states[state][word] = evaluations[STARK_STATE_COLUMN + state * Poseidon2::WIDTH + word][index];
         }
     }
+    row.quotient_randomizer = evaluations[STARK_RANDOMIZER_COLUMN][index];
     return row;
 }
 
@@ -409,7 +416,7 @@ bool ProvePqctStark(const PqctStatement& statement,
     Transcript mask_rng(STARK_MASK_DOMAIN);
     mask_rng.Absorb(randomness_seed);
     for (size_t column = 0; column < STARK_TRACE_COLUMNS; ++column) {
-        if (column == STARK_BOUNDARY_COLUMN) {
+        if (column == STARK_BOUNDARY_COLUMN || column == STARK_RANDOMIZER_COLUMN) {
             continue;
         }
         std::vector<Goldilocks> mask_coefficients(STARK_MASK_DEGREE);
@@ -422,6 +429,13 @@ bool ProvePqctStark(const PqctStatement& statement,
             evaluations[column][i] += mask_evaluations[i] * z_values[i];
         }
     }
+
+    std::vector<Goldilocks> randomizer_coefficients(STARK_MASK_DEGREE);
+    for (Goldilocks& coefficient : randomizer_coefficients) {
+        coefficient = mask_rng.SqueezeField(STARK_QUOTIENT_MASK_LABEL);
+    }
+    evaluations[STARK_RANDOMIZER_COLUMN] =
+        EvaluateOnCoset(randomizer_coefficients, domain_size, shift);
 
     const Goldilocks x_last = RootOfUnity(trace_length).Pow(trace_length - 1);
     const Goldilocks x_boundary = RootOfUnity(trace_length).Pow(active_items);
@@ -463,7 +477,8 @@ bool ProvePqctStark(const PqctStatement& statement,
     for (size_t i = 0; i < domain_size; ++i) {
         const size_t next = (i + row_stride) % domain_size;
         const Goldilocks c = EvaluateConstraints(rows[i], rows[next].prefix, public_at[i], weights);
-        quotient[i] = c * (xs[i] - x_last) * z_values[i].Inverse();
+        const Goldilocks c_total = c + z_values[i] * rows[i].quotient_randomizer;
+        quotient[i] = c_total * (xs[i] - x_last) * z_values[i].Inverse();
     }
 
     std::vector<Hash256> quotient_leaves(domain_size);
@@ -637,8 +652,9 @@ bool VerifyPqctStark(const PqctStatement& statement, const PqctStarkProof& proof
         }
 
         const Goldilocks c = EvaluateConstraints(current, next_row.prefix, public_point, weights);
-        const Goldilocks x_power = x.Pow(trace_length);
-        if (c * (x - x_last) != (x_power - Goldilocks::FromU64(1)) * spot.quotient) {
+        const Goldilocks z_mask = x.Pow(trace_length) - Goldilocks::FromU64(1);
+        const Goldilocks c_total = c + z_mask * current.quotient_randomizer;
+        if (c_total * (x - x_last) != z_mask * spot.quotient) {
             return false;
         }
 

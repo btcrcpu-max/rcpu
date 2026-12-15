@@ -29,10 +29,11 @@ struct PqctStarkSpot {
  * Prototype STARK proof for the PQ CT AIR.
  *
  * The prover masks private trace columns with independent polynomials that
- * vanish on the trace domain, and requires a caller-supplied 32-byte seed for
- * that randomness. The seed must be fresh and unpredictable for every proof;
- * reusing it destroys privacy. The masking and parameter choices are a
- * prototype and have not been independently audited.
+ * vanish on the trace domain, randomizes the quotient polynomial, and requires
+ * a caller-supplied 32-byte seed for that randomness. The seed must be fresh
+ * and unpredictable for every proof; reusing it destroys privacy. The masking
+ * and parameter choices are a prototype and have not been independently
+ * audited.
  */
 struct PqctStarkProof {
     size_t trace_length{0};

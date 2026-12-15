@@ -169,8 +169,8 @@ commitment lanes as columns so it can validate the complete row. The STARK
 prover does **not** commit those public values as private trace columns: it
 interpolates them as public polynomials from the statement and the fixed
 layout. The private proof trace contains `amount`, `blinding`, the 56 bits,
-`prefix`, the boundary auxiliary column, and the 256 hash-state columns (316
-columns).
+`prefix`, the boundary auxiliary column, the 256 hash-state columns, and one
+quotient-randomizer column (317 columns).
 
 The initial state is derived, not independent: for an active row,
 `state[0] = [DOMAIN, amount, blinding, 1, 0, 0, 0, 0]`. For a dummy row,
@@ -216,7 +216,7 @@ candidate zero-knowledge masking. Work still required for this layout:
 - independent zero-knowledge analysis and audit of the masking construction;
 - production parameter selection and audit;
 - proof/wire serialization;
-- performance optimization of the wide-row layout (316 private columns).
+- performance optimization of the wide-row layout (317 private columns).
 
 The wide-row width is a prototype choice. If proving time or proof size become
 the bottleneck, the hash states can be split across rows later without
@@ -232,24 +232,26 @@ must not be treated as production privacy yet.
 The prover uses:
 
 - private trace columns: `amount`, `blinding`, 56 bits, `prefix`, the boundary
-  auxiliary column, and the 32x8 Poseidon2 state columns (316 columns total);
+  auxiliary column, the 32x8 Poseidon2 state columns, and one independent
+  quotient-randomizer column (317 columns total);
 - public selector and commitment polynomials built from the transaction
   statement and the fixed layout;
 - trace length `T = max(TraceLength(K), 128)` and evaluation coset `7 * H_M`
   with `M = 128*T`;
-- a zero-knowledge mask for every private trace column except the boundary
-  auxiliary column: `f'_j(x) = f_j(x) + Z_T(x) * r_j(x)`, where
-  `Z_T(x) = x^T - 1` and `r_j` is a fresh random polynomial of degree below
-  128. The mask vanishes on the trace domain and is applied before the coset
-  tree is built;
+- a zero-knowledge mask for every private trace column except the derived
+  boundary auxiliary column and the quotient-randomizer column:
+  `f'_j(x) = f_j(x) + Z_T(x) * r_j(x)`, where `Z_T(x) = x^T - 1` and `r_j` is
+  a fresh random polynomial of degree below 128. The mask vanishes on the
+  trace domain and is applied before the coset tree is built;
 - the boundary auxiliary column `B'(x) = (prefix'(x) - I(x)) / Q(x)`, where
   `I` interpolates the expected prefix values at rows 0 and `K`, and
   `Q(x) = (x - 1)(x - x_K)`. Because `Q` divides `Z_T`, the masked boundary
   column remains a polynomial;
-- a weighted combination of 318 AIR constraints and its quotient
-  `D(x) = C(x) / Z_1(x)`, where
-  `Z_1(x) = (x^T - 1) / (x - x_last)`;
-- a random linear combination `L` of the 316 trace columns and `D`, a Merkle
+- a weighted combination `C` of 318 AIR constraints and an independent random
+  quotient randomizer `r_C(x)` of degree below 128. The prover forms
+  `C'(x) = C(x) + Z_T(x) * r_C(x)` and `D'(x) = C'(x) / Z_1(x)`; the verifier
+  checks `C'(x) * (x - x_last) = Z_T(x) * D'(x)` at spot positions;
+- a random linear combination `L` of the 317 trace columns and `D'`, a Merkle
   commitment to `L`, and FRI with degree bound `16*T`, domain `128*T`, and 44
   queries;
 - 64 spot checks at transcript-derived coset positions.
@@ -264,7 +266,7 @@ checks the boundary relation, the quotient relation at spot positions, the
 `L` linear-combination consistency, and the FRI proof. The FRI initial root is
 bound to the `L` root in the STARK transcript.
 
-The masking parameters are chosen so that the 316 columns are revealed at 64
+The masking parameters are chosen so that the 317 columns are revealed at 64
 spot points while each masked column carries 128 random coefficients, and the
 trace is padded to at least 128 rows. This is a candidate hiding construction;
 a formal zero-knowledge argument and independent audit are still required.
@@ -278,8 +280,9 @@ serialized for the wire format.
 
 The masking described in section 4.2 is implemented:
 
-- every private trace column except the boundary auxiliary column receives an
-  independent random polynomial `r_j` of degree below 128:
+- every private trace column except the derived boundary auxiliary column and
+  the quotient-randomizer column receives an independent random polynomial
+  `r_j` of degree below 128:
   `f'_j(x) = f_j(x) + Z_T(x) * r_j(x)`, where `Z_T(x) = x^T - 1`;
 - the prefix accumulator is masked by `Z_T * r_prefix`, and the boundary
   auxiliary polynomial is recomputed as `B'(x) = (prefix'(x) - I(x)) / Q(x)`;
@@ -287,20 +290,21 @@ The masking described in section 4.2 is implemented:
   boundary identity;
 - public selectors and commitments stay public and are not randomized;
 - the constraint combination and quotient are recomputed from the masked
-  trace;
+  trace, and an independent quotient randomizer `r_C` is added:
+  `C' = C + Z_T * r_C`, `D' = C' / Z_1`;
 - the prover takes a fresh 32-byte seed and expands the masks with a
   domain-separated SHA-256-based generator. The seed is not part of the proof;
 - the trace is padded to at least 128 rows so that the 64 spot openings are
   fewer than the trace length, and the FRI degree bound/domain are raised to
-  `16*T` and `128*T` to cover the masks.
+  `16*T` and `128*T` to cover the masks;
+- the mask degree 128 is larger than the combined 64 spot and 44 FRI query
+  points, and the quotient randomizer has the same degree.
 
 Important limitations of the prototype:
 
-- the quotient `D` is a deterministic function of the masked trace and public
-  values; it is not independently randomized, so the zero-knowledge property of
-  the full proof has not been established;
-- the masking degree, trace-length floor, spot count, and FRI parameters have
-  not been analyzed or audited as a formal zero-knowledge construction;
+- the masking degree, trace-length floor, quotient-randomizer degree, spot
+  count, and FRI parameters have not been analyzed or audited as a formal
+  zero-knowledge construction;
 - reusing a seed reuses masks and destroys privacy; the seed lifecycle belongs
   to the wallet/prover security model;
 - the SHA-256-based mask generator is a prototype PRG and should be replaced
