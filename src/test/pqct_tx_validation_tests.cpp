@@ -57,8 +57,10 @@ pqct::PqctAddress MakeAddress(const std::vector<unsigned char>& spend_public_key
                               const std::vector<unsigned char>& note_public_key)
 {
     pqct::PqctAddress address;
-    address.spend_public_key = spend_public_key;
-    address.note_public_key = note_public_key;
+    BOOST_REQUIRE(pqct::MakePqctAddress(
+        Span<const unsigned char>{spend_public_key.data(), spend_public_key.size()},
+        Span<const unsigned char>{note_public_key.data(), note_public_key.size()},
+        address));
     return address;
 }
 
@@ -115,12 +117,14 @@ ValidCase MakeValidCase()
     input_0.outpoint.txid = HashText("pqct-validation-input-0");
     input_0.outpoint.vout = 1;
     input_0.sequence = 0xFFFFFFFEU;
+    input_0.public_key = public_key_0;
     result.tx.inputs.push_back(input_0);
 
     pqct::PqctTxInput input_1;
     input_1.outpoint.txid = HashText("pqct-validation-input-1");
     input_1.outpoint.vout = 2;
     input_1.sequence = 0xFFFFFFFFU;
+    input_1.public_key = public_key_1;
     result.tx.inputs.push_back(input_1);
 
     pqct::PqctTxOutput output;
@@ -208,6 +212,11 @@ BOOST_AUTO_TEST_CASE(validation_rejects_proof_context_and_signature_tampering)
         auto spent = valid.spent;
         spent[0].script_pubkey[5] ^= 0x01;
         BOOST_CHECK(!pqct::ValidatePqctTransaction(valid.tx, valid.chain_id, spent, &error));
+    }
+    {
+        auto tx = valid.tx;
+        tx.inputs[0].public_key[0] ^= 0x01;
+        BOOST_CHECK(!pqct::ValidatePqctTransaction(tx, valid.chain_id, valid.spent, &error));
     }
     {
         auto tx = valid.tx;

@@ -13,6 +13,7 @@
 namespace pqct {
 
 inline constexpr size_t PQCT_MAX_TX_SIGNATURE_BYTES = 3309; // ML-DSA-65
+inline constexpr size_t PQCT_MAX_TX_PUBLIC_KEY_BYTES = 1952; // ML-DSA-65
 inline constexpr size_t PQCT_MAX_TX_SCRIPT_BYTES = 10000;
 inline constexpr size_t PQCT_MAX_TX_NOTE_BYTES = 10000;
 inline constexpr size_t PQCT_MAX_TX_PROOF_BYTES = 8 * 1024 * 1024;
@@ -22,6 +23,7 @@ struct PqctTxInput {
     PqctOutPoint outpoint{};
     uint32_t sequence{0};
     std::vector<unsigned char> signature;
+    std::vector<unsigned char> public_key; // ML-DSA-65 spending key
 };
 
 /**
@@ -49,11 +51,11 @@ Hash256 ComputePqctTransactionSignatureHash(const PqctTransaction& tx,
 /** Structural limits used by the wire codec and later consensus checks. */
 bool IsPqctTransactionValidShape(const PqctTransaction& tx);
 
-/** Encode a prototype transaction in the standalone PQCTTX01 wire format. */
+/** Encode a prototype transaction in the standalone PQCTTX02 wire format. */
 std::vector<unsigned char> SerializePqctTransaction(const PqctTransaction& tx);
 
 /**
- * Decode a PQCTTX01 transaction. Returns false for truncation, trailing bytes,
+ * Decode a PQCTTX02 transaction. Returns false for truncation, trailing bytes,
  * bad magic/version, non-canonical commitments, or out-of-range sizes.
  */
 bool DeserializePqctTransaction(const unsigned char* data,

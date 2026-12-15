@@ -10,7 +10,7 @@
 namespace pqct {
 namespace {
 
-static constexpr unsigned char MAGIC[8] = {'P', 'Q', 'C', 'T', 'T', 'X', '0', '1'};
+static constexpr unsigned char MAGIC[8] = {'P', 'Q', 'C', 'T', 'T', 'X', '0', '2'};
 
 class Writer
 {
@@ -158,6 +158,10 @@ bool IsPqctTransactionValidShape(const PqctTransaction& tx)
             input.signature.size() != PQCT_MAX_TX_SIGNATURE_BYTES) {
             return false;
         }
+        if (input.public_key.size() != 0 &&
+            input.public_key.size() != PQCT_MAX_TX_PUBLIC_KEY_BYTES) {
+            return false;
+        }
     }
     for (const PqctTxOutput& output : tx.outputs) {
         if (output.script_pubkey.size() > PQCT_MAX_TX_SCRIPT_BYTES ||
@@ -184,6 +188,7 @@ std::vector<unsigned char> SerializePqctTransaction(const PqctTransaction& tx)
         writer.U32(input.outpoint.vout);
         writer.U32(input.sequence);
         writer.Blob(input.signature);
+        writer.Blob(input.public_key);
     }
     writer.U32(static_cast<uint32_t>(tx.outputs.size()));
     for (const PqctTxOutput& output : tx.outputs) {
@@ -228,7 +233,10 @@ bool DeserializePqctTransaction(const unsigned char* data,
             !reader.U32(input.sequence) ||
             !reader.Blob(input.signature, PQCT_MAX_TX_SIGNATURE_BYTES) ||
             (input.signature.size() != 0 &&
-             input.signature.size() != PQCT_MAX_TX_SIGNATURE_BYTES)) {
+             input.signature.size() != PQCT_MAX_TX_SIGNATURE_BYTES) ||
+            !reader.Blob(input.public_key, PQCT_MAX_TX_PUBLIC_KEY_BYTES) ||
+            (input.public_key.size() != 0 &&
+             input.public_key.size() != PQCT_MAX_TX_PUBLIC_KEY_BYTES)) {
             return false;
         }
     }

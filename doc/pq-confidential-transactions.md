@@ -4,7 +4,7 @@ Status: **research prototype**. The isolated cryptographic foundation, a masked
 candidate zero-knowledge STARK proof, standalone proof serialization, a
 standalone v4 transaction wire prototype and validator, transaction-context/
 ML-DSA signature binding helpers, an ML-KEM-768 primitive wrapper, an isolated
-AEAD note format, an isolated v1 address/script format, and an isolated
+AEAD note format, an isolated v2 address/script format, and an isolated
 note-key/scanning primitive exist. No consensus activation height,
 `CTransaction` integration, persistent wallet key/address integration, or
 production privacy claim is enabled by this milestone.
@@ -333,7 +333,7 @@ prototype, not an audited private proof.
 
 The planned PQ CT transaction version is **v4**, distinct from the legacy
 `CT_VERSION == 3`. The final `CTransaction` wire format is intentionally not
-frozen in this milestone; the standalone `PQCTTX01` prototype below is not
+frozen in this milestone; the standalone `PQCTTX02` prototype below is not
 final. The following properties are requirements:
 
 - Inputs are referenced by outpoint. The proof is bound to the actual UTXO
@@ -374,31 +374,35 @@ helpers for this message:
 - `VerifyPqctInputSignature` recomputes the context digest, proof hash, and
   input-bound message and verifies the signature.
 
-`src/pqct/transaction.{h,cpp}` adds a standalone v4 prototype. Its `PQCTTX01`
+`src/pqct/transaction.{h,cpp}` adds a standalone v4 prototype. Its `PQCTTX02`
 wire format contains:
 
 - version 4 and `nLockTime`;
-- inputs with outpoint, sequence, and optional 3309-byte ML-DSA signature;
-- outputs with commitment, v1 recipient script, and v1 note bytes;
+- inputs with outpoint, sequence, optional 3309-byte ML-DSA signature, and
+  optional 1952-byte ML-DSA spending public key;
+- outputs with commitment, v2 recipient script, and v1 note bytes;
 - explicit fee and the serialized `PQCTSTK2` proof.
 
 The transaction codec enforces the 50-input/50-output limits, signature
-lengths of 0 or 3309 bytes, script/note/proof size limits, canonical
-commitment decoding, and exact-length decoding. It is deliberately not yet the
+lengths of 0 or 3309 bytes, public-key lengths of 0 or 1952 bytes,
+script/note/proof size limits, canonical commitment decoding, and exact-length
+decoding. It is deliberately not yet the
 `CTransaction` wire format: this prototype is not consensus-active, does not
 bind input commitments inside the transaction itself, and still needs the
 transaction/signature helper wired into the RCPU `CTransaction` validation path.
 The standalone prototype validator in `src/pqct/tx_validation.{h,cpp}` does call
-the proof and ML-DSA helpers; it is described below. Output scripts have a v1
+the proof and ML-DSA helpers; it is described below. Output scripts have a v2
 PQ CT address format; note ciphertexts have a v1 ML-KEM/AEAD format described
 in section 6, but wallet key management and scanning are not wired.
 
-`src/pqct/address.{h,cpp}` defines the v1 receive address and output script. An
-address carries the full ML-DSA-65 spending public key and the full ML-KEM-768
-note public key. The binary address is 3177 bytes (magic, version, both keys,
-and a SHA-256 checksum); the output script is 3141 bytes (magic, version, and
-both keys). A production design will need a more compact address/key
-representation, for example a key directory or a shorter committed form.
+`src/pqct/address.{h,cpp}` defines the v2 receive address and output script. An
+address carries a SHA-256 hash of the ML-DSA-65 spending public key and the
+full ML-KEM-768 note public key. The spending public key is revealed in the
+transaction input and checked against that hash. The binary address is 1257
+bytes (magic, version, spend-key hash, note key, and a SHA-256 checksum); the
+output script is 1221 bytes (magic, version, spend-key hash, and note key).
+The address is still large because it carries the full ML-KEM-768 public key;
+production will need a key directory or a shorter committed representation.
 
 `src/pqct/tx_validation.{h,cpp}` adds an isolated transaction validator. It
 checks:
@@ -407,7 +411,9 @@ checks:
 - that each input's outpoint matches the supplied spent output;
 - that no input outpoint is duplicated;
 - that the spent-output scripts and every transaction output script parse as
-  v1 PQ CT scripts;
+  v2 PQ CT scripts;
+- that each input's ML-DSA public key hashes to the spend-key hash in its
+  spent-output script;
 - that the proof statement and v4 context agree on input count, output
   commitments, and fee;
 - that the serialized proof parses and verifies;
@@ -415,8 +421,9 @@ checks:
   proof hash, and input index.
 
 The validator takes a prototype `PqctSpentOutput` carrying the outpoint,
-commitment, and `script_pubkey`. It parses the v1 scripts and verifies each
-input signature with the ML-DSA key in the spent-output script. It does
+commitment, and `script_pubkey`. It parses the v2 scripts, checks that each
+input-provided ML-DSA public key matches the spend-key hash in its
+spent-output script, and verifies the signature with that key. It does
 **not** yet resolve scripts from a UTXO set, validate note ciphertexts, or
 connect to `CTransaction` consensus validation.
 
@@ -522,7 +529,7 @@ masked, candidate zero-knowledge STARK proof over the draft AIR:
 - `src/pqct/tx_context.{h,cpp}`: prototype v4 transaction context digest,
   proof hash, and per-input ML-DSA signature message binding.
 - `src/pqct/transaction.{h,cpp}`: standalone v4 transaction structure and
-  `PQCTTX01` codec with structural limits.
+  `PQCTTX02` codec with structural limits.
 - `src/pqct/tx_validation.{h,cpp}`: isolated v4 validator covering shape,
   UTXO outpoint binding, duplicate inputs, statement/context, STARK proof, and
   ML-DSA signatures.
@@ -534,8 +541,8 @@ masked, candidate zero-knowledge STARK proof over the draft AIR:
   decryption, commitment binding, and payload validation.
 - `src/pqct/note_key.{h,cpp}` and `src/pqct/note_scan.{h,cpp}`: ML-KEM-768
   note-key generation/validation and trial-decryption scanning.
-- `src/pqct/address.{h,cpp}`: v1 receive address and output-script format with
-  full ML-DSA-65 and ML-KEM-768 public keys.
+- `src/pqct/address.{h,cpp}`: v2 receive address and output-script format with
+  ML-DSA-65 spend-key hash and full ML-KEM-768 note key.
 - `src/test/pqct_tests.cpp`, `src/test/pqct_stark_tests.cpp`,
   `src/test/pqct_air_tests.cpp`, `src/test/pqct_context_tests.cpp`,
   `src/test/pqct_transaction_tests.cpp`, `src/test/pqct_tx_validation_tests.cpp`,

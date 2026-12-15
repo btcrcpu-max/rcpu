@@ -28,8 +28,10 @@ pqct::PqctAddress MakeAddress()
     BOOST_REQUIRE(pq::MLKEM768KeyPair(note_public, note_secret));
 
     pqct::PqctAddress address;
-    address.spend_public_key = spend_public;
-    address.note_public_key = note_public;
+    BOOST_REQUIRE(pqct::MakePqctAddress(
+        Span<const unsigned char>{spend_public.data(), spend_public.size()},
+        Span<const unsigned char>{note_public.data(), note_public.size()},
+        address));
     return address;
 }
 
@@ -48,7 +50,7 @@ BOOST_AUTO_TEST_CASE(address_roundtrip_and_validation)
     pqct::PqctAddress decoded;
     BOOST_REQUIRE(pqct::DeserializePqctAddress(encoded.data(), encoded.size(), decoded));
     BOOST_CHECK(decoded.version == address.version);
-    BOOST_CHECK(decoded.spend_public_key == address.spend_public_key);
+    BOOST_CHECK(decoded.spend_key_hash == address.spend_key_hash);
     BOOST_CHECK(decoded.note_public_key == address.note_public_key);
 
     auto bad_magic = encoded;
@@ -56,7 +58,7 @@ BOOST_AUTO_TEST_CASE(address_roundtrip_and_validation)
     BOOST_CHECK(!pqct::DeserializePqctAddress(bad_magic.data(), bad_magic.size(), decoded));
 
     auto bad_version = encoded;
-    bad_version[8] = 2;
+    bad_version[8] = 3;
     BOOST_CHECK(!pqct::DeserializePqctAddress(bad_version.data(), bad_version.size(), decoded));
 
     auto bad_checksum = encoded;
@@ -72,14 +74,19 @@ BOOST_AUTO_TEST_CASE(address_roundtrip_and_validation)
     BOOST_CHECK(!pqct::DeserializePqctAddress(trailing.data(), trailing.size(), decoded));
 
     auto bad_address = address;
-    bad_address.version = 2;
-    BOOST_CHECK(!pqct::IsValidPqctAddress(bad_address));
-    bad_address = address;
-    bad_address.spend_public_key.pop_back();
+    bad_address.version = 3;
     BOOST_CHECK(!pqct::IsValidPqctAddress(bad_address));
     bad_address = address;
     bad_address.note_public_key.pop_back();
     BOOST_CHECK(!pqct::IsValidPqctAddress(bad_address));
+
+    std::vector<unsigned char> short_spend(1, 0);
+    pqct::PqctAddress rejected;
+    BOOST_CHECK(!pqct::MakePqctAddress(
+        Span<const unsigned char>{short_spend.data(), short_spend.size()},
+        Span<const unsigned char>{address.note_public_key.data(),
+                                  address.note_public_key.size()},
+        rejected));
 }
 
 BOOST_AUTO_TEST_CASE(script_pubkey_roundtrip_and_validation)
@@ -90,7 +97,7 @@ BOOST_AUTO_TEST_CASE(script_pubkey_roundtrip_and_validation)
 
     pqct::PqctAddress parsed;
     BOOST_REQUIRE(pqct::ParsePqctScriptPubKey(script.data(), script.size(), parsed));
-    BOOST_CHECK(parsed.spend_public_key == address.spend_public_key);
+    BOOST_CHECK(parsed.spend_key_hash == address.spend_key_hash);
     BOOST_CHECK(parsed.note_public_key == address.note_public_key);
 
     auto bad_magic = script;
@@ -98,7 +105,7 @@ BOOST_AUTO_TEST_CASE(script_pubkey_roundtrip_and_validation)
     BOOST_CHECK(!pqct::ParsePqctScriptPubKey(bad_magic.data(), bad_magic.size(), parsed));
 
     auto bad_version = script;
-    bad_version[4] = 2;
+    bad_version[4] = 3;
     BOOST_CHECK(!pqct::ParsePqctScriptPubKey(bad_version.data(), bad_version.size(), parsed));
 
     auto truncated = script;

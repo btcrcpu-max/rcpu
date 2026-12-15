@@ -42,6 +42,7 @@ pqct::PqctTransaction MakeTransaction()
     second_input.outpoint.vout = 0;
     second_input.sequence = 0xFFFFFFFFU;
     second_input.signature.assign(pqct::PQCT_MAX_TX_SIGNATURE_BYTES, 0x22);
+    second_input.public_key.assign(pqct::PQCT_MAX_TX_PUBLIC_KEY_BYTES, 0x33);
     tx.inputs.push_back(second_input);
 
     PqctTxOutput first_output;
@@ -97,6 +98,7 @@ BOOST_AUTO_TEST_CASE(transaction_roundtrip_and_signing_context)
         BOOST_CHECK_EQUAL(parsed.inputs[i].outpoint.vout, tx.inputs[i].outpoint.vout);
         BOOST_CHECK_EQUAL(parsed.inputs[i].sequence, tx.inputs[i].sequence);
         BOOST_CHECK(parsed.inputs[i].signature == tx.inputs[i].signature);
+        BOOST_CHECK(parsed.inputs[i].public_key == tx.inputs[i].public_key);
     }
     BOOST_REQUIRE_EQUAL(parsed.outputs.size(), tx.outputs.size());
     for (size_t i = 0; i < tx.outputs.size(); ++i) {
@@ -203,7 +205,7 @@ BOOST_AUTO_TEST_CASE(transaction_wire_rejects_malformed_data)
     const auto minimal_bytes = pqct::SerializePqctTransaction(minimal);
     BOOST_REQUIRE(!minimal_bytes.empty());
     auto oversized_output_count = minimal_bytes;
-    const size_t output_count_offset = 8 + 4 + 4 + 4 + 32 + 4 + 4 + 4;
+    const size_t output_count_offset = 8 + 4 + 4 + 4 + 32 + 4 + 4 + 4 + 4;
     oversized_output_count[output_count_offset] = 0xff;
     BOOST_CHECK(!pqct::DeserializePqctTransaction(
         oversized_output_count.data(), oversized_output_count.size(), parsed));
@@ -246,6 +248,10 @@ BOOST_AUTO_TEST_CASE(transaction_shape_limits)
     auto bad_signature = tx;
     bad_signature.inputs[0].signature.assign(100, 0x11);
     BOOST_CHECK(!pqct::IsPqctTransactionValidShape(bad_signature));
+
+    auto bad_public_key = tx;
+    bad_public_key.inputs[0].public_key.assign(100, 0x11);
+    BOOST_CHECK(!pqct::IsPqctTransactionValidShape(bad_public_key));
 
     auto oversized_script = tx;
     oversized_script.outputs[0].script_pubkey.assign(pqct::PQCT_MAX_TX_SCRIPT_BYTES + 1, 0x11);

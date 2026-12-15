@@ -3,6 +3,7 @@
 
 #include <pqct/address.h>
 
+#include <crypto/sha256.h>
 #include <pq/mldsa65/mldsa65.h>
 #include <pq/mlkem768/mlkem768.h>
 #include <pqct/merkle.h>
@@ -16,19 +17,51 @@ namespace {
 
 static constexpr unsigned char ADDRESS_MAGIC[8] = {'P', 'Q', 'C', 'T', 'A', 'D', 'D', 'R'};
 static constexpr unsigned char SCRIPT_MAGIC[4] = {'P', 'Q', 'C', 'T'};
+static constexpr unsigned char SPEND_DOMAIN[] = "RCPU-PQCT-SPEND-v1";
+static constexpr size_t SPEND_KEY_HASH_SIZE{32};
 static constexpr size_t ADDRESS_CHECKSUM_SIZE{32};
 static constexpr size_t ADDRESS_SIZE{
-    sizeof(ADDRESS_MAGIC) + 1 + pq::MLDSA65_PUBKEY_SIZE +
+    sizeof(ADDRESS_MAGIC) + 1 + SPEND_KEY_HASH_SIZE +
     pq::MLKEM768_PUBKEY_SIZE + ADDRESS_CHECKSUM_SIZE};
 static constexpr size_t SCRIPT_PUBKEY_SIZE{
-    sizeof(SCRIPT_MAGIC) + 1 + pq::MLDSA65_PUBKEY_SIZE + pq::MLKEM768_PUBKEY_SIZE};
+    sizeof(SCRIPT_MAGIC) + 1 + SPEND_KEY_HASH_SIZE + pq::MLKEM768_PUBKEY_SIZE};
 
 } // namespace
+
+bool HashPqctSpendKey(Span<const unsigned char> spend_public_key, Hash256& hash)
+{
+    if (spend_public_key.size() != pq::MLDSA65_PUBKEY_SIZE) {
+        return false;
+    }
+    CSHA256 hasher;
+    hasher.Write(SPEND_DOMAIN, sizeof(SPEND_DOMAIN) - 1);
+    hasher.Write(spend_public_key.data(), spend_public_key.size());
+    hasher.Finalize(hash.data());
+    return true;
+}
+
+bool MakePqctAddress(Span<const unsigned char> spend_public_key,
+                     Span<const unsigned char> note_public_key,
+                     PqctAddress& address)
+{
+    if (note_public_key.size() != pq::MLKEM768_PUBKEY_SIZE) {
+        return false;
+    }
+    Hash256 spend_hash;
+    if (!HashPqctSpendKey(spend_public_key, spend_hash)) {
+        return false;
+    }
+    PqctAddress result;
+    result.version = PQCT_ADDRESS_VERSION;
+    result.spend_key_hash = spend_hash;
+    result.note_public_key.assign(note_public_key.begin(), note_public_key.end());
+    address = std::move(result);
+    return true;
+}
 
 bool IsValidPqctAddress(const PqctAddress& address)
 {
     return address.version == PQCT_ADDRESS_VERSION &&
-           address.spend_public_key.size() == pq::MLDSA65_PUBKEY_SIZE &&
            address.note_public_key.size() == pq::MLKEM768_PUBKEY_SIZE;
 }
 
@@ -41,8 +74,7 @@ std::vector<unsigned char> SerializePqctAddress(const PqctAddress& address)
     encoded.reserve(ADDRESS_SIZE);
     encoded.insert(encoded.end(), ADDRESS_MAGIC, ADDRESS_MAGIC + sizeof(ADDRESS_MAGIC));
     encoded.push_back(address.version);
-    encoded.insert(encoded.end(), address.spend_public_key.begin(),
-                   address.spend_public_key.end());
+    encoded.insert(encoded.end(), address.spend_key_hash.begin(), address.spend_key_hash.end());
     encoded.insert(encoded.end(), address.note_public_key.begin(),
                    address.note_public_key.end());
 
@@ -66,11 +98,10 @@ bool DeserializePqctAddress(const unsigned char* data,
     PqctAddress parsed;
     parsed.version = data[sizeof(ADDRESS_MAGIC)];
     const size_t keys_offset = sizeof(ADDRESS_MAGIC) + 1;
-    parsed.spend_public_key.assign(data + keys_offset,
-                                   data + keys_offset + pq::MLDSA65_PUBKEY_SIZE);
-    parsed.note_public_key.assign(data + keys_offset + pq::MLDSA65_PUBKEY_SIZE,
-                                  data + keys_offset + pq::MLDSA65_PUBKEY_SIZE +
-                                      pq::MLKEM768_PUBKEY_SIZE);
+    std::memcpy(parsed.spend_key_hash.data(), data + keys_offset, parsed.spend_key_hash.size());
+    parsed.note_public_key.assign(
+        data + keys_offset + parsed.spend_key_hash.size(),
+        data + keys_offset + parsed.spend_key_hash.size() + pq::MLKEM768_PUBKEY_SIZE);
 
     const Hash256 checksum = Sha256(data, len - ADDRESS_CHECKSUM_SIZE);
     if (std::memcmp(checksum.data(), data + len - ADDRESS_CHECKSUM_SIZE,
@@ -90,8 +121,7 @@ std::vector<unsigned char> SerializePqctScriptPubKey(const PqctAddress& address)
     script.reserve(SCRIPT_PUBKEY_SIZE);
     script.insert(script.end(), SCRIPT_MAGIC, SCRIPT_MAGIC + sizeof(SCRIPT_MAGIC));
     script.push_back(PQCT_SCRIPT_VERSION);
-    script.insert(script.end(), address.spend_public_key.begin(),
-                  address.spend_public_key.end());
+    script.insert(script.end(), address.spend_key_hash.begin(), address.spend_key_hash.end());
     script.insert(script.end(), address.note_public_key.begin(),
                   address.note_public_key.end());
     return script;
@@ -112,11 +142,10 @@ bool ParsePqctScriptPubKey(const unsigned char* data,
     PqctAddress parsed;
     parsed.version = PQCT_ADDRESS_VERSION;
     const size_t keys_offset = sizeof(SCRIPT_MAGIC) + 1;
-    parsed.spend_public_key.assign(data + keys_offset,
-                                   data + keys_offset + pq::MLDSA65_PUBKEY_SIZE);
-    parsed.note_public_key.assign(data + keys_offset + pq::MLDSA65_PUBKEY_SIZE,
-                                  data + keys_offset + pq::MLDSA65_PUBKEY_SIZE +
-                                      pq::MLKEM768_PUBKEY_SIZE);
+    std::memcpy(parsed.spend_key_hash.data(), data + keys_offset, parsed.spend_key_hash.size());
+    parsed.note_public_key.assign(
+        data + keys_offset + parsed.spend_key_hash.size(),
+        data + keys_offset + parsed.spend_key_hash.size() + pq::MLKEM768_PUBKEY_SIZE);
     address = std::move(parsed);
     return true;
 }

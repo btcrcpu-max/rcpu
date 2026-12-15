@@ -44,8 +44,6 @@ bool ValidatePqctTransaction(const PqctTransaction& tx,
     if (spent_outputs.size() != tx.inputs.size()) {
         return fail("spent output count does not match transaction inputs");
     }
-    std::vector<std::vector<unsigned char>> spend_public_keys;
-    spend_public_keys.reserve(tx.inputs.size());
     for (size_t i = 0; i < tx.inputs.size(); ++i) {
         if (!SameOutpoint(tx.inputs[i].outpoint, spent_outputs[i].outpoint)) {
             return fail("spent output outpoint does not match transaction input");
@@ -61,7 +59,17 @@ bool ValidatePqctTransaction(const PqctTransaction& tx,
                                    spent_address)) {
             return fail("invalid PQ CT spent-output script");
         }
-        spend_public_keys.push_back(std::move(spent_address.spend_public_key));
+        if (tx.inputs[i].public_key.size() != pq::MLDSA65_PUBKEY_SIZE) {
+            return fail("missing PQ CT input public key");
+        }
+        Hash256 input_spend_hash;
+        if (!HashPqctSpendKey(
+                Span<const unsigned char>{tx.inputs[i].public_key.data(),
+                                          tx.inputs[i].public_key.size()},
+                input_spend_hash) ||
+            input_spend_hash != spent_address.spend_key_hash) {
+            return fail("input public key does not match spent output script");
+        }
     }
     for (const PqctTxOutput& output : tx.outputs) {
         PqctAddress output_address;
@@ -101,12 +109,9 @@ bool ValidatePqctTransaction(const PqctTransaction& tx,
         if (tx.inputs[i].signature.size() != pq::MLDSA65_SIGNATURE_SIZE) {
             return fail("missing or malformed PQ CT input signature");
         }
-        if (spend_public_keys[i].size() != pq::MLDSA65_PUBKEY_SIZE) {
-            return fail("invalid PQ CT input public key");
-        }
         if (!pq::VerifyPqctInputSignature(
-                Span<const unsigned char>{spend_public_keys[i].data(),
-                                          spend_public_keys[i].size()},
+                Span<const unsigned char>{tx.inputs[i].public_key.data(),
+                                          tx.inputs[i].public_key.size()},
                 Span<const unsigned char>{tx.inputs[i].signature.data(),
                                           tx.inputs[i].signature.size()},
                 context, proof_hash, static_cast<uint32_t>(i))) {

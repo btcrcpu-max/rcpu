@@ -31,7 +31,7 @@ struct PqctInputRef {
 };
 
 /**
- * A prototype PQ CT output. The script can hold the v1 PQ CT address script
+ * A prototype PQ CT output. The script can hold the v2 PQ CT address script
  * from address.h; the note can hold the v1 ML-KEM/AEAD note ciphertext from
  * note.h.
  */

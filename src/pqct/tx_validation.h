@@ -24,10 +24,11 @@ struct PqctSpentOutput {
  * Standalone validation for a prototype v4 PQ CT transaction.
  *
  * This checks transaction shape, outpoint/UTXO correspondence, duplicate
- * inputs, output and spent-output script formats, statement/context
- * consistency, the STARK proof, and every ML-DSA input signature. It does not
- * yet resolve scripts from a UTXO set, validate note ciphertexts, or integrate
- * into CTransaction/consensus.
+ * inputs, output and spent-output script formats, the input public-key hash
+ * against the spent-output script, statement/context consistency, the STARK
+ * proof, and every ML-DSA input signature. It does not yet resolve scripts
+ * from a UTXO set, validate note ciphertexts, or integrate into
+ * CTransaction/consensus.
  */
 bool ValidatePqctTransaction(const PqctTransaction& tx,
                              const Hash256& chain_id,
