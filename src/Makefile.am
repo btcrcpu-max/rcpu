@@ -655,6 +655,13 @@ libbitcoin_consensus_a_SOURCES = \
   primitives/confidential.h \
   primitives/transaction.cpp \
   primitives/transaction.h \
+  pqct/commitment.cpp \
+  pqct/commitment.h \
+  pqct/goldilocks.cpp \
+  pqct/goldilocks.h \
+  pqct/params.h \
+  pqct/poseidon2.cpp \
+  pqct/poseidon2.h \
   pq/mldsa65/fips202.c \
   pq/mldsa65/mldsa65.cpp \
   pq/mldsa65/ntt.c \
