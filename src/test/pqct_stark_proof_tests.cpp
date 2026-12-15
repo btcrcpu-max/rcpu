@@ -7,6 +7,7 @@
 #include <boost/test/unit_test.hpp>
 
 #include <cstdint>
+#include <string>
 
 namespace {
 
@@ -19,6 +20,27 @@ pqct::Hash256 TestSeed()
 {
     constexpr unsigned char seed[] = "pqct-stark-proof-test-seed";
     return pqct::Sha256(seed, sizeof(seed) - 1);
+}
+
+pqct::PqctTxContext MakeContext(const pqct::PqctStatement& statement)
+{
+    constexpr unsigned char chain[] = "pqct-test-chain";
+    pqct::PqctTxContext context;
+    context.version = pqct::PQCT_TX_VERSION;
+    context.chain_id = pqct::Sha256(chain, sizeof(chain) - 1);
+    context.lock_time = 0;
+    context.outputs = statement.outputs;
+    context.fee = statement.fee;
+    for (size_t i = 0; i < statement.inputs.size(); ++i) {
+        const std::string label = "pqct-test-input-" + std::to_string(i);
+        pqct::PqctInputRef input;
+        input.outpoint.txid = pqct::Sha256(
+            reinterpret_cast<const unsigned char*>(label.data()), label.size());
+        input.outpoint.vout = static_cast<uint32_t>(i);
+        input.sequence = 0xFFFFFFFEU;
+        context.inputs.push_back(input);
+    }
+    return context;
 }
 
 LegacyFixture MakeFixture()
@@ -47,19 +69,24 @@ BOOST_AUTO_TEST_SUITE(pqct_stark_proof_tests)
 BOOST_AUTO_TEST_CASE(stark_proof_accepts_valid_statement)
 {
     auto fixture = MakeFixture();
+    const auto context = MakeContext(fixture.statement);
     const pqct::Hash256 seed_a = TestSeed();
     pqct::Hash256 seed_b = seed_a;
     seed_b[0] ^= 0x01;
 
     pqct::PqctStarkProof proof;
-    BOOST_REQUIRE(pqct::ProvePqctStark(fixture.statement, fixture.witness, seed_a, proof));
+    BOOST_REQUIRE(pqct::ProvePqctStark(fixture.statement, fixture.witness, context, seed_a, proof));
     BOOST_CHECK_EQUAL(proof.trace_length, 128U);
     BOOST_CHECK_EQUAL(proof.queries.size(), 44U);
-    BOOST_CHECK(pqct::VerifyPqctStark(fixture.statement, proof));
+    BOOST_CHECK(pqct::VerifyPqctStark(fixture.statement, context, proof));
+
+    auto bad_context = context;
+    bad_context.chain_id[0] ^= 0x01;
+    BOOST_CHECK(!pqct::VerifyPqctStark(fixture.statement, bad_context, proof));
 
     pqct::PqctStarkProof second;
-    BOOST_REQUIRE(pqct::ProvePqctStark(fixture.statement, fixture.witness, seed_b, second));
-    BOOST_CHECK(pqct::VerifyPqctStark(fixture.statement, second));
+    BOOST_REQUIRE(pqct::ProvePqctStark(fixture.statement, fixture.witness, context, seed_b, second));
+    BOOST_CHECK(pqct::VerifyPqctStark(fixture.statement, context, second));
     BOOST_CHECK(proof.trace_root != second.trace_root);
 
     const std::vector<unsigned char> bytes = pqct::SerializePqctStarkProof(proof);
@@ -70,7 +97,7 @@ BOOST_AUTO_TEST_CASE(stark_proof_accepts_valid_statement)
     BOOST_REQUIRE(pqct::DeserializePqctStarkProof(bytes.data(), bytes.size(), parsed));
     BOOST_CHECK_EQUAL(parsed.trace_length, proof.trace_length);
     BOOST_CHECK(parsed.trace_root == proof.trace_root);
-    BOOST_CHECK(pqct::VerifyPqctStark(fixture.statement, parsed));
+    BOOST_CHECK(pqct::VerifyPqctStark(fixture.statement, context, parsed));
 
     auto truncated = bytes;
     truncated.pop_back();
@@ -106,9 +133,10 @@ BOOST_AUTO_TEST_CASE(stark_proof_accepts_single_input)
     witness.input_amounts = {Goldilocks::FromU64(100)};
     witness.input_blindings = {Goldilocks::FromU64(1)};
 
+    const auto context = MakeContext(statement);
     pqct::PqctStarkProof proof;
-    BOOST_REQUIRE(pqct::ProvePqctStark(statement, witness, TestSeed(), proof));
-    BOOST_CHECK(pqct::VerifyPqctStark(statement, proof));
+    BOOST_REQUIRE(pqct::ProvePqctStark(statement, witness, context, TestSeed(), proof));
+    BOOST_CHECK(pqct::VerifyPqctStark(statement, context, proof));
 }
 
 BOOST_AUTO_TEST_CASE(stark_proof_random_instances)
@@ -146,78 +174,80 @@ BOOST_AUTO_TEST_CASE(stark_proof_random_instances)
         witness.output_amounts = {Goldilocks::FromU64(output)};
         witness.output_blindings = {Goldilocks::FromU64(blind_out)};
 
+        const auto context = MakeContext(statement);
         pqct::PqctStarkProof proof;
-        BOOST_REQUIRE(pqct::ProvePqctStark(statement, witness, TestSeed(), proof));
-        BOOST_CHECK(pqct::VerifyPqctStark(statement, proof));
+        BOOST_REQUIRE(pqct::ProvePqctStark(statement, witness, context, TestSeed(), proof));
+        BOOST_CHECK(pqct::VerifyPqctStark(statement, context, proof));
     }
 }
 
 BOOST_AUTO_TEST_CASE(stark_proof_rejects_mutations)
 {
     auto fixture = MakeFixture();
+    const auto context = MakeContext(fixture.statement);
     pqct::PqctStarkProof proof;
-    BOOST_REQUIRE(pqct::ProvePqctStark(fixture.statement, fixture.witness, TestSeed(), proof));
-    BOOST_REQUIRE(pqct::VerifyPqctStark(fixture.statement, proof));
+    BOOST_REQUIRE(pqct::ProvePqctStark(fixture.statement, fixture.witness, context, TestSeed(), proof));
+    BOOST_REQUIRE(pqct::VerifyPqctStark(fixture.statement, context, proof));
 
     {
         auto bad = proof;
         bad.trace_root[0] ^= 0x01;
-        BOOST_CHECK(!pqct::VerifyPqctStark(fixture.statement, bad));
+        BOOST_CHECK(!pqct::VerifyPqctStark(fixture.statement, context, bad));
     }
     {
         auto bad = proof;
         bad.quotient_root[0] ^= 0x01;
-        BOOST_CHECK(!pqct::VerifyPqctStark(fixture.statement, bad));
+        BOOST_CHECK(!pqct::VerifyPqctStark(fixture.statement, context, bad));
     }
     {
         auto bad = proof;
         bad.l_root[0] ^= 0x01;
-        BOOST_CHECK(!pqct::VerifyPqctStark(fixture.statement, bad));
+        BOOST_CHECK(!pqct::VerifyPqctStark(fixture.statement, context, bad));
     }
     {
         auto bad = proof;
         bad.queries[0].trace_here[0] += pqct::Goldilocks::FromU64(1);
-        BOOST_CHECK(!pqct::VerifyPqctStark(fixture.statement, bad));
+        BOOST_CHECK(!pqct::VerifyPqctStark(fixture.statement, context, bad));
     }
     {
         auto bad = proof;
         bad.queries[0].trace_next[0] += pqct::Goldilocks::FromU64(1);
-        BOOST_CHECK(!pqct::VerifyPqctStark(fixture.statement, bad));
+        BOOST_CHECK(!pqct::VerifyPqctStark(fixture.statement, context, bad));
     }
     {
         auto bad = proof;
         bad.queries[0].quotient += pqct::Goldilocks::FromU64(1);
-        BOOST_CHECK(!pqct::VerifyPqctStark(fixture.statement, bad));
+        BOOST_CHECK(!pqct::VerifyPqctStark(fixture.statement, context, bad));
     }
     {
         auto bad = proof;
         bad.fri.queries[0].layers[0].first += pqct::Goldilocks::FromU64(1);
-        BOOST_CHECK(!pqct::VerifyPqctStark(fixture.statement, bad));
+        BOOST_CHECK(!pqct::VerifyPqctStark(fixture.statement, context, bad));
     }
     {
         auto bad = proof;
         bad.queries[0].index ^= 1;
-        BOOST_CHECK(!pqct::VerifyPqctStark(fixture.statement, bad));
+        BOOST_CHECK(!pqct::VerifyPqctStark(fixture.statement, context, bad));
     }
     {
         auto bad = proof;
         bad.fri.final_value += pqct::Goldilocks::FromU64(1);
-        BOOST_CHECK(!pqct::VerifyPqctStark(fixture.statement, bad));
+        BOOST_CHECK(!pqct::VerifyPqctStark(fixture.statement, context, bad));
     }
     {
         auto bad = proof;
         bad.fri.num_queries = 1;
-        BOOST_CHECK(!pqct::VerifyPqctStark(fixture.statement, bad));
+        BOOST_CHECK(!pqct::VerifyPqctStark(fixture.statement, context, bad));
     }
     {
         auto bad_statement = fixture.statement;
         bad_statement.fee += 1;
-        BOOST_CHECK(!pqct::VerifyPqctStark(bad_statement, proof));
+        BOOST_CHECK(!pqct::VerifyPqctStark(bad_statement, context, proof));
     }
     {
         auto bad_statement = fixture.statement;
         bad_statement.inputs[0].lanes[0] += pqct::Goldilocks::FromU64(1);
-        BOOST_CHECK(!pqct::VerifyPqctStark(bad_statement, proof));
+        BOOST_CHECK(!pqct::VerifyPqctStark(bad_statement, context, proof));
     }
 }
 
@@ -226,17 +256,19 @@ BOOST_AUTO_TEST_CASE(stark_proof_rejects_invalid_witness)
     auto fixture = MakeFixture();
     fixture.witness.output_amounts[0] += pqct::Goldilocks::FromU64(1);
     // The commitment no longer matches, and the balance is broken.
+    const auto context = MakeContext(fixture.statement);
     pqct::PqctStarkProof proof;
-    BOOST_CHECK(!pqct::ProvePqctStark(fixture.statement, fixture.witness, TestSeed(), proof));
+    BOOST_CHECK(!pqct::ProvePqctStark(fixture.statement, fixture.witness, context, TestSeed(), proof));
 }
 
 BOOST_AUTO_TEST_CASE(stark_proof_rejects_empty_statement)
 {
     pqct::PqctStatement statement;
     pqct::PqctWitness witness;
+    const auto context = MakeContext(statement);
     pqct::PqctStarkProof proof;
-    BOOST_CHECK(!pqct::ProvePqctStark(statement, witness, TestSeed(), proof));
-    BOOST_CHECK(!pqct::VerifyPqctStark(statement, proof));
+    BOOST_CHECK(!pqct::ProvePqctStark(statement, witness, context, TestSeed(), proof));
+    BOOST_CHECK(!pqct::VerifyPqctStark(statement, context, proof));
 }
 
 BOOST_AUTO_TEST_SUITE_END()

@@ -678,6 +678,8 @@ libbitcoin_consensus_a_SOURCES = \
   pqct/statement.h \
   pqct/transcript.cpp \
   pqct/transcript.h \
+  pqct/tx_context.cpp \
+  pqct/tx_context.h \
   pq/mldsa65/fips202.c \
   pq/mldsa65/mldsa65.cpp \
   pq/mldsa65/ntt.c \

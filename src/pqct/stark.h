@@ -7,6 +7,7 @@
 #include <pqct/fri.h>
 #include <pqct/merkle.h>
 #include <pqct/statement.h>
+#include <pqct/tx_context.h>
 
 #include <cstddef>
 #include <vector>
@@ -45,22 +46,26 @@ struct PqctStarkProof {
 /**
  * Prove the PQ CT statement. The proof uses the wide-row AIR, a coset
  * evaluation domain, a quotient polynomial, a boundary polynomial for the
- * prefix accumulator, and FRI for the low-degree test.
+ * prefix accumulator, and FRI for the low-degree test. The transaction context
+ * digest is absorbed into the STARK transcript.
  *
- * Requires at least one input or output, a valid witness/statement, and a
- * fresh unpredictable randomness seed.
+ * Requires at least one input or output, a valid witness/statement, a context
+ * matching the statement, and a fresh unpredictable randomness seed.
  */
 bool ProvePqctStark(const PqctStatement& statement,
                     const PqctWitness& witness,
+                    const PqctTxContext& context,
                     const Hash256& randomness_seed,
                     PqctStarkProof& proof);
 
 /**
- * Verify a prototype PQ CT STARK proof. The verifier checks the public
- * statement shape, Merkle openings, AIR constraints, boundary relation,
+ * Verify a prototype PQ CT STARK proof. The verifier checks the context,
+ * public statement shape, Merkle openings, AIR constraints, boundary relation,
  * linear-combination consistency, and the FRI proof.
  */
-bool VerifyPqctStark(const PqctStatement& statement, const PqctStarkProof& proof);
+bool VerifyPqctStark(const PqctStatement& statement,
+                     const PqctTxContext& context,
+                     const PqctStarkProof& proof);
 
 } // namespace pqct
 

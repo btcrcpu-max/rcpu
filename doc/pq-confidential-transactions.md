@@ -262,8 +262,10 @@ The prover requires a caller-supplied 32-byte seed. The seed expands into the
 mask polynomials; it must be fresh and unpredictable for every proof. Reusing
 a seed reuses masks and defeats privacy.
 
-The verifier recomputes the transcript, samples constraint weights and `L`
-coefficients, verifies the FRI proof, and then reuses the FRI query indices to
+The STARK transcript absorbs the transaction-context digest defined in
+section 5 in addition to the statement. The verifier recomputes the transcript,
+samples constraint weights and `L` coefficients, verifies the FRI proof, and
+then reuses the FRI query indices to
 open the trace and quotient Merkle paths. At those points it checks the
 boundary relation, the quotient relation, and the `L` linear-combination
 consistency; the `L` value at each query index is taken from the authenticated
@@ -323,7 +325,7 @@ Important limitations of the prototype:
 The masking implementation is therefore a **candidate** zero-knowledge
 prototype, not an audited private proof.
 
-## 5. Transaction and signature binding (planned)
+## 5. Transaction and signature binding (prototype)
 
 The planned PQ CT transaction version is **v4**, distinct from the legacy
 `CT_VERSION == 3`. The exact wire format is intentionally not frozen in this
@@ -342,6 +344,27 @@ milestone, but the following properties are requirements:
 - The public fee remains visible. Privacy is amount privacy, not sender/receiver
   graph privacy.
 - Coinbase outputs remain explicit and are not PQ CT outputs.
+
+The prototype implementation of this boundary is in
+`src/pqct/tx_context.{h,cpp}`:
+
+- `PqctTxContext` carries version 4, a 32-byte chain ID, `nLockTime`, input
+  outpoints with sequences, output commitments, and the explicit fee;
+- `ComputePqctContextDigest` hashes that context with a domain-separated
+  SHA-256 encoding, and the STARK transcript absorbs this digest;
+- `ComputePqctProofHash` hashes the serialized `PQCTSTK2` proof;
+- `ComputePqctSignatureHash` hashes the context digest, proof hash, and input
+  index, domain-separated for PQ CT;
+- `PQCT_MLDSA_CONTEXT` is `RCPU-PQCT-TX-v1`, intended as the ML-DSA context
+  string for the per-input signature;
+- `PqctContextMatchesStatement` checks the context version, input count,
+  output commitments, and fee against the proof statement.
+
+The actual v4 transaction serialization and consensus integration are not
+implemented yet. In particular, output scripts and encrypted note ciphertexts
+are not yet part of `PqctTxContext`; they must be added before the signature
+binds the complete transaction. The ML-DSA sign/verify call site for the new
+message is also still to be wired.
 
 The ML-DSA signature is verified natively per input. Aggregating STARK proofs
 does not aggregate ML-DSA verification; that cost remains linear in the number
@@ -401,10 +424,13 @@ masked, candidate zero-knowledge STARK proof over the draft AIR:
   integration.
 - `src/pqct/stark_serialize.{h,cpp}`: standalone `PQCTSTK2` proof encoding with
   bounded, canonical decoding.
+- `src/pqct/tx_context.{h,cpp}`: prototype v4 transaction context digest,
+  proof hash, and per-input ML-DSA signature message binding.
 - `src/test/pqct_tests.cpp`, `src/test/pqct_stark_tests.cpp`,
-  `src/test/pqct_air_tests.cpp`, and `src/test/pqct_stark_proof_tests.cpp`:
-  field, permutation KAT, commitment, NTT, Merkle, transcript, FRI, AIR, and
-  end-to-end STARK proof tests.
+  `src/test/pqct_air_tests.cpp`, `src/test/pqct_context_tests.cpp`, and
+  `src/test/pqct_stark_proof_tests.cpp`: field, permutation KAT, commitment,
+  NTT, Merkle, transcript, FRI, AIR, context binding, and end-to-end STARK
+  proof tests.
 
 Not yet implemented:
 
@@ -415,7 +441,8 @@ Not yet implemented:
 - production parameter selection, proof-size reduction/aggregation,
   performance work, and independent audit;
 - v4 transaction serialization and validation;
-- ML-DSA sighash/proof binding and chain ID;
+- ML-DSA sign/verify wiring for the new signature message and full v4
+  transaction serialization/consensus integration;
 - ML-KEM note encryption and wallet scanning;
 - consensus activation and mempool policy;
 - independent audit.

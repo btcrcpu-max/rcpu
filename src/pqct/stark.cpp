@@ -349,9 +349,14 @@ TraceRow RowAt(const std::vector<std::vector<Goldilocks>>& evaluations, size_t i
 
 bool ProvePqctStark(const PqctStatement& statement,
                     const PqctWitness& witness,
+                    const PqctTxContext& context,
                     const Hash256& randomness_seed,
                     PqctStarkProof& proof)
 {
+    if (!PqctContextMatchesStatement(context, statement)) {
+        return false;
+    }
+
     PqctTrace trace;
     PqctValidationError validation_error;
     if (!PqctAir::BuildTrace(statement, witness, trace, validation_error, STARK_MIN_TRACE_LENGTH)) {
@@ -443,6 +448,7 @@ bool ProvePqctStark(const PqctStatement& statement,
 
     Transcript transcript(STARK_TRANSCRIPT_DOMAIN);
     AbsorbPublicData(transcript, public_data);
+    transcript.Absorb(ComputePqctContextDigest(context));
     transcript.Absorb(trace_root);
 
     std::vector<Goldilocks> weights(STARK_CONSTRAINT_COUNT);
@@ -522,8 +528,13 @@ bool ProvePqctStark(const PqctStatement& statement,
     return true;
 }
 
-bool VerifyPqctStark(const PqctStatement& statement, const PqctStarkProof& proof)
+bool VerifyPqctStark(const PqctStatement& statement,
+                     const PqctTxContext& context,
+                     const PqctStarkProof& proof)
 {
+    if (!PqctContextMatchesStatement(context, statement)) {
+        return false;
+    }
     const size_t input_count = statement.inputs.size();
     const size_t output_count = statement.outputs.size();
     if (input_count > PQCT_MAX_INPUTS || output_count > PQCT_MAX_OUTPUTS ||
@@ -549,6 +560,7 @@ bool VerifyPqctStark(const PqctStatement& statement, const PqctStarkProof& proof
 
     Transcript transcript(STARK_TRANSCRIPT_DOMAIN);
     AbsorbPublicData(transcript, public_data);
+    transcript.Absorb(ComputePqctContextDigest(context));
     transcript.Absorb(proof.trace_root);
 
     std::vector<Goldilocks> weights(STARK_CONSTRAINT_COUNT);
