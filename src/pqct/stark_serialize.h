@@ -1,0 +1,29 @@
+// Copyright (c) 2026 The RCPU developers
+// Distributed under the MIT software license.
+
+#ifndef RCPU_PQCT_STARK_SERIALIZE_H
+#define RCPU_PQCT_STARK_SERIALIZE_H
+
+#include <pqct/stark.h>
+
+#include <cstddef>
+#include <vector>
+
+namespace pqct {
+
+/**
+ * Encode a prototype PQ CT STARK proof in the standalone PQCTSTK1 wire format.
+ * The format is versioned, uses little-endian canonical field elements, and is
+ * bounded by the deserializer's size and shape limits.
+ */
+std::vector<unsigned char> SerializePqctStarkProof(const PqctStarkProof& proof);
+
+/**
+ * Decode a PQCTSTK1 proof. Returns false for truncation, trailing bytes, bad
+ * magic/version, non-canonical field encodings, or out-of-range sizes.
+ */
+bool DeserializePqctStarkProof(const unsigned char* data, size_t len, PqctStarkProof& proof);
+
+} // namespace pqct
+
+#endif // RCPU_PQCT_STARK_SERIALIZE_H

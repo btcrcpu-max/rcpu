@@ -2,6 +2,7 @@
 // Distributed under the MIT software license.
 
 #include <pqct/stark.h>
+#include <pqct/stark_serialize.h>
 
 #include <boost/test/unit_test.hpp>
 
@@ -60,6 +61,36 @@ BOOST_AUTO_TEST_CASE(stark_proof_accepts_valid_statement)
     BOOST_REQUIRE(pqct::ProvePqctStark(fixture.statement, fixture.witness, seed_b, second));
     BOOST_CHECK(pqct::VerifyPqctStark(fixture.statement, second));
     BOOST_CHECK(proof.trace_root != second.trace_root);
+
+    const std::vector<unsigned char> bytes = pqct::SerializePqctStarkProof(proof);
+    BOOST_CHECK(!bytes.empty());
+    BOOST_TEST_MESSAGE("serialized PQ CT STARK proof bytes: " << bytes.size());
+
+    pqct::PqctStarkProof parsed;
+    BOOST_REQUIRE(pqct::DeserializePqctStarkProof(bytes.data(), bytes.size(), parsed));
+    BOOST_CHECK_EQUAL(parsed.trace_length, proof.trace_length);
+    BOOST_CHECK(parsed.trace_root == proof.trace_root);
+    BOOST_CHECK(pqct::VerifyPqctStark(fixture.statement, parsed));
+
+    auto truncated = bytes;
+    truncated.pop_back();
+    BOOST_CHECK(!pqct::DeserializePqctStarkProof(truncated.data(), truncated.size(), parsed));
+
+    auto trailing = bytes;
+    trailing.push_back(0);
+    BOOST_CHECK(!pqct::DeserializePqctStarkProof(trailing.data(), trailing.size(), parsed));
+
+    auto bad_magic = bytes;
+    bad_magic[0] ^= 0x01;
+    BOOST_CHECK(!pqct::DeserializePqctStarkProof(bad_magic.data(), bad_magic.size(), parsed));
+
+    // The first trace_here field begins at offset 124 in the prototype format.
+    auto noncanonical = bytes;
+    const uint64_t modulus = pqct::Goldilocks::MODULUS;
+    for (size_t i = 0; i < 8; ++i) {
+        noncanonical[124 + i] = static_cast<unsigned char>((modulus >> (8 * i)) & 0xFF);
+    }
+    BOOST_CHECK(!pqct::DeserializePqctStarkProof(noncanonical.data(), noncanonical.size(), parsed));
 }
 
 BOOST_AUTO_TEST_CASE(stark_proof_accepts_single_input)

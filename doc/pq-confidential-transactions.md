@@ -273,8 +273,13 @@ a formal zero-knowledge argument and independent audit are still required.
 
 The current constants (extension factor 128, degree factor 16, mask degree 128,
 minimum trace length 128, 44 FRI queries, 64 spot checks) are prototype
-parameters and have not been independently audited. The proof is not yet
-serialized for the wire format.
+parameters and have not been independently audited.
+
+The prototype proof now has a standalone `PQCTSTK1` serialization format. At
+`T = 128`, the serialized proof measured about **734 KB** in the unit test.
+That is far too large for production transaction/block use; proof-size
+reduction, batching, or aggregation is a required follow-up. The proof is not
+yet integrated into the transaction wire format.
 
 ### 4.3 Zero-knowledge masking implementation (candidate; unaudited)
 
@@ -388,6 +393,8 @@ masked, candidate zero-knowledge STARK proof over the draft AIR:
 - `src/pqct/stark.{h,cpp}`: masked, candidate zero-knowledge STARK proof
   prototype over the draft AIR, including coset evaluation,
   quotient/boundary commitments, spot checks, and FRI integration.
+- `src/pqct/stark_serialize.{h,cpp}`: standalone `PQCTSTK1` proof encoding with
+  bounded, canonical decoding.
 - `src/test/pqct_tests.cpp`, `src/test/pqct_stark_tests.cpp`,
   `src/test/pqct_air_tests.cpp`, and `src/test/pqct_stark_proof_tests.cpp`:
   field, permutation KAT, commitment, NTT, Merkle, transcript, FRI, AIR, and
@@ -398,7 +405,8 @@ Not yet implemented:
 - proof serialization for the wire format;
 - formal zero-knowledge analysis and independent audit of the masking
   construction;
-- production parameter selection, performance work, and independent audit;
+- production parameter selection, proof-size reduction/aggregation,
+  performance work, and independent audit;
 - v4 transaction serialization and validation;
 - ML-DSA sighash/proof binding and chain ID;
 - ML-KEM note encryption and wallet scanning;

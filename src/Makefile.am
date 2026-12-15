@@ -672,6 +672,8 @@ libbitcoin_consensus_a_SOURCES = \
   pqct/poseidon2.h \
   pqct/stark.cpp \
   pqct/stark.h \
+  pqct/stark_serialize.cpp \
+  pqct/stark_serialize.h \
   pqct/statement.cpp \
   pqct/statement.h \
   pqct/transcript.cpp \
