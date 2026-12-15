@@ -11,6 +11,8 @@
 #include <span.h>
 #include <util/strencodings.h>
 
+#include <cstddef>
+#include <cstring>
 #include <vector>
 
 /** Global flag: confidential-transaction mode (Elements-style g_con_elementsmode). */
@@ -114,9 +116,13 @@ public:
 };
 
 /** A 33-byte commitment to a confidential value, or a 64-bit explicit value. */
-class CConfidentialValue : public CConfidentialCommitment<9, 8, 9>
+class CConfidentialValue : public CConfidentialCommitment<9, 8, 9, 0x0A>
 {
 public:
+    static constexpr unsigned char LEGACY_COMMITMENT_A{0x08};
+    static constexpr unsigned char LEGACY_COMMITMENT_B{0x09};
+    static constexpr unsigned char PQCT_COMMITMENT_PREFIX{0x0A};
+
     CConfidentialValue() { SetNull(); }
     CConfidentialValue(CAmount nAmount) { SetToAmount(nAmount); }
 
@@ -134,6 +140,46 @@ public:
         return ReadBE64(&vchCommitment[1]);
     }
     void SetToAmount(CAmount nAmount);
+
+    /** Legacy CT commitments use the original secp256k1 point prefixes. */
+    bool IsCommitment() const
+    {
+        return vchCommitment.size() == nCommittedSize &&
+               (vchCommitment[0] == LEGACY_COMMITMENT_A ||
+                vchCommitment[0] == LEGACY_COMMITMENT_B);
+    }
+
+    /** PQ CT commitment: 0x0a followed by a 32-byte Goldilocks-based value. */
+    bool IsPqctCommitment() const
+    {
+        return vchCommitment.size() == nCommittedSize &&
+               vchCommitment[0] == PQCT_COMMITMENT_PREFIX;
+    }
+
+    bool IsValid() const
+    {
+        return IsNull() || IsExplicit() || IsCommitment() || IsPqctCommitment();
+    }
+
+    bool SetToPqctCommitment(const unsigned char* data, size_t len)
+    {
+        if (data == nullptr || len != nCommittedSize - 1) {
+            return false;
+        }
+        vchCommitment.assign(nCommittedSize, 0);
+        vchCommitment[0] = PQCT_COMMITMENT_PREFIX;
+        std::memcpy(vchCommitment.data() + 1, data, len);
+        return true;
+    }
+
+    bool GetPqctCommitment(unsigned char* out) const
+    {
+        if (out == nullptr || !IsPqctCommitment()) {
+            return false;
+        }
+        std::memcpy(out, vchCommitment.data() + 1, nCommittedSize - 1);
+        return true;
+    }
 };
 
 /**

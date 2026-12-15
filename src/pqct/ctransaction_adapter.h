@@ -14,23 +14,35 @@
 
 namespace pqct {
 
-/** Wrap a prototype PQ CT transaction in the provisional CTransaction v4 container. */
-bool WrapPqctTransaction(const PqctTransaction& inner,
-                         CMutableTransaction& tx,
-                         std::string* error = nullptr);
+/**
+ * Convert the field-level CTransaction v4 wire form to the internal
+ * PqctTransaction type used by the standalone proof validator. An unsigned
+ * transaction (empty witness stacks) is accepted for wallet scanning, but the
+ * validator later requires signatures; consensus checks the witness shape
+ * separately.
+ */
+bool ConvertPqctTransaction(const CTransaction& tx,
+                            PqctTransaction& inner,
+                            std::string* error = nullptr);
 
-/** Extract and structurally check a PQ CT payload from a CTransaction v4 wrapper. */
-bool ParsePqctCTransaction(const CTransaction& tx,
-                           PqctTransaction& inner,
-                           std::string* error = nullptr);
+/** Build the field-level CTransaction v4 wire form from a PqctTransaction. */
+bool ConvertPqctTransaction(const PqctTransaction& inner,
+                            CMutableTransaction& tx,
+                            std::string* error = nullptr);
 
-/** Validate a CTransaction v4 wrapper with the standalone PQ CT validator. */
+/** Validate a CTransaction v4 against spent CTxOuts in input order. */
+bool ValidatePqctCTransaction(const CTransaction& tx,
+                              const Hash256& chain_id,
+                              const std::vector<CTxOut>& spent_outputs,
+                              std::string* error = nullptr);
+
+/** Validate a CTransaction v4 against explicitly listed spent outputs. */
 bool ValidatePqctCTransaction(const CTransaction& tx,
                               const Hash256& chain_id,
                               const std::vector<PqctSpentOutput>& spent_outputs,
                               std::string* error = nullptr);
 
-/** Validate a v4 wrapper and atomically apply it to a PQ CT UTXO set. */
+/** Validate a v4 transaction and atomically apply it to a PQ CT UTXO set. */
 bool ValidateAndApplyPqctCTransaction(const CTransaction& tx,
                                       const Hash256& chain_id,
                                       PqctUtxoSet& utxo,

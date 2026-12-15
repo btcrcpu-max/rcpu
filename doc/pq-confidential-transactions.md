@@ -7,12 +7,12 @@ ML-DSA signature binding helpers, an ML-KEM-768 primitive wrapper, an isolated
 AEAD note format, an isolated v2 address/script format, an isolated
 note-key/scanning primitive, a serializable and AEAD-sealable wallet key bundle,
 a password-protected key file with atomic I/O, a wallet-side spend builder, an in-memory UTXO-set prototype, and a block-body validation
-prototype exist. A provisional `CTransaction` v4 wrapper now carries a
-serialized `PQCTTX02` payload, with wrap/parse/validate, in-memory UTXO,
-wallet-scan, and atomic transaction-set adapters, but `CheckTransaction` still
-rejects v4; no consensus activation height, final
-field-level `CTransaction` integration, persistent wallet key/address
-integration, or production privacy claim is enabled by this milestone.
+prototype exist. The field-level `CTransaction` v4 layout now uses normal
+`vin`/`vout`, witness-carried ML-DSA signatures, a transaction-level proof and
+fee, and adapters for conversion, validation, UTXO application, and wallet
+scanning, but `CheckTransaction` still rejects v4; no consensus activation
+gates, persistent wallet key/address integration, or production privacy claim
+is enabled by this milestone.
 
 The final consensus-facing transaction, coinbase, UTXO and activation design
 is specified in [pqct-consensus-design.md](pqct-consensus-design.md).
@@ -397,35 +397,34 @@ wire format contains:
 The transaction codec enforces the 50-input/50-output limits, signature
 lengths of 0 or 3309 bytes, public-key lengths of 0 or 1952 bytes,
 script/note/proof size limits, canonical commitment decoding, and exact-length
-decoding. A provisional `CTransaction` v4 wrapper carries the serialized
-`PQCTTX02` payload in a `vchPqct` vector; `CheckTransaction` still rejects v4,
-so it is not consensus-active. This opaque wrapper is not the final field-level
-v4 layout, and the transaction still does not bind input commitments inside
-itself. The standalone prototype validator in
-`src/pqct/tx_validation.{h,cpp}` does call the proof and ML-DSA helpers; it is
-described below. Output scripts have a v2
+decoding. The field-level `CTransaction` v4 layout now uses normal
+`vin`/`vout` with the PQCT value prefix, witness-carried ML-DSA signatures,
+and transaction-level proof/fee fields; `CheckTransaction` still rejects v4
+until the consensus gates are wired, so it is not consensus-active. The
+standalone prototype validator in `src/pqct/tx_validation.{h,cpp}` does call
+the proof and ML-DSA helpers; it is described below. Output scripts have a v2
 PQ CT address format; note ciphertexts have a v1 ML-KEM/AEAD format described
 in section 6, but persistent wallet key management and RCPU wallet integration
 are not wired.
 
-In `primitives/transaction.h`, v4 serializes as
-`nVersion(4) || vchPqct || nLockTime`, with empty `vin`/`vout`; legacy and CT
-v1-v3 serialization is unchanged. `CheckTransaction` rejects `nVersion > 3`
-until a v4 validation and activation path exists. The `vchPqct` payload is part
-of the transaction hash; this is a prototype wrapper, not a final witness
-design.
+In `primitives/transaction.h`, v4 serializes as a normal witness transaction:
+`nVersion(4) || [witness marker/flag] || vin || vout || [witness] ||
+vchPqctProof || nPqctFee || nLockTime`. Legacy and CT v1-v3 serialization is
+unchanged. In v4 inputs, ML-DSA signatures/public keys are witness data;
+`vchPqctProof` and `nPqctFee` are non-witness fields and therefore part of the
+txid. `CheckTransaction` still rejects `nVersion > 3` until the activation
+gates are wired.
 
-`src/pqct/ctransaction_adapter.{h,cpp}` bridges the wrapper and the standalone
-validator: `WrapPqctTransaction`, `ParsePqctCTransaction`, and
-`ValidatePqctCTransaction`. Parsing checks version 4, empty legacy
-`vin`/`vout`, payload framing, payload shape, and wrapper/payload lock-time
-equality; validation then calls `ValidatePqctTransaction`.
-`ValidateAndApplyPqctCTransaction` also atomically applies an encoded
-transaction to the in-memory `PqctUtxoSet`; `src/pqct/ctransaction_block.{h,cpp}`
-applies an ordered set of v4 wrappers atomically on a working UTXO copy.
-`src/pqct/ctransaction_wallet.{h,cpp}` extracts a v4 wrapper and scans its
-outputs with a note key. `CheckTransaction` still rejects v4, so these
-adapters are not yet on a consensus path.
+`src/pqct/ctransaction_adapter.{h,cpp}` converts between the field-level
+`CTransaction` v4 and the internal `PqctTransaction` via
+`ConvertPqctTransaction`, and validates spent-output contexts through
+`ValidatePqctCTransaction`.
+`ValidateAndApplyPqctCTransaction` also atomically applies a transaction to the
+in-memory `PqctUtxoSet`; `src/pqct/ctransaction_block.{h,cpp}` applies an
+ordered set of v4 transactions atomically on a working UTXO copy.
+`src/pqct/ctransaction_wallet.{h,cpp}` scans v4 outputs with a note key.
+`CheckTransaction` still rejects v4, so these adapters are not yet on a
+consensus path.
 
 `src/pqct/address.{h,cpp}` defines the v2 receive address and output script. An
 address carries a SHA-256 hash of the ML-DSA-65 spending public key and the
@@ -615,14 +614,16 @@ masked, candidate zero-knowledge STARK proof over the draft AIR:
   validation/application, and prototype transaction IDs.
 - `src/pqct/block.{h,cpp}`: ordered block-body validation with atomic UTXO
   application.
-- `src/primitives/transaction.{h,cpp}`: provisional `CTransaction` v4 opaque
-  PQ CT wrapper; consensus still rejects v4 in `CheckTransaction`.
-- `src/pqct/ctransaction_adapter.{h,cpp}`: wrap/parse/validate bridge between
-  the v4 wrapper, the standalone validator, and the in-memory PQ CT UTXO set.
+- `src/primitives/transaction.{h,cpp}`: field-level `CTransaction` v4 with
+  CT-style vin/vout, witness signatures, proof/fee fields; consensus still
+  rejects v4 in `CheckTransaction`.
+- `src/pqct/ctransaction_adapter.{h,cpp}`: conversion/validation bridge between
+  field-level CTransaction v4, the standalone validator, and the in-memory PQ
+  CT UTXO set.
 - `src/pqct/ctransaction_block.{h,cpp}`: atomic transaction-set application
-  over CTransaction v4 wrappers.
-- `src/pqct/ctransaction_wallet.{h,cpp}`: v4 wrapper note scanning for the
-  wallet prototype.
+  over CTransaction v4 transactions.
+- `src/pqct/ctransaction_wallet.{h,cpp}`: v4 note scanning for the wallet
+  prototype.
 - `src/pqct/tx_builder.{h,cpp}`: wallet-side transaction builder that creates
   output commitments/notes, proves the STARK, and signs inputs.
 - `src/pqct/wallet_key.{h,cpp}`: ML-DSA/ML-KEM wallet key bundle, derived v2
@@ -649,8 +650,8 @@ masked, candidate zero-knowledge STARK proof over the draft AIR:
   `src/test/pqct_builder_tests.cpp`, `src/test/pqct_primitives_tests.cpp`, and
   `src/test/pqct_stark_proof_tests.cpp`: field, permutation KAT, commitment,
   NTT, Merkle, transcript, FRI, AIR, context binding, ML-DSA signature
-  binding, transaction codec, `CTransaction` v4 wrapper serialization,
-  adapter wrap/parse/validation, v4 UTXO application, v4 wallet scanning,
+  binding, transaction codec, field-level `CTransaction` v4 serialization,
+  conversion/validation, v4 UTXO application, v4 wallet scanning,
   atomic v4 transaction-set application, and rejection, standalone transaction
   validation, in-memory UTXO application,
   block-body validation, wallet-side transaction building,
@@ -664,9 +665,9 @@ Not yet implemented:
   construction;
 - production parameter selection, proof-size reduction/aggregation, and
   performance work;
-- replacing the opaque `CTransaction` v4 wrapper with the final field-level
-  layout and implementing its consensus validation/activation, real UTXO
-  database, block headers, coinbase/rewards, and mempool rules;
+- wiring the field-level `CTransaction` v4 into consensus validation and
+  activation, the real UTXO database, block headers, coinbase/rewards, and
+  mempool rules;
 - RCPU wallet DB/master-key integration, wallet backup/restore workflow,
   HD/address integration, compact address encoding, scanning with large key
   sets, nonce lifecycle, and note/address-format security review;
@@ -675,8 +676,8 @@ Not yet implemented:
 
 The implementation remains isolated from RCPU's active transaction validation,
 policy, wallet database, and consensus. The current isolated harness compiles
-and passes 71 test cases, including full proof generation/verification, wallet
-key-file encryption, CTransaction v4 parsing/validation, and atomic UTXO
+and passes 72 test cases, including full proof generation/verification, wallet
+key-file encryption, field-level CTransaction v4 conversion/validation, and atomic UTXO
 application. `CheckTransaction` still rejects v4. A full MSYS2/MinGW RCPU
 build and `make check` were run; the build succeeded, while `make check`
 reported pre-existing failures also present on `origin/main`. See
@@ -687,7 +688,7 @@ The next milestone should:
 
 1. audit the Goldilocks/Poseidon2/STARK parameters and reduce the 381,768-byte
    proof;
-2. replace the opaque v4 wrapper with the final field-level transaction,
+2. wire the field-level v4 transaction into consensus validation,
    coinbase/reward, UTXO-database, mempool, and activation-gate design;
 3. integrate the wallet key bundle into the RCPU wallet database/master-key
    flow, HD derivation, and compact address/key-directory representation.

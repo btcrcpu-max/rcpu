@@ -18,7 +18,7 @@ bool ScanPqctCTransaction(const CTransaction& tx,
         error->clear();
     }
     PqctTransaction inner;
-    if (!ParsePqctCTransaction(tx, inner, error)) {
+    if (!ConvertPqctTransaction(tx, inner, error)) {
         return false;
     }
     found = ScanPqctNotes(key, inner.outputs);

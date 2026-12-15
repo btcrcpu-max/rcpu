@@ -167,7 +167,7 @@ BOOST_AUTO_TEST_CASE(scan_ctransaction_v4_outputs)
 
     std::string error;
     CMutableTransaction wrapped;
-    BOOST_REQUIRE(pqct::WrapPqctTransaction(inner, wrapped, &error));
+    BOOST_REQUIRE(pqct::ConvertPqctTransaction(inner, wrapped, &error));
     const CTransaction tx(wrapped);
 
     std::vector<pqct::PqctScannedNote> found;

@@ -64,7 +64,7 @@ std::string CTxOut::ToString() const
 }
 
 CMutableTransaction::CMutableTransaction() : nVersion(CTransaction::CURRENT_VERSION), nLockTime(0) {}
-CMutableTransaction::CMutableTransaction(const CTransaction& tx) : vin(tx.vin), vout(tx.vout), nVersion(tx.nVersion), nLockTime(tx.nLockTime), vchPqct(tx.vchPqct) {}
+CMutableTransaction::CMutableTransaction(const CTransaction& tx) : vin(tx.vin), vout(tx.vout), nVersion(tx.nVersion), nLockTime(tx.nLockTime), vchPqctProof(tx.vchPqctProof), nPqctFee(tx.nPqctFee) {}
 
 Txid CMutableTransaction::GetHash() const
 {
@@ -92,8 +92,8 @@ Wtxid CTransaction::ComputeWitnessHash() const
     return Wtxid::FromUint256((HashWriter{} << TX_WITH_WITNESS(*this)).GetHash());
 }
 
-CTransaction::CTransaction(const CMutableTransaction& tx) : vin(tx.vin), vout(tx.vout), nVersion(tx.nVersion), nLockTime(tx.nLockTime), vchPqct(tx.vchPqct), m_has_witness{ComputeHasWitness()}, hash{ComputeHash()}, m_witness_hash{ComputeWitnessHash()} {}
-CTransaction::CTransaction(CMutableTransaction&& tx) : vin(std::move(tx.vin)), vout(std::move(tx.vout)), nVersion(tx.nVersion), nLockTime(tx.nLockTime), vchPqct(std::move(tx.vchPqct)), m_has_witness{ComputeHasWitness()}, hash{ComputeHash()}, m_witness_hash{ComputeWitnessHash()} {}
+CTransaction::CTransaction(const CMutableTransaction& tx) : vin(tx.vin), vout(tx.vout), nVersion(tx.nVersion), nLockTime(tx.nLockTime), vchPqctProof(tx.vchPqctProof), nPqctFee(tx.nPqctFee), m_has_witness{ComputeHasWitness()}, hash{ComputeHash()}, m_witness_hash{ComputeWitnessHash()} {}
+CTransaction::CTransaction(CMutableTransaction&& tx) : vin(std::move(tx.vin)), vout(std::move(tx.vout)), nVersion(tx.nVersion), nLockTime(tx.nLockTime), vchPqctProof(std::move(tx.vchPqctProof)), nPqctFee(tx.nPqctFee), m_has_witness{ComputeHasWitness()}, hash{ComputeHash()}, m_witness_hash{ComputeWitnessHash()} {}
 
 CAmount CTransaction::GetValueOut() const
 {
@@ -115,7 +115,8 @@ CAmount CTransaction::GetFeeOut() const
     // RCPU CT: the explicit fee-output convention only exists for v3
     // transactions. A v2 empty-script output is an ordinary (nonstandard)
     // output, not a fee; counting it here would misreport wallet/RPC fees.
-    // Consensus UTXO semantics are deliberately unchanged (see audit F-06).
+    // PQ CT v4 carries the proven fee directly in nPqctFee.
+    if (nVersion == PQCT_VERSION) return nPqctFee;
     if (nVersion != CT_VERSION) return 0;
     CAmount nFee = 0;
     for (const auto& tx_out : vout) {
@@ -147,7 +148,8 @@ std::string CTransaction::ToString() const
     for (const auto& tx_out : vout)
         str += "    " + tx_out.ToString() + "\n";
     if (nVersion == PQCT_VERSION) {
-        str += strprintf("    pqct_payload=%u bytes\n", vchPqct.size());
+        str += strprintf("    pqct_proof=%u bytes, pqct_fee=%d\n",
+                         vchPqctProof.size(), nPqctFee);
     }
     return str;
 }

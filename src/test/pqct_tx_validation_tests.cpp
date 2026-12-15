@@ -321,7 +321,7 @@ BOOST_AUTO_TEST_CASE(ctransaction_v4_validates_and_applies_to_utxo)
     std::string error;
 
     CMutableTransaction wrapped;
-    BOOST_REQUIRE(pqct::WrapPqctTransaction(valid.tx, wrapped, &error));
+    BOOST_REQUIRE(pqct::ConvertPqctTransaction(valid.tx, wrapped, &error));
     const CTransaction tx(wrapped);
     BOOST_CHECK(pqct::ValidatePqctCTransaction(tx, valid.chain_id, valid.spent, &error));
 
@@ -346,7 +346,7 @@ BOOST_AUTO_TEST_CASE(ctransaction_v4_set_applies_atomically)
     std::string error;
 
     CMutableTransaction wrapped;
-    BOOST_REQUIRE(pqct::WrapPqctTransaction(valid.tx, wrapped, &error));
+    BOOST_REQUIRE(pqct::ConvertPqctTransaction(valid.tx, wrapped, &error));
     const CTransaction tx(wrapped);
 
     auto add_valid_coins = [&](pqct::PqctUtxoSet& utxo) {
