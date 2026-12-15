@@ -5,10 +5,11 @@ candidate zero-knowledge STARK proof, standalone proof serialization, a
 standalone v4 transaction wire prototype and validator, transaction-context/
 ML-DSA signature binding helpers, an ML-KEM-768 primitive wrapper, an isolated
 AEAD note format, an isolated v2 address/script format, an isolated
-note-key/scanning primitive, a wallet-side spend builder, an in-memory UTXO-set
-prototype, and a block-body validation prototype exist. No consensus activation
-height, `CTransaction` integration, persistent wallet key/address integration,
-or production privacy claim is enabled by this milestone.
+note-key/scanning primitive, an in-memory wallet key bundle, a wallet-side
+spend builder, an in-memory UTXO-set prototype, and a block-body validation
+prototype exist. No consensus activation height, `CTransaction` integration,
+persistent wallet key/address integration, or production privacy claim is
+enabled by this milestone.
 
 ## 1. Why this exists
 
@@ -456,6 +457,11 @@ must supply a fresh proof seed, independent output blinds, and unique output
 nonces. The builder is not connected to a persistent wallet or
 `CTransaction` yet.
 
+`src/pqct/wallet_key.{h,cpp}` adds an in-memory `PqctWalletKey` containing an
+ML-DSA-65 spending key pair, an ML-KEM-768 note key pair, and the derived v2
+receive address. `GeneratePqctWalletKey` and validation are implemented; the
+secret material is not persisted or encrypted by this module.
+
 The ML-DSA signature is verified natively per input. Aggregating STARK proofs
 does not aggregate ML-DSA verification; that cost remains linear in the number
 of signed inputs unless a separate signature-aggregation design is introduced.
@@ -499,14 +505,13 @@ wrong ML-KEM key, wrong commitment, fresh KEM ciphertext with the same nonce,
 oversized amount/nonce, and tampering of each note region.
 
 `src/pqct/note_key.{h,cpp}` provides an ML-KEM-768 note key pair and size
-validation. `src/pqct/note_scan.{h,cpp}` trial-decrypts every output note with
-one secret key and returns the matching output indices and decrypted
-amount/blinding pairs. Tests cover multiple keys, wrong keys, tampered notes,
-mismatched commitments, invalid notes, and invalid secret-key sizes.
-
-The v1 output script embeds the recipient's ML-KEM-768 note public key, so a
-wallet can eventually prefilter outputs before trial decapsulation; the current
-scanner still tries every output note.
+validation. `src/pqct/note_scan.{h,cpp}` scans outputs with one secret key and
+returns the matching output indices and decrypted amount/blinding pairs. The
+key-based overload parses the v2 output script and skips outputs whose script
+note key differs from the wallet key before ML-KEM decapsulation; the raw
+secret-key overload remains trial-decryption. Tests cover multiple keys, wrong
+keys, tampered notes, mismatched commitments, invalid notes, mismatched script
+keys, and invalid secret-key sizes.
 
 Still missing: persistent/encrypted wallet storage for note secret keys, HD
 derivation, address/key discovery, compact production address encoding,
@@ -568,6 +573,8 @@ masked, candidate zero-knowledge STARK proof over the draft AIR:
   application.
 - `src/pqct/tx_builder.{h,cpp}`: wallet-side transaction builder that creates
   output commitments/notes, proves the STARK, and signs inputs.
+- `src/pqct/wallet_key.{h,cpp}`: in-memory ML-DSA/ML-KEM wallet key bundle and
+  derived v2 receive address.
 - `src/pq/pqct_signature.{h,cpp}`: ML-DSA-65 sign/verify helpers for the
   per-input PQ CT signature message.
 - `src/pq/mlkem768`: vendored PQClean ML-KEM-768 plus the RCPU keygen,
@@ -575,7 +582,8 @@ masked, candidate zero-knowledge STARK proof over the draft AIR:
 - `src/pqct/note.{h,cpp}`: ML-KEM-768 + ChaCha20-Poly1305 v1 note encryption,
   decryption, commitment binding, and payload validation.
 - `src/pqct/note_key.{h,cpp}` and `src/pqct/note_scan.{h,cpp}`: ML-KEM-768
-  note-key generation/validation and trial-decryption scanning.
+  note-key generation/validation and script-prefiltered/trial-decryption
+  scanning.
 - `src/pqct/address.{h,cpp}`: v2 receive address and output-script format with
   ML-DSA-65 spend-key hash and full ML-KEM-768 note key.
 - `src/test/pqct_tests.cpp`, `src/test/pqct_stark_tests.cpp`,
@@ -588,8 +596,8 @@ masked, candidate zero-knowledge STARK proof over the draft AIR:
   NTT, Merkle, transcript, FRI, AIR, context binding, ML-DSA signature
   binding, transaction codec, standalone transaction validation, in-memory
   UTXO application, block-body validation, wallet-side transaction building,
-  ML-KEM round-trip/tamper,
-  AEAD note encryption, note scanning, address/script encoding, and end-to-end
+  wallet key generation, ML-KEM round-trip/tamper, AEAD note encryption,
+  script-prefiltered note scanning, address/script encoding, and end-to-end
   STARK proof tests.
 
 Not yet implemented:
@@ -601,9 +609,9 @@ Not yet implemented:
 - wiring the standalone v4 transaction/validator/UTXO/block/wallet-builder
   prototype into `CTransaction`, the real UTXO database, block headers,
   coinbase/rewards, mempool/consensus, and activation rules;
-- persistent wallet note-key storage, HD/address integration, compact address
-  encoding, scanning performance, nonce lifecycle, and note/address-format
-  security review;
+- persistent/encrypted wallet key storage, HD/address integration, compact
+  address encoding, scanning with large key sets, nonce lifecycle, and
+  note/address-format security review;
 - consensus activation and mempool policy;
 - independent audit.
 

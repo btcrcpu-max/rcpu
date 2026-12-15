@@ -27,7 +27,11 @@ struct PqctScannedNote {
 std::vector<PqctScannedNote> ScanPqctNotes(Span<const unsigned char> secret_key,
                                            const std::vector<PqctTxOutput>& outputs);
 
-/** Convenience overload using a generated note key. */
+/**
+ * Convenience overload using a generated note key. It first parses the v2
+ * output script and skips outputs whose script note key differs from this
+ * key's public key, avoiding unnecessary ML-KEM decapsulation.
+ */
 std::vector<PqctScannedNote> ScanPqctNotes(const PqctNoteKey& key,
                                            const std::vector<PqctTxOutput>& outputs);
 

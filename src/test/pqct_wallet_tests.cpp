@@ -1,9 +1,12 @@
 // Copyright (c) 2026 The RCPU developers
 // Distributed under the MIT software license.
 
+#include <pq/mldsa65/mldsa65.h>
+#include <pqct/address.h>
 #include <pqct/note.h>
 #include <pqct/note_key.h>
 #include <pqct/note_scan.h>
+#include <pqct/wallet_key.h>
 
 #include <boost/test/unit_test.hpp>
 
@@ -21,6 +24,17 @@ std::vector<unsigned char> MakeNonce(uint32_t index)
     return nonce;
 }
 
+std::vector<unsigned char> MakeScript(const pqct::PqctNoteKey& note_key)
+{
+    std::vector<unsigned char> spend_public(pq::MLDSA65_PUBKEY_SIZE, 0x11);
+    pqct::PqctAddress address;
+    BOOST_REQUIRE(pqct::MakePqctAddress(
+        Span<const unsigned char>{spend_public.data(), spend_public.size()},
+        Span<const unsigned char>{note_key.public_key.data(), note_key.public_key.size()},
+        address));
+    return pqct::SerializePqctScriptPubKey(address);
+}
+
 pqct::PqctTxOutput MakeOutput(const pqct::PqctNoteKey& key,
                               uint64_t amount,
                               uint64_t blinding,
@@ -33,6 +47,7 @@ pqct::PqctTxOutput MakeOutput(const pqct::PqctNoteKey& key,
 
     pqct::PqctTxOutput output;
     output.commitment = pqct::CommitAmount(note.amount, note.blinding);
+    output.script_pubkey = MakeScript(key);
     if (valid_note) {
         const std::vector<unsigned char> nonce = MakeNonce(nonce_index);
         BOOST_REQUIRE(pqct::EncryptPqctNote(
@@ -116,10 +131,40 @@ BOOST_AUTO_TEST_CASE(scan_skips_tampered_or_mismatched_outputs)
     BOOST_REQUIRE_EQUAL(after_commitment.size(), 1U);
     BOOST_CHECK_EQUAL(after_commitment[0].output_index, 1U);
 
+    pqct::PqctNoteKey other;
+    BOOST_REQUIRE(pqct::GeneratePqctNoteKey(other));
+    auto wrong_script = outputs;
+    wrong_script[0].script_pubkey = MakeScript(other);
+    const auto after_script = pqct::ScanPqctNotes(key, wrong_script);
+    BOOST_REQUIRE_EQUAL(after_script.size(), 1U);
+    BOOST_CHECK_EQUAL(after_script[0].output_index, 1U);
+
     pqct::PqctNoteKey invalid = key;
     invalid.secret_key.pop_back();
     BOOST_CHECK(!pqct::IsValidPqctNoteKey(invalid));
     BOOST_CHECK(pqct::ScanPqctNotes(invalid, outputs).empty());
+}
+
+BOOST_AUTO_TEST_CASE(wallet_key_bundle_generation_and_validation)
+{
+    pqct::PqctWalletKey key;
+    BOOST_REQUIRE(pqct::GeneratePqctWalletKey(key));
+    BOOST_CHECK(pqct::IsValidPqctWalletKey(key));
+    BOOST_CHECK_EQUAL(key.spend_public_key.size(), pq::MLDSA65_PUBKEY_SIZE);
+    BOOST_CHECK(pqct::IsValidPqctAddress(key.address));
+    BOOST_CHECK(key.address.note_public_key == key.note_key.public_key);
+
+    auto bad_spend = key;
+    bad_spend.spend_public_key[0] ^= 0x01;
+    BOOST_CHECK(!pqct::IsValidPqctWalletKey(bad_spend));
+
+    auto bad_note = key;
+    bad_note.note_key.public_key[0] ^= 0x01;
+    BOOST_CHECK(!pqct::IsValidPqctWalletKey(bad_note));
+
+    auto bad_address = key;
+    bad_address.address.spend_key_hash[0] ^= 0x01;
+    BOOST_CHECK(!pqct::IsValidPqctWalletKey(bad_address));
 }
 
 BOOST_AUTO_TEST_SUITE_END()
