@@ -120,16 +120,6 @@ void AddRoundConstantAndSbox(Goldilocks& value, const Goldilocks& round_constant
     value = Sbox(value);
 }
 
-void ExternalRounds(std::array<Goldilocks, Poseidon2::WIDTH>& state, const uint64_t (&constants)[4][8])
-{
-    for (const auto& round : constants) {
-        for (size_t i = 0; i < Poseidon2::WIDTH; ++i) {
-            AddRoundConstantAndSbox(state[i], Goldilocks::FromU64(round[i]));
-        }
-        MdsLightPermutation(state);
-    }
-}
-
 void InternalLinearLayer(std::array<Goldilocks, Poseidon2::WIDTH>& state)
 {
     const std::array<Goldilocks, Poseidon2::WIDTH> old = state;
@@ -144,18 +134,45 @@ void InternalLinearLayer(std::array<Goldilocks, Poseidon2::WIDTH>& state)
 
 } // namespace
 
-void Poseidon2::Permute(std::array<Goldilocks, WIDTH>& state)
+Poseidon2::Trace Poseidon2::PermuteWithTrace(const State& input)
 {
-    // Initial external linear layer, then the initial full rounds.
+    Trace trace;
+    State state = input;
+    trace.states[0] = state;
+
     MdsLightPermutation(state);
-    ExternalRounds(state, RC_INITIAL);
+    trace.states[1] = state;
+
+    size_t index = 2;
+    for (const auto& round : RC_INITIAL) {
+        for (size_t i = 0; i < WIDTH; ++i) {
+            AddRoundConstantAndSbox(state[i], Goldilocks::FromU64(round[i]));
+        }
+        MdsLightPermutation(state);
+        trace.states[index++] = state;
+    }
 
     for (const uint64_t round_constant : RC_INTERNAL) {
         AddRoundConstantAndSbox(state[0], Goldilocks::FromU64(round_constant));
         InternalLinearLayer(state);
+        trace.states[index++] = state;
     }
 
-    ExternalRounds(state, RC_FINAL);
+    for (const auto& round : RC_FINAL) {
+        for (size_t i = 0; i < WIDTH; ++i) {
+            AddRoundConstantAndSbox(state[i], Goldilocks::FromU64(round[i]));
+        }
+        MdsLightPermutation(state);
+        trace.states[index++] = state;
+    }
+
+    return trace;
+}
+
+void Poseidon2::Permute(State& state)
+{
+    const Trace trace = PermuteWithTrace(state);
+    state = trace.states.back();
 }
 
 std::array<Goldilocks, Poseidon2::RATE> Poseidon2::Compress(const std::array<Goldilocks, RATE>& rate)

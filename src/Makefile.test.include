@@ -155,6 +155,7 @@ BITCOIN_TESTS =\
   test/pq_mldsa_tests.cpp \
   test/pqct_tests.cpp \
   test/pqct_stark_tests.cpp \
+  test/pqct_air_tests.cpp \
   test/scriptnum10.h \
   test/scriptnum_tests.cpp \
   test/serfloat_tests.cpp \

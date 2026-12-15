@@ -29,8 +29,24 @@ public:
     static constexpr size_t CAPACITY = 4;
     static constexpr size_t FULL_ROUNDS = 8;
     static constexpr size_t PARTIAL_ROUNDS = 22;
+    static constexpr size_t TRACE_STATES = 2 + FULL_ROUNDS + PARTIAL_ROUNDS;
 
-    static void Permute(std::array<Goldilocks, WIDTH>& state);
+    using State = std::array<Goldilocks, WIDTH>;
+
+    /**
+     * The 32 states of one permutation:
+     *   state 0: input
+     *   state 1: after the initial MDS layer
+     *   states 2..5: after the four initial full rounds
+     *   states 6..27: after the 22 partial rounds
+     *   states 28..31: after the four terminal full rounds
+     */
+    struct Trace {
+        std::array<State, TRACE_STATES> states;
+    };
+
+    static void Permute(State& state);
+    static Trace PermuteWithTrace(const State& input);
 
     /**
      * Initialize capacity to zero, absorb the four rate words, permute once,

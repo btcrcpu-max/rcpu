@@ -140,6 +140,77 @@ SHA-256 is intentionally separate from the in-circuit Poseidon2 hash. Both
 assumptions, plus the collision resistance of the Merkle hash, must be covered
 by the audit.
 
+### 4.1 Draft AIR trace layout
+
+The first AIR layout uses one row per input/output item. This avoids
+block-boundary phase selectors and lets the range check and the whole
+Poseidon2 permutation live in the same row. It is wider than a row-per-round
+layout, but simpler to audit and to prototype.
+
+For `K = num_inputs + num_outputs` active items, choose a power-of-two trace
+length `T` with `K + 1 <= T` so that row `K` is a sentinel. Rows
+`0..num_inputs-1` are inputs, rows `num_inputs..K-1` are outputs, and rows
+`K..T-1` are dummy/sentinel rows.
+
+Proposed columns:
+
+| Group | Columns | Meaning |
+|---|---:|---|
+| Layout | 2 | `is_input`, `is_output` (boolean, mutually exclusive; dummy = neither) |
+| Range | 56 | `bit[0..55]` |
+| Values | 2 | `amount`, `blinding` |
+| Commitment | 4 | public commitment lanes |
+| Balance | 1 | `prefix`, cumulative `sum(inputs) - sum(outputs)` before the row |
+| Hash | 256 | `state[0..31][0..7]`, the 32 Poseidon2 states from section 3 |
+
+The initial state is derived, not independent: for an active row,
+`state[0] = [DOMAIN, amount, blinding, 1, 0, 0, 0, 0]`. For a dummy row,
+`amount = 0`, all bits are zero, the commitment lanes are zero, and the hash
+constraints are gated off. The hash columns of dummy rows are unconstrained.
+
+Constraints (all local to a row except `prefix`):
+
+1. Layout selectors are boolean and `is_input * is_output = 0`.
+2. For every row, `amount = sum(bit_j * 2^j)` and every `bit_j` is boolean.
+   For a dummy row the verifier layout also forces `amount = 0`, which makes
+   all bits zero.
+3. For active rows, the state chain from `state[0]` to `state[31]` follows the
+   Poseidon2 permutation exactly as implemented in
+   `src/pqct/poseidon2.cpp`: initial linear layer, four initial full rounds,
+   22 partial rounds, four terminal full rounds. Each transition has degree
+   7 because of the x^7 S-box.
+4. For active rows, `state[31][0..3]` equals the four public commitment lanes.
+5. For rows `0..T-2`, `prefix[next] = prefix + (is_input - is_output) * amount`.
+   The wrap transition at row `T-1` is masked by a fixed last-row selector; it
+   is not a balance transition. The boundary at row 0 is `prefix = 0`, and the
+   boundary at row `K` is `prefix = fee`. Because the field budget in section 2
+   guarantees no wrap, this is the integer balance equation.
+6. Active rows have `is_input + is_output = 1`; dummy rows have both zero.
+   The verifier checks the selector and commitment cells at every row, so the
+   layout and public commitments are not chosen by the prover.
+
+The constraints have maximum degree 7 (8 once gated by the 0/1 active
+selector). The quotient polynomial for a trace of length `T` has degree below
+`7*T`, so the FRI degree bound must cover that, and the trace/quotient
+evaluation domain must include a blowup factor.
+
+The trace builder and deterministic checker are implemented in
+`src/pqct/air.{h,cpp}`. Engine work still required for this layout:
+
+- public-selector columns and per-row boundary constraints in the proof
+  verifier;
+- converting the trace checker into explicit constraint-polynomial evaluation
+  on a coset and division by the trace vanishing polynomial;
+- trace/quotient commitment;
+- binding the FRI initial root to the trace and quotient commitment roots;
+- zero-knowledge randomization of the trace and quotient openings, so FRI
+  query openings do not reveal the private amounts and blindings;
+- selecting and documenting production FRI parameters.
+
+The wide-row width is a prototype choice. If proving time or proof size become
+the bottleneck, the hash states can be split across rows later without
+changing the statement or the commitment format.
+
 ## 5. Transaction and signature binding (planned)
 
 The planned PQ CT transaction version is **v4**, distinct from the legacy
@@ -197,9 +268,14 @@ The current prototype implements only the isolated cryptographic foundation:
 - `src/pqct/params.h`: field, commitment, amount/fee, and count budget.
 - `src/pqct/goldilocks.{h,cpp}`: portable Goldilocks arithmetic.
 - `src/pqct/poseidon2.{h,cpp}`: width-8 Poseidon2 permutation with the
-  Goldilocks constants and permutation KAT from Plonky3.
+  Goldilocks constants, permutation KAT from Plonky3, and a 32-state trace
+  helper.
 - `src/pqct/commitment.{h,cpp}`: domain-separated commitment and canonical
   32-byte serialization.
+- `src/pqct/statement.{h,cpp}`: PQ CT statement/witness validation for
+  commitments, 56-bit amount bounds, fee bounds, and integer balance.
+- `src/pqct/air.{h,cpp}`: the draft wide-row trace builder and deterministic
+  trace checker for the layout in section 4.1.
 - `src/pqct/ntt.{h,cpp}`: Goldilocks radix-2 NTT and polynomial convolution.
 - `src/pqct/merkle.{h,cpp}`: SHA-256 Merkle commitment and inclusion proofs.
 - `src/pqct/transcript.{h,cpp}`: SHA-256 Fiat-Shamir transcript with domain and
@@ -213,8 +289,10 @@ Not yet implemented:
 
 - STARK AIR and proof serialization;
 - binding the FRI initial root to the STARK trace and quotient commitments;
-- the AIR trace layout and constraint polynomials for commitment opening,
-  range, and balance;
+- zero-knowledge randomization (the current FRI prototype is only a low-degree
+  test, not a private proof);
+- the explicit AIR constraint-polynomial implementation (the draft wide-row
+  trace builder/checker is in section 4.1 and `src/pqct/air.{h,cpp}`);
 - v4 transaction serialization and validation;
 - ML-DSA sighash/proof binding and chain ID;
 - ML-KEM note encryption and wallet scanning;

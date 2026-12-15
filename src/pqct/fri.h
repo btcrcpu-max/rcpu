@@ -34,9 +34,11 @@ struct FriQueryProof {
  * A FRI low-degree-test proof for a polynomial whose evaluations are on a
  * power-of-two subgroup. `roots[0]` is the initial evaluation commitment.
  *
- * This is a prototype with caller-selected parameters. It does not by itself
- * bind `roots[0]` to an external STARK trace commitment; the STARK layer must
- * do that and must choose production soundness parameters.
+ * This is a prototype with caller-selected parameters. It is not a
+ * zero-knowledge proof: it opens evaluations of the committed vector. It also
+ * does not by itself bind `roots[0]` to an external STARK trace commitment;
+ * the STARK layer must do that and must choose production soundness
+ * parameters.
  */
 struct FriProof {
     size_t domain_size{0};

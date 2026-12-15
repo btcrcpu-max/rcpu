@@ -5,11 +5,13 @@
 #include <pqct/goldilocks.h>
 #include <pqct/params.h>
 #include <pqct/poseidon2.h>
+#include <pqct/statement.h>
 
 #include <boost/test/unit_test.hpp>
 
 #include <array>
 #include <cstdint>
+#include <utility>
 
 BOOST_AUTO_TEST_SUITE(pqct_tests)
 
@@ -183,6 +185,157 @@ BOOST_AUTO_TEST_CASE(commitment_serialization_roundtrip)
         noncanonical[i] = static_cast<unsigned char>((modulus >> (8 * i)) & 0xFF);
     }
     BOOST_CHECK(!Commitment::Deserialize(noncanonical.data(), noncanonical.size(), parsed));
+}
+
+BOOST_AUTO_TEST_CASE(poseidon2_trace_matches_permutation)
+{
+    using pqct::Goldilocks;
+    using pqct::Poseidon2;
+
+    Poseidon2::State input{};
+    for (size_t i = 0; i < input.size(); ++i) {
+        input[i] = Goldilocks::FromU64(i);
+    }
+
+    const Poseidon2::Trace trace = Poseidon2::PermuteWithTrace(input);
+    BOOST_CHECK(trace.states.front() == input);
+
+    Poseidon2::State permuted = input;
+    Poseidon2::Permute(permuted);
+    BOOST_CHECK(trace.states.back() == permuted);
+}
+
+BOOST_AUTO_TEST_CASE(pqct_statement_accepts_valid_witness)
+{
+    using pqct::CommitAmount;
+    using pqct::Goldilocks;
+    using pqct::PqctStatement;
+    using pqct::PqctValidationError;
+    using pqct::PqctWitness;
+    using pqct::ValidatePqctWitness;
+
+    PqctStatement statement;
+    statement.fee = 100;
+    statement.inputs.push_back(CommitAmount(Goldilocks::FromU64(1000), Goldilocks::FromU64(11)));
+    statement.inputs.push_back(CommitAmount(Goldilocks::FromU64(2000), Goldilocks::FromU64(12)));
+    statement.outputs.push_back(CommitAmount(Goldilocks::FromU64(2500), Goldilocks::FromU64(13)));
+    statement.outputs.push_back(CommitAmount(Goldilocks::FromU64(400), Goldilocks::FromU64(14)));
+
+    PqctWitness witness;
+    witness.input_amounts = {Goldilocks::FromU64(1000), Goldilocks::FromU64(2000)};
+    witness.input_blindings = {Goldilocks::FromU64(11), Goldilocks::FromU64(12)};
+    witness.output_amounts = {Goldilocks::FromU64(2500), Goldilocks::FromU64(400)};
+    witness.output_blindings = {Goldilocks::FromU64(13), Goldilocks::FromU64(14)};
+
+    PqctValidationError error = PqctValidationError::BalanceMismatch;
+    BOOST_CHECK(ValidatePqctWitness(statement, witness, error));
+    BOOST_CHECK(error == PqctValidationError::None);
+    BOOST_CHECK_EQUAL(pqct::PqctValidationErrorString(error), "none");
+}
+
+BOOST_AUTO_TEST_CASE(pqct_statement_rejects_invalid_witnesses)
+{
+    using pqct::CommitAmount;
+    using pqct::Goldilocks;
+    using pqct::PqctStatement;
+    using pqct::PqctValidationError;
+    using pqct::PqctWitness;
+    using pqct::ValidatePqctWitness;
+
+    auto make_valid = []() {
+        PqctStatement statement;
+        statement.fee = 100;
+        statement.inputs.push_back(CommitAmount(Goldilocks::FromU64(1000), Goldilocks::FromU64(11)));
+        statement.outputs.push_back(CommitAmount(Goldilocks::FromU64(900), Goldilocks::FromU64(12)));
+        PqctWitness witness;
+        witness.input_amounts = {Goldilocks::FromU64(1000)};
+        witness.input_blindings = {Goldilocks::FromU64(11)};
+        witness.output_amounts = {Goldilocks::FromU64(900)};
+        witness.output_blindings = {Goldilocks::FromU64(12)};
+        return std::make_pair(statement, witness);
+    };
+
+    PqctValidationError error;
+    {
+        auto [statement, witness] = make_valid();
+        statement.fee = pqct::PQCT_MAX_FEE;
+        BOOST_CHECK(!ValidatePqctWitness(statement, witness, error));
+        BOOST_CHECK(error == PqctValidationError::FeeOutOfRange);
+    }
+    {
+        auto [statement, witness] = make_valid();
+        witness.input_amounts[0] = Goldilocks::FromU64(pqct::PQCT_MAX_AMOUNT);
+        BOOST_CHECK(!ValidatePqctWitness(statement, witness, error));
+        BOOST_CHECK(error == PqctValidationError::AmountOutOfRange);
+    }
+    {
+        auto [statement, witness] = make_valid();
+        witness.input_blindings[0] += Goldilocks::FromU64(1);
+        BOOST_CHECK(!ValidatePqctWitness(statement, witness, error));
+        BOOST_CHECK(error == PqctValidationError::InputCommitmentMismatch);
+    }
+    {
+        auto [statement, witness] = make_valid();
+        witness.output_blindings[0] += Goldilocks::FromU64(1);
+        BOOST_CHECK(!ValidatePqctWitness(statement, witness, error));
+        BOOST_CHECK(error == PqctValidationError::OutputCommitmentMismatch);
+    }
+    {
+        auto [statement, witness] = make_valid();
+        witness.output_amounts[0] += Goldilocks::FromU64(1);
+        BOOST_CHECK(!ValidatePqctWitness(statement, witness, error));
+        BOOST_CHECK(error == PqctValidationError::OutputCommitmentMismatch);
+    }
+    {
+        auto [statement, witness] = make_valid();
+        statement.fee += 1;
+        BOOST_CHECK(!ValidatePqctWitness(statement, witness, error));
+        BOOST_CHECK(error == PqctValidationError::BalanceMismatch);
+    }
+    {
+        auto [statement, witness] = make_valid();
+        witness.output_amounts.pop_back();
+        BOOST_CHECK(!ValidatePqctWitness(statement, witness, error));
+        BOOST_CHECK(error == PqctValidationError::WitnessSizeMismatch);
+    }
+    {
+        auto [statement, witness] = make_valid();
+        statement.inputs.resize(pqct::PQCT_MAX_INPUTS + 1);
+        BOOST_CHECK(!ValidatePqctWitness(statement, witness, error));
+        BOOST_CHECK(error == PqctValidationError::TooManyInputs);
+    }
+    {
+        auto [statement, witness] = make_valid();
+        statement.outputs.resize(pqct::PQCT_MAX_OUTPUTS + 1);
+        BOOST_CHECK(!ValidatePqctWitness(statement, witness, error));
+        BOOST_CHECK(error == PqctValidationError::TooManyOutputs);
+    }
+}
+
+BOOST_AUTO_TEST_CASE(pqct_statement_boundary_amounts)
+{
+    using pqct::CommitAmount;
+    using pqct::Goldilocks;
+    using pqct::PqctStatement;
+    using pqct::PqctValidationError;
+    using pqct::PqctWitness;
+    using pqct::ValidatePqctWitness;
+
+    const uint64_t maximum = pqct::PQCT_MAX_AMOUNT - 1;
+    PqctStatement statement;
+    statement.fee = maximum;
+    statement.inputs.push_back(CommitAmount(Goldilocks::FromU64(maximum), Goldilocks::FromU64(1)));
+    statement.outputs.push_back(CommitAmount(Goldilocks::FromU64(0), Goldilocks::FromU64(2)));
+
+    PqctWitness witness;
+    witness.input_amounts = {Goldilocks::FromU64(maximum)};
+    witness.input_blindings = {Goldilocks::FromU64(1)};
+    witness.output_amounts = {Goldilocks::FromU64(0)};
+    witness.output_blindings = {Goldilocks::FromU64(2)};
+
+    PqctValidationError error;
+    BOOST_CHECK(ValidatePqctWitness(statement, witness, error));
+    BOOST_CHECK(error == PqctValidationError::None);
 }
 
 BOOST_AUTO_TEST_SUITE_END()
