@@ -51,6 +51,9 @@ Hash256 ComputePqctTransactionSignatureHash(const PqctTransaction& tx,
 /** Structural limits used by the wire codec and later consensus checks. */
 bool IsPqctTransactionValidShape(const PqctTransaction& tx);
 
+/** Prototype transaction identifier: SHA-256 of the serialized transaction. */
+Hash256 ComputePqctTransactionId(const PqctTransaction& tx);
+
 /** Encode a prototype transaction in the standalone PQCTTX02 wire format. */
 std::vector<unsigned char> SerializePqctTransaction(const PqctTransaction& tx);
 

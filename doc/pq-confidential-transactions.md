@@ -4,10 +4,11 @@ Status: **research prototype**. The isolated cryptographic foundation, a masked
 candidate zero-knowledge STARK proof, standalone proof serialization, a
 standalone v4 transaction wire prototype and validator, transaction-context/
 ML-DSA signature binding helpers, an ML-KEM-768 primitive wrapper, an isolated
-AEAD note format, an isolated v2 address/script format, and an isolated
-note-key/scanning primitive exist. No consensus activation height,
-`CTransaction` integration, persistent wallet key/address integration, or
-production privacy claim is enabled by this milestone.
+AEAD note format, an isolated v2 address/script format, an isolated
+note-key/scanning primitive, and an in-memory UTXO-set prototype exist. No
+consensus activation height, `CTransaction` integration, persistent wallet
+key/address integration, or production privacy claim is enabled by this
+milestone.
 
 ## 1. Why this exists
 
@@ -430,6 +431,14 @@ spent-output script, and verifies the signature with that key. It does
 **not** yet resolve scripts from a UTXO set, validate note ciphertexts, or
 connect to `CTransaction` consensus validation.
 
+`src/pqct/utxo.{h,cpp}` adds an in-memory `PqctUtxoSet`. It resolves each
+input's outpoint to a `PqctCoin` (commitment plus v2 script), calls the
+standalone validator, and then atomically removes the spent coins and adds the
+new outputs. It also detects missing coins, duplicate insertions, and repeated
+application of the same transaction. Transaction IDs are prototype SHA-256
+digests of the serialized `PQCTTX02` transaction; note ciphertexts are not
+stored in the UTXO entry.
+
 The ML-DSA signature is verified natively per input. Aggregating STARK proofs
 does not aggregate ML-DSA verification; that cost remains linear in the number
 of signed inputs unless a separate signature-aggregation design is introduced.
@@ -536,6 +545,8 @@ masked, candidate zero-knowledge STARK proof over the draft AIR:
 - `src/pqct/tx_validation.{h,cpp}`: isolated v4 validator covering shape,
   UTXO outpoint binding, duplicate inputs, statement/context, STARK proof, and
   ML-DSA signatures.
+- `src/pqct/utxo.{h,cpp}`: in-memory UTXO set, input resolution, atomic
+  validation/application, and prototype transaction IDs.
 - `src/pq/pqct_signature.{h,cpp}`: ML-DSA-65 sign/verify helpers for the
   per-input PQ CT signature message.
 - `src/pq/mlkem768`: vendored PQClean ML-KEM-768 plus the RCPU keygen,
@@ -553,9 +564,9 @@ masked, candidate zero-knowledge STARK proof over the draft AIR:
   `src/test/pqct_wallet_tests.cpp`, `src/test/pqct_address_tests.cpp`, and
   `src/test/pqct_stark_proof_tests.cpp`: field, permutation KAT, commitment,
   NTT, Merkle, transcript, FRI, AIR, context binding, ML-DSA signature
-  binding, transaction codec, standalone transaction validation, ML-KEM
-  round-trip/tamper, AEAD note encryption, note scanning, address/script
-  encoding, and end-to-end STARK proof tests.
+  binding, transaction codec, standalone transaction validation, in-memory
+  UTXO application, ML-KEM round-trip/tamper, AEAD note encryption, note
+  scanning, address/script encoding, and end-to-end STARK proof tests.
 
 Not yet implemented:
 
@@ -563,8 +574,9 @@ Not yet implemented:
   construction;
 - production parameter selection, proof-size reduction/aggregation, and
   performance work;
-- wiring the standalone v4 transaction/validator into `CTransaction`,
-  UTXO-set script resolution, mempool/consensus, and activation rules;
+- wiring the standalone v4 transaction/validator/UTXO prototype into
+  `CTransaction`, the real UTXO database, mempool/consensus, and activation
+  rules;
 - persistent wallet note-key storage, HD/address integration, compact address
   encoding, scanning performance, nonce lifecycle, and note/address-format
   security review;

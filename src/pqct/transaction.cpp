@@ -3,6 +3,8 @@
 
 #include <pqct/transaction.h>
 
+#include <crypto/sha256.h>
+
 #include <cstring>
 #include <limits>
 #include <utility>
@@ -11,6 +13,7 @@ namespace pqct {
 namespace {
 
 static constexpr unsigned char MAGIC[8] = {'P', 'Q', 'C', 'T', 'T', 'X', '0', '2'};
+static constexpr unsigned char TXID_DOMAIN[] = "RCPU-PQCT-TXID-v1";
 
 class Writer
 {
@@ -200,6 +203,20 @@ std::vector<unsigned char> SerializePqctTransaction(const PqctTransaction& tx)
     writer.U64(tx.fee);
     writer.Blob(tx.proof);
     return writer.Take();
+}
+
+Hash256 ComputePqctTransactionId(const PqctTransaction& tx)
+{
+    const std::vector<unsigned char> encoded = SerializePqctTransaction(tx);
+    if (encoded.empty()) {
+        return {};
+    }
+    CSHA256 hasher;
+    hasher.Write(TXID_DOMAIN, sizeof(TXID_DOMAIN) - 1);
+    hasher.Write(encoded.data(), encoded.size());
+    Hash256 txid{};
+    hasher.Finalize(txid.data());
+    return txid;
 }
 
 bool DeserializePqctTransaction(const unsigned char* data,

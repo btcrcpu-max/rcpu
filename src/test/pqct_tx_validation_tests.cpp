@@ -12,6 +12,7 @@
 #include <pqct/statement.h>
 #include <pqct/transaction.h>
 #include <pqct/tx_validation.h>
+#include <pqct/utxo.h>
 
 extern "C" {
 #include <pq/mldsa65/api.h>
@@ -253,6 +254,61 @@ BOOST_AUTO_TEST_CASE(validation_rejects_bad_outpoints_and_duplicate_inputs)
         BOOST_CHECK(!pqct::ValidatePqctTransaction(tx, valid.chain_id, spent, &error));
         BOOST_CHECK(error.find("duplicate") != std::string::npos);
     }
+}
+
+BOOST_AUTO_TEST_CASE(utxo_set_applies_once_and_is_atomic)
+{
+    const ValidCase valid = MakeValidCase();
+    std::string error;
+
+    auto add_valid_coins = [&](pqct::PqctUtxoSet& utxo) {
+        for (const pqct::PqctSpentOutput& spent : valid.spent) {
+            pqct::PqctCoin coin;
+            coin.commitment = spent.commitment;
+            coin.script_pubkey = spent.script_pubkey;
+            BOOST_REQUIRE(utxo.AddCoin(spent.outpoint, coin));
+        }
+        BOOST_REQUIRE_EQUAL(utxo.Size(), valid.spent.size());
+    };
+
+    pqct::PqctUtxoSet empty;
+    BOOST_CHECK(!empty.ValidateAndApply(valid.tx, valid.chain_id, &error));
+    BOOST_CHECK(!error.empty());
+
+    pqct::PqctUtxoSet utxo;
+    add_valid_coins(utxo);
+    BOOST_REQUIRE(utxo.ValidateAndApply(valid.tx, valid.chain_id, &error));
+    BOOST_CHECK_EQUAL(utxo.Size(), valid.tx.outputs.size());
+
+    pqct::PqctCoin coin;
+    BOOST_CHECK(!utxo.GetCoin(valid.spent[0].outpoint, coin));
+    BOOST_CHECK(!utxo.GetCoin(valid.spent[1].outpoint, coin));
+
+    pqct::PqctOutPoint output_outpoint;
+    output_outpoint.txid = pqct::ComputePqctTransactionId(valid.tx);
+    output_outpoint.vout = 0;
+    BOOST_REQUIRE(utxo.GetCoin(output_outpoint, coin));
+    BOOST_CHECK(coin.commitment == valid.tx.outputs[0].commitment);
+    BOOST_CHECK(coin.script_pubkey == valid.tx.outputs[0].script_pubkey);
+
+    BOOST_CHECK(!utxo.ValidateAndApply(valid.tx, valid.chain_id, &error));
+    BOOST_CHECK(!error.empty());
+    BOOST_CHECK_EQUAL(utxo.Size(), 1U);
+
+    // A failed transaction must not change the UTXO set.
+    pqct::PqctUtxoSet atomic;
+    add_valid_coins(atomic);
+    auto bad_tx = valid.tx;
+    bad_tx.inputs[0].signature[0] ^= 0x01;
+    BOOST_CHECK(!atomic.ValidateAndApply(bad_tx, valid.chain_id, &error));
+    BOOST_CHECK_EQUAL(atomic.Size(), 2U);
+    BOOST_CHECK(atomic.GetCoin(valid.spent[0].outpoint, coin));
+    BOOST_CHECK(atomic.GetCoin(valid.spent[1].outpoint, coin));
+
+    // Duplicate coin insertion is rejected.
+    pqct::PqctCoin existing;
+    BOOST_CHECK(atomic.GetCoin(valid.spent[0].outpoint, existing));
+    BOOST_CHECK(!atomic.AddCoin(valid.spent[0].outpoint, existing));
 }
 
 BOOST_AUTO_TEST_SUITE_END()
