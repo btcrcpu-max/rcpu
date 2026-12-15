@@ -1,10 +1,16 @@
 // Copyright (c) 2026 The RCPU developers
 // Distributed under the MIT software license.
 
+#include <pq/mldsa65/mldsa65.h>
+#include <pq/pqct_signature.h>
 #include <pqct/commitment.h>
 #include <pqct/merkle.h>
 #include <pqct/statement.h>
 #include <pqct/tx_context.h>
+
+extern "C" {
+#include <pq/mldsa65/api.h>
+}
 
 #include <boost/test/unit_test.hpp>
 
@@ -116,6 +122,51 @@ BOOST_AUTO_TEST_CASE(proof_and_signature_hashes_are_domain_separated)
     BOOST_CHECK(sig_a0 != sig_a1);
     BOOST_CHECK(sig_a0 != sig_b0);
     BOOST_CHECK(pqct::ComputePqctSignatureHash(context_digest, proof_hash_a, 0) == sig_a0);
+}
+
+BOOST_AUTO_TEST_CASE(mldsa_signature_binds_context_proof_and_input)
+{
+    using pq::MLDSA65_PUBKEY_SIZE;
+    using pq::MLDSA65_SIGNATURE_SIZE;
+
+    const pqct::PqctTxContext context = MakeContext();
+    const std::string proof_bytes = "prototype-pqct-proof";
+    const pqct::Hash256 proof_hash = pqct::ComputePqctProofHash(
+        reinterpret_cast<const unsigned char*>(proof_bytes.data()), proof_bytes.size());
+
+    std::vector<unsigned char> public_key(MLDSA65_PUBKEY_SIZE);
+    std::vector<unsigned char> secret_key(PQCLEAN_MLDSA65_CLEAN_CRYPTO_SECRETKEYBYTES);
+    BOOST_REQUIRE_EQUAL(PQCLEAN_MLDSA65_CLEAN_crypto_sign_keypair(
+                            public_key.data(), secret_key.data()),
+                        0);
+
+    std::vector<unsigned char> signature;
+    BOOST_REQUIRE(pq::SignPqctInputSignature(
+        Span<const unsigned char>{secret_key.data(), secret_key.size()},
+        context, proof_hash, 0, signature));
+    BOOST_REQUIRE_EQUAL(signature.size(), MLDSA65_SIGNATURE_SIZE);
+
+    const Span<const unsigned char> public_span{public_key.data(), public_key.size()};
+    const Span<const unsigned char> signature_span{signature.data(), signature.size()};
+    BOOST_CHECK(pq::VerifyPqctInputSignature(public_span, signature_span, context, proof_hash, 0));
+    BOOST_CHECK(!pq::VerifyPqctInputSignature(public_span, signature_span, context, proof_hash, 1));
+
+    auto other_context = context;
+    other_context.chain_id[0] ^= 0x01;
+    BOOST_CHECK(!pq::VerifyPqctInputSignature(public_span, signature_span,
+                                              other_context, proof_hash, 0));
+
+    auto other_proof_hash = proof_hash;
+    other_proof_hash[0] ^= 0x01;
+    BOOST_CHECK(!pq::VerifyPqctInputSignature(public_span, signature_span,
+                                              context, other_proof_hash, 0));
+
+    auto bad_signature = signature;
+    bad_signature[0] ^= 0x01;
+    BOOST_CHECK(!pq::VerifyPqctInputSignature(
+        public_span,
+        Span<const unsigned char>{bad_signature.data(), bad_signature.size()},
+        context, proof_hash, 0));
 }
 
 BOOST_AUTO_TEST_CASE(context_matches_statement)

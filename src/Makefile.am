@@ -691,6 +691,8 @@ libbitcoin_consensus_a_SOURCES = \
   pq/mldsa65/rounding.c \
   pq/mldsa65/sign.c \
   pq/mldsa65/symmetric-shake.c \
+  pq/pqct_signature.cpp \
+  pq/pqct_signature.h \
   pubkey.cpp \
   pubkey.h \
   script/bitcoinconsensus.cpp \
