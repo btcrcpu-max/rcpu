@@ -16,6 +16,7 @@
 
 #include <array>
 #include <cstdint>
+#include <filesystem>
 #include <vector>
 
 namespace {
@@ -389,6 +390,60 @@ BOOST_AUTO_TEST_CASE(wallet_key_file_password_roundtrip)
         Span<const unsigned char>{short_salt.data(), short_salt.size()},
         Span<const unsigned char>{nonce.data(), nonce.size()},
         file, &error));
+}
+
+BOOST_AUTO_TEST_CASE(wallet_key_file_write_and_read)
+{
+    pqct::PqctWalletKey key;
+    BOOST_REQUIRE(pqct::GeneratePqctWalletKey(key));
+    std::vector<unsigned char> password = {'w', 'r', 'i', 't', 'e', ' ',
+                                           'p', 'a', 's', 's'};
+    std::array<unsigned char, 16> salt{};
+    std::array<unsigned char, 12> nonce{};
+    for (size_t i = 0; i < salt.size(); ++i) {
+        salt[i] = static_cast<unsigned char>(i + 7);
+    }
+    for (size_t i = 0; i < nonce.size(); ++i) {
+        nonce[i] = static_cast<unsigned char>(i + 9);
+    }
+    std::error_code ec;
+    const std::filesystem::path path =
+        std::filesystem::temp_directory_path(ec) / "pqct_wallet_key_file_test.bin";
+    BOOST_REQUIRE(!ec);
+    std::filesystem::remove(path, ec);
+
+    std::string error;
+    BOOST_REQUIRE(pqct::WritePqctWalletKeyFile(
+        path.string(), key,
+        Span<const unsigned char>{password.data(), password.size()},
+        Span<const unsigned char>{salt.data(), salt.size()},
+        Span<const unsigned char>{nonce.data(), nonce.size()},
+        &error));
+    BOOST_CHECK(std::filesystem::exists(path));
+
+    pqct::PqctWalletKey read;
+    BOOST_REQUIRE(pqct::ReadPqctWalletKeyFile(
+        path.string(),
+        Span<const unsigned char>{password.data(), password.size()},
+        read, &error));
+    BOOST_CHECK(read.spend_public_key == key.spend_public_key);
+    BOOST_CHECK(read.spend_secret_key == key.spend_secret_key);
+    BOOST_CHECK(read.note_key.public_key == key.note_key.public_key);
+    BOOST_CHECK(read.note_key.secret_key == key.note_key.secret_key);
+    BOOST_CHECK(read.address.note_public_key == key.address.note_public_key);
+
+    auto wrong_password = password;
+    wrong_password[0] ^= 0x01;
+    BOOST_CHECK(!pqct::ReadPqctWalletKeyFile(
+        path.string(),
+        Span<const unsigned char>{wrong_password.data(), wrong_password.size()},
+        read, &error));
+
+    std::filesystem::remove(path, ec);
+    BOOST_CHECK(!pqct::ReadPqctWalletKeyFile(
+        path.string(),
+        Span<const unsigned char>{password.data(), password.size()},
+        read, &error));
 }
 
 BOOST_AUTO_TEST_CASE(wallet_key_bundle_generation_and_validation)

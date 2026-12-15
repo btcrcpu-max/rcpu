@@ -7,9 +7,27 @@
 #include <crypto/hmac_sha512.h>
 #include <support/cleanse.h>
 
+#include <atomic>
 #include <array>
+#include <cerrno>
 #include <cstring>
+#include <fstream>
+#include <random>
+#include <string>
 #include <utility>
+#include <vector>
+
+#ifdef _WIN32
+#include <fcntl.h>
+#include <io.h>
+#include <sys/stat.h>
+#include <windows.h>
+#else
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <sys/types.h>
+#include <unistd.h>
+#endif
 
 namespace pqct {
 namespace {
@@ -59,6 +77,166 @@ bool DeriveFileKey(Span<const unsigned char> password,
     std::memcpy(key.data(), t, key.size());
     memory_cleanse(u, sizeof(u));
     memory_cleanse(t, sizeof(t));
+    return true;
+}
+
+bool ReadFile(const std::string& path,
+              std::vector<unsigned char>& content,
+              std::string& error)
+{
+#ifndef _WIN32
+    int flags = O_RDONLY | O_NONBLOCK;
+#ifdef O_CLOEXEC
+    flags |= O_CLOEXEC;
+#endif
+    const int fd = open(path.c_str(), flags);
+    if (fd < 0) {
+        error = "cannot open PQ CT wallet key file";
+        return false;
+    }
+    struct stat st {};
+    if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode)) {
+        close(fd);
+        error = "PQ CT wallet key file is not a regular file";
+        return false;
+    }
+    if ((st.st_mode & (S_IRWXG | S_IRWXO)) != 0) {
+        close(fd);
+        error = "PQ CT wallet key file permissions are too open; chmod 600 it before use";
+        return false;
+    }
+    if (st.st_size <= 0 || static_cast<size_t>(st.st_size) > WALLET_KEY_FILE_SIZE) {
+        close(fd);
+        error = "PQ CT wallet key file has an invalid size";
+        return false;
+    }
+    content.assign(static_cast<size_t>(st.st_size), 0);
+    size_t offset = 0;
+    while (offset < content.size()) {
+        const ssize_t read_bytes =
+            read(fd, content.data() + offset, content.size() - offset);
+        if (read_bytes < 0 && errno == EINTR) continue;
+        if (read_bytes <= 0) {
+            close(fd);
+            error = "cannot read PQ CT wallet key file";
+            return false;
+        }
+        offset += static_cast<size_t>(read_bytes);
+    }
+    close(fd);
+    return true;
+#else
+    const DWORD attributes = GetFileAttributesA(path.c_str());
+    if (attributes == INVALID_FILE_ATTRIBUTES || (attributes & FILE_ATTRIBUTE_DIRECTORY)) {
+        error = "PQ CT wallet key file is not a regular file";
+        return false;
+    }
+    std::ifstream file(path, std::ios::binary);
+    if (!file) {
+        error = "cannot open PQ CT wallet key file";
+        return false;
+    }
+    file.seekg(0, std::ios::end);
+    const std::streamoff size = file.tellg();
+    if (size <= 0 || static_cast<size_t>(size) > WALLET_KEY_FILE_SIZE) {
+        error = "PQ CT wallet key file has an invalid size";
+        return false;
+    }
+    content.assign(static_cast<size_t>(size), 0);
+    file.seekg(0, std::ios::beg);
+    file.read(reinterpret_cast<char*>(content.data()), size);
+    if (!file) {
+        error = "cannot read PQ CT wallet key file";
+        return false;
+    }
+    return true;
+#endif
+}
+
+bool WriteAll(int fd, const std::vector<unsigned char>& data)
+{
+    size_t offset = 0;
+    while (offset < data.size()) {
+#ifdef _WIN32
+        const int written = _write(
+            fd, data.data() + offset, static_cast<unsigned int>(data.size() - offset));
+#else
+        const ssize_t written =
+            write(fd, data.data() + offset, data.size() - offset);
+#endif
+        if (written <= 0) return false;
+        offset += static_cast<size_t>(written);
+    }
+    return true;
+}
+
+std::string TempSuffix()
+{
+    static std::atomic<uint64_t> counter{0};
+    std::random_device random;
+    const uint64_t high = static_cast<uint64_t>(random());
+    const uint64_t low = static_cast<uint64_t>(random());
+    return std::to_string((high << 32) ^ low) + "." +
+           std::to_string(counter.fetch_add(1));
+}
+
+bool WriteAtomic(const std::string& path,
+                 const std::vector<unsigned char>& content,
+                 std::string& error)
+{
+    const std::string temp = path + ".tmp." + TempSuffix();
+#ifdef _WIN32
+    const int fd = _open(temp.c_str(),
+                         _O_WRONLY | _O_CREAT | _O_EXCL | _O_BINARY,
+                         _S_IREAD | _S_IWRITE);
+    if (fd < 0) {
+        error = "cannot create temporary PQ CT wallet key file";
+        return false;
+    }
+    if (!WriteAll(fd, content) || _commit(fd) != 0) {
+        _close(fd);
+        _unlink(temp.c_str());
+        error = "cannot write PQ CT wallet key file";
+        return false;
+    }
+    _close(fd);
+    if (!MoveFileExA(temp.c_str(), path.c_str(),
+                     MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+        _unlink(temp.c_str());
+        error = "cannot replace PQ CT wallet key file";
+        return false;
+    }
+#else
+    const int fd = open(temp.c_str(), O_WRONLY | O_CREAT | O_EXCL, S_IRUSR | S_IWUSR);
+    if (fd < 0) {
+        error = "cannot create temporary PQ CT wallet key file";
+        return false;
+    }
+    if (!WriteAll(fd, content) || fsync(fd) != 0) {
+        close(fd);
+        unlink(temp.c_str());
+        error = "cannot write PQ CT wallet key file";
+        return false;
+    }
+    close(fd);
+    if (rename(temp.c_str(), path.c_str()) != 0) {
+        unlink(temp.c_str());
+        error = "cannot replace PQ CT wallet key file";
+        return false;
+    }
+    std::string parent = path;
+    const size_t slash = parent.find_last_of('/');
+    parent = (slash == std::string::npos) ? "." : parent.substr(0, slash);
+    const int dir_fd = open(parent.c_str(), O_RDONLY
+#ifdef O_DIRECTORY
+        | O_DIRECTORY
+#endif
+    );
+    if (dir_fd >= 0) {
+        fsync(dir_fd);
+        close(dir_fd);
+    }
+#endif
     return true;
 }
 
@@ -175,6 +353,43 @@ bool DecryptPqctWalletKeyFile(Span<const unsigned char> data,
     }
     key = std::move(parsed);
     return true;
+}
+
+bool WritePqctWalletKeyFile(const std::string& path,
+                            const PqctWalletKey& key,
+                            Span<const unsigned char> password,
+                            Span<const unsigned char> salt,
+                            Span<const unsigned char> nonce,
+                            std::string* error)
+{
+    if (error != nullptr) {
+        error->clear();
+    }
+    std::vector<unsigned char> body;
+    if (!EncryptPqctWalletKeyFile(key, password, salt, nonce, body, error)) {
+        return false;
+    }
+    std::string local_error;
+    std::string& write_error = (error != nullptr) ? *error : local_error;
+    return WriteAtomic(path, body, write_error);
+}
+
+bool ReadPqctWalletKeyFile(const std::string& path,
+                           Span<const unsigned char> password,
+                           PqctWalletKey& key,
+                           std::string* error)
+{
+    if (error != nullptr) {
+        error->clear();
+    }
+    std::vector<unsigned char> body;
+    std::string local_error;
+    std::string& read_error = (error != nullptr) ? *error : local_error;
+    if (!ReadFile(path, body, read_error)) {
+        return false;
+    }
+    return DecryptPqctWalletKeyFile(
+        Span<const unsigned char>{body.data(), body.size()}, password, key, error);
 }
 
 } // namespace pqct

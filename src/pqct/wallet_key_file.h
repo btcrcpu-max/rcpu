@@ -36,6 +36,22 @@ bool DecryptPqctWalletKeyFile(Span<const unsigned char> data,
                               PqctWalletKey& key,
                               std::string* error = nullptr);
 
+/**
+ * Write/read the password-protected body to a file. Writes use a temporary
+ * sibling, fsync (where supported), and atomic replace; POSIX readers reject
+ * files with group/other permission bits set.
+ */
+bool WritePqctWalletKeyFile(const std::string& path,
+                            const PqctWalletKey& key,
+                            Span<const unsigned char> password,
+                            Span<const unsigned char> salt,
+                            Span<const unsigned char> nonce,
+                            std::string* error = nullptr);
+bool ReadPqctWalletKeyFile(const std::string& path,
+                           Span<const unsigned char> password,
+                           PqctWalletKey& key,
+                           std::string* error = nullptr);
+
 } // namespace pqct
 
 #endif // RCPU_PQCT_WALLET_KEY_FILE_H
