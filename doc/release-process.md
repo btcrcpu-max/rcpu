@@ -57,11 +57,11 @@ problem, bump to the next patch version, and create a new signed tag.
 ### Tag visibility decision
 
 Node release tags are public source markers; binaries are published only after
-the full Linux/Windows workflow succeeds. We accept that a failed tag is
-briefly visible, because deleting it immediately is part of the release
-manager's checklist. For risky releases, use a `-rcN` branch/tag and a
-workflow_dispatch dry build before creating the final signed tag. The tag is
-never a substitute for a successful Release page.
+the full Linux/Windows workflow succeeds. A failed `tag-guard` is followed by
+the `tag-reject` job, which deletes the just-pushed node tag. This still leaves
+a short public window, so the tag is never a substitute for a successful
+Release page. For risky releases, use a `-rcN` branch/tag and a
+workflow_dispatch dry build before creating the final signed tag.
 
 ## Building Release Binaries
 
