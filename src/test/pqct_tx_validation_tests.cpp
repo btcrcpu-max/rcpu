@@ -8,6 +8,7 @@
 #include <pqct/block.h>
 #include <pqct/commitment.h>
 #include <pqct/ctransaction_adapter.h>
+#include <pqct/ctransaction_block.h>
 #include <pqct/merkle.h>
 #include <pqct/stark.h>
 #include <pqct/stark_serialize.h>
@@ -337,6 +338,46 @@ BOOST_AUTO_TEST_CASE(ctransaction_v4_validates_and_applies_to_utxo)
     // A second application must fail and leave the post-state unchanged.
     BOOST_CHECK(!pqct::ValidateAndApplyPqctCTransaction(tx, valid.chain_id, utxo, &error));
     BOOST_CHECK_EQUAL(utxo.Size(), valid.tx.outputs.size());
+}
+
+BOOST_AUTO_TEST_CASE(ctransaction_v4_set_applies_atomically)
+{
+    const ValidCase valid = MakeValidCase();
+    std::string error;
+
+    CMutableTransaction wrapped;
+    BOOST_REQUIRE(pqct::WrapPqctTransaction(valid.tx, wrapped, &error));
+    const CTransaction tx(wrapped);
+
+    auto add_valid_coins = [&](pqct::PqctUtxoSet& utxo) {
+        for (const pqct::PqctSpentOutput& spent : valid.spent) {
+            pqct::PqctCoin coin;
+            coin.commitment = spent.commitment;
+            coin.script_pubkey = spent.script_pubkey;
+            BOOST_REQUIRE(utxo.AddCoin(spent.outpoint, coin));
+        }
+        BOOST_REQUIRE_EQUAL(utxo.Size(), valid.spent.size());
+    };
+
+    pqct::PqctUtxoSet empty;
+    BOOST_CHECK(!pqct::ValidateAndApplyPqctCTransactionSet(
+        std::vector<CTransaction>{tx}, valid.chain_id, empty, &error));
+    BOOST_CHECK(!error.empty());
+
+    pqct::PqctUtxoSet atomic;
+    add_valid_coins(atomic);
+    BOOST_CHECK(!pqct::ValidateAndApplyPqctCTransactionSet(
+        std::vector<CTransaction>{tx, tx}, valid.chain_id, atomic, &error));
+    BOOST_CHECK_EQUAL(atomic.Size(), valid.spent.size());
+    pqct::PqctCoin coin;
+    BOOST_CHECK(atomic.GetCoin(valid.spent[0].outpoint, coin));
+    BOOST_CHECK(atomic.GetCoin(valid.spent[1].outpoint, coin));
+
+    pqct::PqctUtxoSet applied;
+    add_valid_coins(applied);
+    BOOST_REQUIRE(pqct::ValidateAndApplyPqctCTransactionSet(
+        std::vector<CTransaction>{tx}, valid.chain_id, applied, &error));
+    BOOST_CHECK_EQUAL(applied.Size(), valid.tx.outputs.size());
 }
 
 BOOST_AUTO_TEST_CASE(block_applies_atomically_and_rejects_double_spend)

@@ -8,9 +8,9 @@ AEAD note format, an isolated v2 address/script format, an isolated
 note-key/scanning primitive, an in-memory wallet key bundle, a wallet-side
 spend builder, an in-memory UTXO-set prototype, and a block-body validation
 prototype exist. A provisional `CTransaction` v4 wrapper now carries a
-serialized `PQCTTX02` payload, with wrap/parse/validate and in-memory
-UTXO-application adapters, but `CheckTransaction` still rejects v4; no
-consensus activation height, final
+serialized `PQCTTX02` payload, with wrap/parse/validate, in-memory UTXO,
+wallet-scan, and atomic transaction-set adapters, but `CheckTransaction` still
+rejects v4; no consensus activation height, final
 field-level `CTransaction` integration, persistent wallet key/address
 integration, or production privacy claim is enabled by this milestone.
 
@@ -418,8 +418,11 @@ validator: `WrapPqctTransaction`, `ParsePqctCTransaction`, and
 `vin`/`vout`, payload framing, payload shape, and wrapper/payload lock-time
 equality; validation then calls `ValidatePqctTransaction`.
 `ValidateAndApplyPqctCTransaction` also atomically applies an encoded
-transaction to the in-memory `PqctUtxoSet`. `CheckTransaction` still rejects
-v4, so this adapter is not yet on a consensus path.
+transaction to the in-memory `PqctUtxoSet`; `src/pqct/ctransaction_block.{h,cpp}`
+applies an ordered set of v4 wrappers atomically on a working UTXO copy.
+`src/pqct/ctransaction_wallet.{h,cpp}` extracts a v4 wrapper and scans its
+outputs with a note key. `CheckTransaction` still rejects v4, so these
+adapters are not yet on a consensus path.
 
 `src/pqct/address.{h,cpp}` defines the v2 receive address and output script. An
 address carries a SHA-256 hash of the ML-DSA-65 spending public key and the
@@ -531,7 +534,8 @@ key-based overload parses the v2 output script and skips outputs whose script
 note key differs from the wallet key before ML-KEM decapsulation; the raw
 secret-key overload remains trial-decryption. Tests cover multiple keys, wrong
 keys, tampered notes, mismatched commitments, invalid notes, mismatched script
-keys, and invalid secret-key sizes.
+keys, and invalid secret-key sizes. `ScanPqctCTransaction` wraps the same scan
+behind the CTransaction v4 adapter.
 
 Still missing: persistent/encrypted wallet storage for note secret keys, HD
 derivation, address/key discovery, compact production address encoding,
@@ -595,6 +599,10 @@ masked, candidate zero-knowledge STARK proof over the draft AIR:
   PQ CT wrapper; consensus still rejects v4 in `CheckTransaction`.
 - `src/pqct/ctransaction_adapter.{h,cpp}`: wrap/parse/validate bridge between
   the v4 wrapper, the standalone validator, and the in-memory PQ CT UTXO set.
+- `src/pqct/ctransaction_block.{h,cpp}`: atomic transaction-set application
+  over CTransaction v4 wrappers.
+- `src/pqct/ctransaction_wallet.{h,cpp}`: v4 wrapper note scanning for the
+  wallet prototype.
 - `src/pqct/tx_builder.{h,cpp}`: wallet-side transaction builder that creates
   output commitments/notes, proves the STARK, and signs inputs.
 - `src/pqct/wallet_key.{h,cpp}`: in-memory ML-DSA/ML-KEM wallet key bundle and
@@ -619,8 +627,9 @@ masked, candidate zero-knowledge STARK proof over the draft AIR:
   `src/test/pqct_stark_proof_tests.cpp`: field, permutation KAT, commitment,
   NTT, Merkle, transcript, FRI, AIR, context binding, ML-DSA signature
   binding, transaction codec, `CTransaction` v4 wrapper serialization,
-  adapter wrap/parse/validation, v4 UTXO application, and rejection,
-  standalone transaction validation, in-memory UTXO application,
+  adapter wrap/parse/validation, v4 UTXO application, v4 wallet scanning,
+  atomic v4 transaction-set application, and rejection, standalone transaction
+  validation, in-memory UTXO application,
   block-body validation, wallet-side transaction building,
   wallet key generation, ML-KEM round-trip/tamper, AEAD note encryption,
   script-prefiltered note scanning, address/script encoding, and end-to-end

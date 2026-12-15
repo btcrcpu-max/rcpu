@@ -3,9 +3,12 @@
 
 #include <pq/mldsa65/mldsa65.h>
 #include <pqct/address.h>
+#include <pqct/ctransaction_adapter.h>
+#include <pqct/ctransaction_wallet.h>
 #include <pqct/note.h>
 #include <pqct/note_key.h>
 #include <pqct/note_scan.h>
+#include <pqct/transaction.h>
 #include <pqct/wallet_key.h>
 
 #include <boost/test/unit_test.hpp>
@@ -143,6 +146,47 @@ BOOST_AUTO_TEST_CASE(scan_skips_tampered_or_mismatched_outputs)
     invalid.secret_key.pop_back();
     BOOST_CHECK(!pqct::IsValidPqctNoteKey(invalid));
     BOOST_CHECK(pqct::ScanPqctNotes(invalid, outputs).empty());
+}
+
+BOOST_AUTO_TEST_CASE(scan_ctransaction_v4_outputs)
+{
+    pqct::PqctNoteKey key;
+    BOOST_REQUIRE(pqct::GeneratePqctNoteKey(key));
+
+    pqct::PqctTransaction inner;
+    inner.version = pqct::PQCT_TX_VERSION;
+    inner.lock_time = 3;
+    inner.fee = 0;
+    pqct::PqctTxInput input;
+    input.outpoint.vout = 1;
+    inner.inputs.push_back(input);
+    inner.outputs.push_back(MakeOutput(key, 123, 45, 1));
+
+    std::string error;
+    CMutableTransaction wrapped;
+    BOOST_REQUIRE(pqct::WrapPqctTransaction(inner, wrapped, &error));
+    const CTransaction tx(wrapped);
+
+    std::vector<pqct::PqctScannedNote> found;
+    BOOST_REQUIRE(pqct::ScanPqctCTransaction(tx, key, found, &error));
+    BOOST_REQUIRE_EQUAL(found.size(), 1U);
+    BOOST_CHECK_EQUAL(found[0].output_index, 0U);
+    BOOST_CHECK_EQUAL(found[0].note.amount.Value(), 123U);
+    BOOST_CHECK_EQUAL(found[0].note.blinding.Value(), 45U);
+
+    pqct::PqctNoteKey other;
+    BOOST_REQUIRE(pqct::GeneratePqctNoteKey(other));
+    BOOST_REQUIRE(pqct::ScanPqctCTransaction(tx, other, found, &error));
+    BOOST_CHECK(found.empty());
+
+    CMutableTransaction legacy;
+    legacy.nVersion = 2;
+    legacy.nLockTime = 1;
+    legacy.vin.emplace_back();
+    legacy.vout.emplace_back(CAmount{1}, CScript());
+    const CTransaction legacy_tx(legacy);
+    BOOST_CHECK(!pqct::ScanPqctCTransaction(legacy_tx, key, found, &error));
+    BOOST_CHECK(!error.empty());
 }
 
 BOOST_AUTO_TEST_CASE(wallet_key_bundle_generation_and_validation)
