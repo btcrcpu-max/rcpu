@@ -45,11 +45,12 @@ Severity and fixed versions are taken from the public advisories at
 
 Pre-v27.0 advisories disclosed in 2024 (CVE-2024-35202, -52912…-52922,
 CVE-2019-25220, CVE-2024-52917/-52918/-52920, CVE-2020-14198, etc.) were
-fixed before RCPU's v27.0 base, in versions ranging from 0.15.0 to 0.20.0
-(for example CVE-2024-52916 in 0.15.0, CVE-2024-52914 in 0.18.0, and
-CVE-2024-52920 in 0.20.0). The earlier text in this file incorrectly grouped
-these under 24.0.1/25.0/25.1/26.0; the conclusion that 27.0 already contains
-the fixes was correct. CVE-2022-20707 is also pre-fork and backported.
+fixed before RCPU's v27.0 base; every listed fixed-in version is at or below
+25.1. Examples: CVE-2024-52916 in 0.15.0, CVE-2024-52914 in 0.18.0,
+CVE-2024-52920 in 0.20.0, CVE-2024-35202 in 25.0, and CVE-2024-52922 in 25.1.
+The earlier text in this file incorrectly grouped these under
+24.0.1/25.0/25.1/26.0; the conclusion that 27.0 already contains the fixes was
+correct. CVE-2022-20707 is also pre-fork and backported.
 
 ## Remaining items
 

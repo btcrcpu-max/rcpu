@@ -99,6 +99,24 @@ jobs:
             echo "::error::Tag '${GITHUB_REF_NAME}' is signed by an unexpected key; refusing to release."
             exit 1
           fi
+  tag-reject:
+    name: Delete invalid node tag
+    needs: tag-guard
+    # Delete only a node-shaped v* tag that failed validation. Miner tags are
+    # intentionally skipped by tag-guard (result=success, ok=false), and
+    # branch/workflow_dispatch refs must never be deleted.
+    if: always() && needs.tag-guard.result == 'failure' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Delete invalid tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh api --repo "${GITHUB_REPOSITORY}" -X DELETE "repos/${GITHUB_REPOSITORY}/git/refs/tags/${TAG}"
+
   build-randomx-linux:
     needs: tag-guard
     if: needs.tag-guard.outputs.ok == 'true'
