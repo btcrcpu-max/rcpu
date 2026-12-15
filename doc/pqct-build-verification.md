@@ -121,3 +121,21 @@ targeted logs are:
 - `build-msys2/src/pqct-consensus-test.log` - new v4 consensus test
 - `build-msys2/src/pqct-v5.log` - 73 PQ CT cases
 - `build-msys2/src/regress-v5b.log` - 90 affected legacy cases
+
+## Follow-up: wallet database integration
+
+The wallet database integration (v2 `PQKeyRecord`, ML-KEM note key, v1
+loading/upgrade, master-key encryption, lock clearing, and DB reload) was
+built successfully. The full `wallet_tests` suite passed 19 cases, including
+new PQ CT generation/encryption, v1 record upgrade, and encrypted DB reload
+tests. `walletload_tests` (2), `wallet_crypto_tests` (3), and `db_tests` (10)
+also passed. The full `make check` suite was not rerun; its pre-existing
+failures are recorded above.
+
+Wallet logs:
+
+- `build-msys2/build-wallet-v4b.log` - wallet integration build
+- `build-msys2/src/wallet-tests-all2.log` - 19 wallet tests
+- `build-msys2/src/wallet-load.log` - 2 wallet-load tests
+- `build-msys2/src/wallet-crypto.log` - 3 wallet-crypto tests
+- `build-msys2/src/wallet-db.log` - 10 DB tests

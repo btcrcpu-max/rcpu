@@ -8,6 +8,9 @@
 #include <pq/pq_keyfile.h>
 #include <pq/pq_script.h>
 #include <pq/mldsa65/mldsa65.h>
+#include <pq/mlkem768/mlkem768.h>
+#include <pqct/address.h>
+#include <pqct/note_key.h>
 
 extern "C" {
 #include <pq/mldsa65/api.h>
@@ -798,16 +801,48 @@ void CWallet::AddToSpends(const CWalletTx& wtx, WalletBatch* batch)
         AddToSpends(txin.prevout, wtx.GetHash(), batch);
 }
 
+namespace {
+bool DerivePqctAddressForRecord(const std::vector<unsigned char>& spend_pubkey,
+                                const std::vector<unsigned char>& note_pubkey,
+                                std::string& address)
+{
+    pqct::PqctAddress parsed;
+    if (!pqct::MakePqctAddress(
+            Span<const unsigned char>{spend_pubkey.data(), spend_pubkey.size()},
+            Span<const unsigned char>{note_pubkey.data(), note_pubkey.size()},
+            parsed)) {
+        return false;
+    }
+    address = pqct::EncodePqctAddressString(parsed);
+    return !address.empty();
+}
+} // namespace
+
 bool CWallet::HasPQKey() const
 {
     LOCK(cs_wallet);
     return m_pq_key_record.has_value();
 }
 
+bool CWallet::HasPQCTKey() const
+{
+    LOCK(cs_wallet);
+    return m_pq_key_record.has_value() &&
+           m_pq_key_record->version >= 2 &&
+           !m_pq_key_record->note_pubkey.empty() &&
+           !m_pq_key_record->pqct_address.empty();
+}
+
 std::string CWallet::GetPQAddress() const
 {
     LOCK(cs_wallet);
     return m_pq_key_record ? m_pq_key_record->address : std::string{};
+}
+
+std::string CWallet::GetPQCTAddress() const
+{
+    LOCK(cs_wallet);
+    return HasPQCTKey() ? m_pq_key_record->pqct_address : std::string{};
 }
 
 int32_t CWallet::GetPQKeyCreatedHeight() const
@@ -846,18 +881,46 @@ CScript CWallet::GetPQScript() const
 
 bool CWallet::LoadPQKeyRecord(const PQKeyRecord& record)
 {
-    if (record.version != PQKeyRecord::CURRENT_VERSION) return false;
+    if (record.version != 1 && record.version != PQKeyRecord::CURRENT_VERSION) return false;
     if (record.pubkey.empty() || record.address.empty()) return false;
     std::string expected;
     std::string error;
     if (!pq::PQAddressForKey(record.pubkey, expected, error)) return false;
     if (expected != record.address) return false;
     if (!record.encrypted && record.seckey.size() != PQCLEAN_MLDSA65_CLEAN_CRYPTO_SECRETKEYBYTES) return false;
+    if (record.encrypted && record.iv.size() != 32) return false;
+
+    if (record.version >= 2) {
+        if (record.note_pubkey.size() != pq::MLKEM768_PUBKEY_SIZE ||
+            record.pqct_address.empty()) {
+            return false;
+        }
+        std::string expected_pqct;
+        if (!DerivePqctAddressForRecord(record.pubkey, record.note_pubkey, expected_pqct) ||
+            expected_pqct != record.pqct_address) {
+            return false;
+        }
+        if (!record.encrypted &&
+            record.note_seckey.size() != pq::MLKEM768_SECRETKEY_SIZE) {
+            return false;
+        }
+        if (record.encrypted &&
+            (record.note_seckey.empty() || record.note_iv.size() != 32)) {
+            return false;
+        }
+    } else if (!record.note_pubkey.empty() || !record.note_seckey.empty() ||
+               !record.note_iv.empty() || !record.pqct_address.empty()) {
+        return false;
+    }
+
     m_pq_key_record = record;
+    m_pq_seckey.clear();
+    m_pqct_note_seckey.clear();
     if (!record.encrypted) {
         m_pq_seckey.assign(record.seckey.begin(), record.seckey.end());
-    } else {
-        m_pq_seckey.clear();
+        if (record.version >= 2) {
+            m_pqct_note_seckey.assign(record.note_seckey.begin(), record.note_seckey.end());
+        }
     }
     return true;
 }
@@ -875,23 +938,39 @@ bool CWallet::GeneratePQKey()
     if (IsCrypted() && IsLocked()) return false;
 
     PQKeyRecord record;
+    record.version = PQKeyRecord::CURRENT_VERSION;
     record.pubkey.resize(PQCLEAN_MLDSA65_CLEAN_CRYPTO_PUBLICKEYBYTES);
     record.seckey.resize(PQCLEAN_MLDSA65_CLEAN_CRYPTO_SECRETKEYBYTES);
     if (PQCLEAN_MLDSA65_CLEAN_crypto_sign_keypair(record.pubkey.data(), record.seckey.data()) != 0) return false;
 
+    pqct::PqctNoteKey note_key;
+    if (!pqct::GeneratePqctNoteKey(note_key)) return false;
+    record.note_pubkey = note_key.public_key;
+    record.note_seckey = note_key.secret_key;
+
     std::string error;
     if (!pq::PQAddressForKey(record.pubkey, record.address, error)) return false;
+    if (!DerivePqctAddressForRecord(record.pubkey, record.note_pubkey, record.pqct_address)) return false;
     record.created_height = GetLastBlockHeightOrZero();
 
     CKeyingMaterial plain_secret(record.seckey.begin(), record.seckey.end());
+    CKeyingMaterial plain_note_secret(note_key.secret_key.begin(), note_key.secret_key.end());
     if (IsCrypted()) {
         if (vMasterKey.empty()) return false;
+
         uint256 iv;
         GetStrongRandBytes(iv);
         std::vector<unsigned char> ciphertext;
         if (!EncryptSecret(vMasterKey, plain_secret, iv, ciphertext)) return false;
         record.seckey = ciphertext;
         record.iv.assign(iv.begin(), iv.end());
+
+        uint256 note_iv;
+        GetStrongRandBytes(note_iv);
+        std::vector<unsigned char> note_ciphertext;
+        if (!EncryptSecret(vMasterKey, plain_note_secret, note_iv, note_ciphertext)) return false;
+        record.note_seckey = note_ciphertext;
+        record.note_iv.assign(note_iv.begin(), note_iv.end());
         record.encrypted = true;
     }
 
@@ -901,6 +980,44 @@ bool CWallet::GeneratePQKey()
     // Keep the plaintext generated above; never decrypt a record that was just
     // written and leave a half-initialized secret on failure.
     m_pq_seckey.assign(plain_secret.begin(), plain_secret.end());
+    m_pqct_note_seckey.assign(plain_note_secret.begin(), plain_note_secret.end());
+    return true;
+}
+
+bool CWallet::GeneratePQCTNoteKey()
+{
+    LOCK(cs_wallet);
+    if (!m_pq_key_record) return false;
+    if (HasPQCTKey()) return true;
+    if (IsCrypted() && IsLocked()) return false;
+    if (m_pq_key_record->encrypted != IsCrypted()) return false;
+
+    PQKeyRecord record = *m_pq_key_record;
+    pqct::PqctNoteKey note_key;
+    if (!pqct::GeneratePqctNoteKey(note_key)) return false;
+    record.note_pubkey = note_key.public_key;
+    record.note_seckey = note_key.secret_key;
+    record.note_iv.clear();
+    if (!DerivePqctAddressForRecord(record.pubkey, record.note_pubkey, record.pqct_address)) {
+        return false;
+    }
+
+    CKeyingMaterial plain_note_secret(note_key.secret_key.begin(), note_key.secret_key.end());
+    if (IsCrypted()) {
+        if (vMasterKey.empty()) return false;
+        uint256 note_iv;
+        GetStrongRandBytes(note_iv);
+        std::vector<unsigned char> note_ciphertext;
+        if (!EncryptSecret(vMasterKey, plain_note_secret, note_iv, note_ciphertext)) return false;
+        record.note_seckey = note_ciphertext;
+        record.note_iv.assign(note_iv.begin(), note_iv.end());
+    }
+    record.version = PQKeyRecord::CURRENT_VERSION;
+
+    WalletBatch batch(GetDatabase());
+    if (!batch.WritePQKey(record)) return false;
+    m_pq_key_record = record;
+    m_pqct_note_seckey.assign(plain_note_secret.begin(), plain_note_secret.end());
     return true;
 }
 
@@ -909,15 +1026,31 @@ bool CWallet::EncryptPQKey(const CKeyingMaterial& master_key, WalletBatch& batch
     LOCK(cs_wallet);
     if (!m_pq_key_record || m_pq_key_record->encrypted) return true;
     if (m_pq_seckey.empty()) return false;
+
+    PQKeyRecord record = *m_pq_key_record;
     CKeyingMaterial plain(m_pq_seckey.begin(), m_pq_seckey.end());
     uint256 iv;
     GetStrongRandBytes(iv);
     std::vector<unsigned char> ciphertext;
     if (!EncryptSecret(master_key, plain, iv, ciphertext)) return false;
-    m_pq_key_record->seckey = ciphertext;
-    m_pq_key_record->iv.assign(iv.begin(), iv.end());
-    m_pq_key_record->encrypted = true;
-    return batch.WritePQKey(*m_pq_key_record);
+    record.seckey = ciphertext;
+    record.iv.assign(iv.begin(), iv.end());
+
+    if (record.version >= 2) {
+        if (m_pqct_note_seckey.empty()) return false;
+        CKeyingMaterial note_plain(m_pqct_note_seckey.begin(), m_pqct_note_seckey.end());
+        uint256 note_iv;
+        GetStrongRandBytes(note_iv);
+        std::vector<unsigned char> note_ciphertext;
+        if (!EncryptSecret(master_key, note_plain, note_iv, note_ciphertext)) return false;
+        record.note_seckey = note_ciphertext;
+        record.note_iv.assign(note_iv.begin(), note_iv.end());
+    }
+
+    record.encrypted = true;
+    if (!batch.WritePQKey(record)) return false;
+    m_pq_key_record = record;
+    return true;
 }
 
 bool CWallet::DecryptPQKey(const CKeyingMaterial& master_key)
@@ -929,8 +1062,26 @@ bool CWallet::DecryptPQKey(const CKeyingMaterial& master_key)
     std::copy(m_pq_key_record->iv.begin(), m_pq_key_record->iv.end(), iv.begin());
     CKeyingMaterial plain;
     if (!DecryptSecret(master_key, m_pq_key_record->seckey, iv, plain)) return false;
+    if (plain.size() != PQCLEAN_MLDSA65_CLEAN_CRYPTO_SECRETKEYBYTES) return false;
+
+    CKeyingMaterial note_plain;
+    if (m_pq_key_record->version >= 2) {
+        if (m_pq_key_record->note_iv.size() != 32 || m_pq_key_record->note_seckey.empty()) {
+            return false;
+        }
+        uint256 note_iv;
+        std::copy(m_pq_key_record->note_iv.begin(), m_pq_key_record->note_iv.end(), note_iv.begin());
+        if (!DecryptSecret(master_key, m_pq_key_record->note_seckey, note_iv, note_plain)) {
+            return false;
+        }
+        if (note_plain.size() != pq::MLKEM768_SECRETKEY_SIZE) {
+            return false;
+        }
+    }
+
     m_pq_seckey.assign(plain.begin(), plain.end());
-    return m_pq_seckey.size() == PQCLEAN_MLDSA65_CLEAN_CRYPTO_SECRETKEYBYTES;
+    m_pqct_note_seckey.assign(note_plain.begin(), note_plain.end());
+    return true;
 }
 
 bool CWallet::GetPQSecret(std::vector<unsigned char>& secret) const
@@ -938,6 +1089,30 @@ bool CWallet::GetPQSecret(std::vector<unsigned char>& secret) const
     LOCK(cs_wallet);
     if (m_pq_seckey.empty()) return false;
     secret.assign(m_pq_seckey.begin(), m_pq_seckey.end());
+    return true;
+}
+
+bool CWallet::GetPQPublicKey(std::vector<unsigned char>& pubkey) const
+{
+    LOCK(cs_wallet);
+    if (!m_pq_key_record || m_pq_key_record->pubkey.empty()) return false;
+    pubkey = m_pq_key_record->pubkey;
+    return true;
+}
+
+bool CWallet::GetPQCTNoteSecret(std::vector<unsigned char>& secret) const
+{
+    LOCK(cs_wallet);
+    if (m_pqct_note_seckey.empty()) return false;
+    secret.assign(m_pqct_note_seckey.begin(), m_pqct_note_seckey.end());
+    return true;
+}
+
+bool CWallet::GetPQCTNotePublicKey(std::vector<unsigned char>& pubkey) const
+{
+    LOCK(cs_wallet);
+    if (!HasPQCTKey()) return false;
+    pubkey = m_pq_key_record->note_pubkey;
     return true;
 }
 
@@ -3812,6 +3987,10 @@ bool CWallet::Lock()
             if (!m_pq_seckey.empty()) {
                 memory_cleanse(m_pq_seckey.data(), m_pq_seckey.size());
                 m_pq_seckey.clear();
+            }
+            if (!m_pqct_note_seckey.empty()) {
+                memory_cleanse(m_pqct_note_seckey.data(), m_pqct_note_seckey.size());
+                m_pqct_note_seckey.clear();
             }
             memory_cleanse(vMasterKey.data(), vMasterKey.size() * sizeof(decltype(vMasterKey)::value_type));
             vMasterKey.clear();

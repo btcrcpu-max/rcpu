@@ -12,9 +12,13 @@ prototype exist. The field-level `CTransaction` v4 layout now uses normal
 fee, and adapters for conversion, validation, UTXO application, and wallet
 scanning. Version 4 is wired into `CheckTransaction`, `CheckTxInputs`,
 activation heights, coinbase fees, UTXO insertion, mempool policy, script-skip
-and P2P proof budgeting. The wallet database is not integrated and the proof,
-wallet formats, and parameter set remain unaudited; production privacy is not
-claimed by this milestone.
+and P2P proof budgeting. The RCPU wallet database now stores the ML-DSA spend
+key record v2 with a wallet-custodied ML-KEM note key and PQ CT v2 address,
+with v1-record loading/upgrade and wallet-master-key encryption. Wallet-side
+transaction building/spending and note scanning through the normal wallet
+path, backup/restore, and HD derivation are still pending; the proof, wallet
+formats, and parameter set remain unaudited and no production privacy is
+claimed.
 
 The final consensus-facing transaction, coinbase, UTXO and activation design
 is specified in [pqct-consensus-design.md](pqct-consensus-design.md).
@@ -561,12 +565,23 @@ keys, tampered notes, mismatched commitments, invalid notes, mismatched script
 keys, and invalid secret-key sizes. `ScanPqctCTransaction` wraps the same scan
 behind the CTransaction v4 adapter.
 
-Still missing: RCPU wallet DB/master-key integration, wallet backup/restore
-workflow, HD derivation, address/key discovery, compact production address encoding,
-scanning performance, the nonce lifecycle, and a security audit of the note and
-address formats. The note encryption is bound to the output commitment, not
-directly to a chain ID or transaction context. ML-KEM-768 and the note format
-are not production-audited; PQ CT remains a prototype.
+RCPU wallet DB integration is now present: `PQKeyRecord` version 2 stores the
+ML-KEM note key and the derived v2 PQ CT address alongside the existing ML-DSA
+spend key. Version-1 records remain loadable and are upgraded when the note
+key is created. Both secrets are encrypted under the wallet master key, cleared
+while the wallet is locked, and restored on unlock. `getpqctaddress` creates or
+returns the wallet's PQ CT address, and `getpqinfo` reports key/address and
+activation status. Version-2 records are forward-only: pre-PQCT wallet binaries
+reject the new version, so back up the wallet before enabling PQ CT and do not
+downgrade after the note key has been written.
+
+Still missing: wallet-side transaction building/spending and note scanning
+through the normal wallet path, wallet backup/restore workflow, HD derivation,
+address/key discovery, compact production address encoding, scanning
+performance, the nonce lifecycle, and a security audit of the note and address
+formats. The note encryption is bound to the output commitment, not directly to
+a chain ID or transaction context. ML-KEM-768 and the note format are not
+production-audited; PQ CT remains a prototype.
 
 ## 7. Activation and rollout constraints
 
@@ -639,6 +654,10 @@ masked, candidate zero-knowledge STARK proof over the draft AIR:
   receive address, checked plaintext serialization, and AEAD-sealed record.
 - `src/pqct/wallet_key_file.{h,cpp}`: password-protected key file using
   PBKDF2-HMAC-SHA512, the sealed wallet key record, and atomic file I/O.
+- `src/wallet/wallet.{h,cpp}`, `src/wallet/walletdb.cpp`, and
+  `src/wallet/rpc/pq.cpp`: wallet-custodied v2 `PQKeyRecord` with ML-KEM note
+  key, v1 load/upgrade, master-key encryption, lock clearing, and
+  `getpqctaddress`/`getpqinfo`.
 - `src/pq/pqct_signature.{h,cpp}`: ML-DSA-65 sign/verify helpers for the
   per-input PQ CT signature message.
 - `src/pq/mlkem768`: vendored PQClean ML-KEM-768 plus the RCPU keygen,
@@ -676,9 +695,10 @@ Not yet implemented:
   performance work;
 - functional tests across activation boundaries, reorgs, and network upgrade
   paths, plus a clean release-level `make check` baseline;
-- RCPU wallet DB/master-key integration, wallet backup/restore workflow,
-  HD/address integration, compact address encoding, scanning with large key
-  sets, nonce lifecycle, and note/address-format security review;
+- wallet-side transaction building/spending and note scanning through the
+  normal wallet path, wallet backup/restore, HD/address discovery, compact
+  address encoding, scanning with large key sets, nonce lifecycle, and
+  note/address-format security review;
 - independent audit.
 
 Version 4 is now on RCPU's active consensus and mempool path, gated by
@@ -687,7 +707,8 @@ tree passes 73 PQ CT test cases, including full proof generation/verification,
 wallet key-file encryption, field-level CTransaction v4 conversion/validation,
 consensus `CheckTransaction`/`CheckTxInputs` integration, and v4 UTXO
 insertion. The affected legacy transaction, CT, coinbase and blind suites pass
-90 test cases. A full MSYS2/MinGW RCPU build succeeded; the full `make check`
+90 test cases; `wallet_tests` passes 19 cases including v2-record encryption
+and DB reload. A full MSYS2/MinGW RCPU build succeeded; the full `make check`
 suite has pre-existing failures also present on `origin/main` (see
 `doc/pqct-build-verification.md`), and was not used as a clean gate for this
 integration. This is not a claim that PQ CT is usable or that the masking
@@ -699,8 +720,9 @@ The next milestone should:
    proof;
 2. add functional activation/reorg coverage and run the release-level
    `make check` baseline;
-3. integrate the wallet key bundle into the RCPU wallet database/master-key
-   flow, HD derivation, and compact address/key-directory representation.
+3. wire the wallet key material into wallet transaction building/spending and
+   note scanning, backup/restore, HD derivation, and a compact
+   address/key-directory representation.
 
 ## 9. References
 

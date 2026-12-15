@@ -862,6 +862,7 @@ RPCHelpMan lockunspent();
 RPCHelpMan listlockunspent();
 RPCHelpMan getbalances();
 RPCHelpMan getpqaddress();
+RPCHelpMan getpqctaddress();
 RPCHelpMan getpqinfo();
 RPCHelpMan listunspent();
 RPCHelpMan listunreadableoutputs();
@@ -927,6 +928,7 @@ Span<const CRPCCommand> GetWalletRPCCommands()
         {"wallet", &getunconfirmedbalance},
         {"wallet", &getbalances},
         {"wallet", &getpqaddress},
+        {"wallet", &getpqctaddress},
         {"wallet", &getpqinfo},
         {"wallet", &getwalletinfo},
         {"wallet", &importaddress},

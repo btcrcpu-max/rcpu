@@ -238,8 +238,11 @@ note key:
 
 The standalone `PqctWalletKey`/key-file prototype remains for tools and tests;
 the wallet stores the same logical material through its own record version.
-HD derivation and a compact key-directory/address representation remain
-open design items for a later phase.
+Version 2 `PQKeyRecord` storage, v1 loading/upgrade, master-key encryption,
+lock clearing, DB reload, and the `getpqctaddress`/`getpqinfo` RPCs are
+implemented. Wallet transaction building/spending and note scanning through
+the normal wallet path, HD derivation, and a compact key-directory/address
+representation remain open for a later phase.
 
 ## 8. Proof compression and independent audit
 
@@ -265,5 +268,6 @@ without changing transaction semantics. Before any production activation:
    integration (landed);
 4. regtest unit/functional coverage and baseline regression comparison (unit
    coverage landed; functional/activation-boundary coverage pending);
-5. wallet DB integration (pending);
+5. wallet DB integration (landed for key storage/encryption/RPC; wallet
+   transaction/scan integration remains);
 6. proof compression and audit preparation (pending).

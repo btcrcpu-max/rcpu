@@ -321,7 +321,10 @@ class WalletRescanReserver; //forward declarations for ScanForWalletTransactions
 // readable while locked so the receive address does not disappear.
 struct PQKeyRecord
 {
-    static constexpr int CURRENT_VERSION{1};
+    // Version 1 is the original ML-DSA-only PQ key record. Version 2 adds the
+    // ML-KEM note key and the derived v2 PQ CT receive address. Version-1
+    // records remain loadable and can be upgraded in place.
+    static constexpr int CURRENT_VERSION{2};
     int version{CURRENT_VERSION};
     bool encrypted{false};
     std::vector<unsigned char> pubkey;
@@ -330,9 +333,30 @@ struct PQKeyRecord
     std::string address;
     int32_t created_height{0};
 
-    SERIALIZE_METHODS(PQKeyRecord, obj)
+    // Version 2 fields. `encrypted` covers both seckey and note_seckey.
+    std::vector<unsigned char> note_pubkey;
+    std::vector<unsigned char> note_seckey; // plaintext or AES ciphertext
+    std::vector<unsigned char> note_iv;     // present when encrypted
+    std::string pqct_address;
+
+    template <typename Stream>
+    void Serialize(Stream& s) const
     {
-        READWRITE(obj.version, obj.encrypted, obj.pubkey, obj.seckey, obj.iv, obj.address, obj.created_height);
+        s << version;
+        s << encrypted << pubkey << seckey << iv << address << created_height;
+        if (version >= 2) {
+            s << note_pubkey << note_seckey << note_iv << pqct_address;
+        }
+    }
+
+    template <typename Stream>
+    void Unserialize(Stream& s)
+    {
+        s >> version;
+        s >> encrypted >> pubkey >> seckey >> iv >> address >> created_height;
+        if (version >= 2) {
+            s >> note_pubkey >> note_seckey >> note_iv >> pqct_address;
+        }
     }
 };
 
@@ -343,6 +367,7 @@ private:
 
     std::optional<PQKeyRecord> m_pq_key_record GUARDED_BY(cs_wallet);
     std::vector<unsigned char, secure_allocator<unsigned char>> m_pq_seckey GUARDED_BY(cs_wallet);
+    std::vector<unsigned char, secure_allocator<unsigned char>> m_pqct_note_seckey GUARDED_BY(cs_wallet);
 
     bool Unlock(const CKeyingMaterial& vMasterKeyIn);
 
@@ -517,17 +542,23 @@ public:
 
     //! RCPU PQ wallet custody (Phase 1: key generation/storage/backup).
     bool HasPQKey() const;
+    bool HasPQCTKey() const;
     std::string GetPQAddress() const;
+    std::string GetPQCTAddress() const;
     int32_t GetPQKeyCreatedHeight() const;
     CScript GetPQScript() const;
     bool IsPQScript(const CScript& script) const;
     bool HasPQInput(const CMutableTransaction& tx) const;
     bool GeneratePQKey();
+    bool GeneratePQCTNoteKey();
     bool LoadPQKeyRecord(const PQKeyRecord& record) EXCLUSIVE_LOCKS_REQUIRED(cs_wallet);
     bool SavePQKeyRecord(WalletBatch& batch);
     bool EncryptPQKey(const CKeyingMaterial& master_key, WalletBatch& batch);
     bool DecryptPQKey(const CKeyingMaterial& master_key);
     bool GetPQSecret(std::vector<unsigned char>& secret) const;
+    bool GetPQPublicKey(std::vector<unsigned char>& pubkey) const;
+    bool GetPQCTNoteSecret(std::vector<unsigned char>& secret) const;
+    bool GetPQCTNotePublicKey(std::vector<unsigned char>& pubkey) const;
 
     /**
      * RCPU P2-4: while the wallet is unlocked, cache the plaintext value of
