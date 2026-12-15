@@ -10,6 +10,8 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <string>
+#include <string_view>
 #include <vector>
 
 namespace pqct {
@@ -40,6 +42,14 @@ std::vector<unsigned char> SerializePqctAddress(const PqctAddress& address);
 bool DeserializePqctAddress(const unsigned char* data,
                             size_t len,
                             PqctAddress& address);
+
+/**
+ * Prototype text form: "pqct1" followed by standard Base64 of the binary v2
+ * address. The binary address already carries a SHA-256 checksum. The encoded
+ * string is large because the address carries the full ML-KEM-768 note key.
+ */
+std::string EncodePqctAddressString(const PqctAddress& address);
+bool DecodePqctAddressString(std::string_view text, PqctAddress& address);
 
 /** Encode the v4 output script that commits to the spend-key hash and note key. */
 std::vector<unsigned char> SerializePqctScriptPubKey(const PqctAddress& address);

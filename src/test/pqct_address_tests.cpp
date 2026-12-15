@@ -89,6 +89,40 @@ BOOST_AUTO_TEST_CASE(address_roundtrip_and_validation)
         rejected));
 }
 
+BOOST_AUTO_TEST_CASE(address_text_roundtrip_and_validation)
+{
+    const pqct::PqctAddress address = MakeAddress();
+    const std::string text = pqct::EncodePqctAddressString(address);
+    BOOST_REQUIRE(!text.empty());
+    BOOST_CHECK(text.rfind("pqct1", 0) == 0);
+    BOOST_CHECK_EQUAL(text.size(), 1681U);
+
+    pqct::PqctAddress decoded;
+    BOOST_REQUIRE(pqct::DecodePqctAddressString(text, decoded));
+    BOOST_CHECK(decoded.version == address.version);
+    BOOST_CHECK(decoded.spend_key_hash == address.spend_key_hash);
+    BOOST_CHECK(decoded.note_public_key == address.note_public_key);
+
+    auto bad_checksum = text;
+    bad_checksum.back() = (bad_checksum.back() == 'A') ? 'B' : 'A';
+    BOOST_CHECK(!pqct::DecodePqctAddressString(bad_checksum, decoded));
+
+    auto bad_alphabet = text;
+    bad_alphabet[10] = '!';
+    BOOST_CHECK(!pqct::DecodePqctAddressString(bad_alphabet, decoded));
+
+    auto bad_prefix = text;
+    bad_prefix[0] = 'x';
+    BOOST_CHECK(!pqct::DecodePqctAddressString(bad_prefix, decoded));
+
+    BOOST_CHECK(!pqct::DecodePqctAddressString("", decoded));
+    BOOST_CHECK(!pqct::DecodePqctAddressString("pqct1", decoded));
+
+    pqct::PqctAddress invalid;
+    invalid.version = 3;
+    BOOST_CHECK(pqct::EncodePqctAddressString(invalid).empty());
+}
+
 BOOST_AUTO_TEST_CASE(script_pubkey_roundtrip_and_validation)
 {
     const pqct::PqctAddress address = MakeAddress();

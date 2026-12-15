@@ -432,6 +432,9 @@ bytes (magic, version, spend-key hash, note key, and a SHA-256 checksum); the
 output script is 1221 bytes (magic, version, spend-key hash, and note key).
 The address is still large because it carries the full ML-KEM-768 public key;
 production will need a key directory or a shorter committed representation.
+`EncodePqctAddressString`/`DecodePqctAddressString` provide a prototype text
+form: `pqct1` followed by standard Base64 of the binary v2 address (1,681
+characters for the current 1,257-byte address).
 
 `src/pqct/tx_validation.{h,cpp}` adds an isolated transaction validator. It
 checks:
@@ -631,7 +634,8 @@ masked, candidate zero-knowledge STARK proof over the draft AIR:
   note-key generation/validation and script-prefiltered/trial-decryption
   scanning.
 - `src/pqct/address.{h,cpp}`: v2 receive address and output-script format with
-  ML-DSA-65 spend-key hash and full ML-KEM-768 note key.
+  ML-DSA-65 spend-key hash and full ML-KEM-768 note key, plus a Base64 text
+  form.
 - `src/test/pqct_tests.cpp`, `src/test/pqct_stark_tests.cpp`,
   `src/test/pqct_air_tests.cpp`, `src/test/pqct_context_tests.cpp`,
   `src/test/pqct_transaction_tests.cpp`, `src/test/pqct_tx_validation_tests.cpp`,
@@ -646,8 +650,8 @@ masked, candidate zero-knowledge STARK proof over the draft AIR:
   validation, in-memory UTXO application,
   block-body validation, wallet-side transaction building,
   wallet key generation/serialization/sealing, password-file encryption and write/read, ML-KEM round-trip/tamper, AEAD note encryption,
-  script-prefiltered note scanning, address/script encoding, and end-to-end
-  STARK proof tests.
+  script-prefiltered note scanning, address/script encoding and address text,
+  and end-to-end STARK proof tests.
 
 Not yet implemented:
 

@@ -7,6 +7,7 @@
 #include <pq/mldsa65/mldsa65.h>
 #include <pq/mlkem768/mlkem768.h>
 #include <pqct/merkle.h>
+#include <util/strencodings.h>
 
 #include <cstring>
 #include <utility>
@@ -17,6 +18,7 @@ namespace {
 
 static constexpr unsigned char ADDRESS_MAGIC[8] = {'P', 'Q', 'C', 'T', 'A', 'D', 'D', 'R'};
 static constexpr unsigned char SCRIPT_MAGIC[4] = {'P', 'Q', 'C', 'T'};
+static constexpr char ADDRESS_TEXT_PREFIX[] = "pqct1";
 static constexpr unsigned char SPEND_DOMAIN[] = "RCPU-PQCT-SPEND-v1";
 static constexpr size_t SPEND_KEY_HASH_SIZE{32};
 static constexpr size_t ADDRESS_CHECKSUM_SIZE{32};
@@ -110,6 +112,29 @@ bool DeserializePqctAddress(const unsigned char* data,
     }
     address = std::move(parsed);
     return true;
+}
+
+std::string EncodePqctAddressString(const PqctAddress& address)
+{
+    const std::vector<unsigned char> encoded = SerializePqctAddress(address);
+    if (encoded.empty()) {
+        return {};
+    }
+    return std::string(ADDRESS_TEXT_PREFIX) +
+           EncodeBase64(Span<const unsigned char>{encoded.data(), encoded.size()});
+}
+
+bool DecodePqctAddressString(std::string_view text, PqctAddress& address)
+{
+    static constexpr std::string_view prefix{ADDRESS_TEXT_PREFIX};
+    if (text.size() <= prefix.size() || text.substr(0, prefix.size()) != prefix) {
+        return false;
+    }
+    const auto decoded = DecodeBase64(text.substr(prefix.size()));
+    if (!decoded.has_value()) {
+        return false;
+    }
+    return DeserializePqctAddress(decoded->data(), decoded->size(), address);
 }
 
 std::vector<unsigned char> SerializePqctScriptPubKey(const PqctAddress& address)
