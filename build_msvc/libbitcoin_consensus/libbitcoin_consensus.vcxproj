@@ -16,8 +16,12 @@
     <ClCompile Include="..\..\src\primitives\confidential.cpp" />
     <ClCompile Include="..\..\src\primitives\transaction.cpp" />
     <ClCompile Include="..\..\src\pqct\commitment.cpp" />
+    <ClCompile Include="..\..\src\pqct\fri.cpp" />
     <ClCompile Include="..\..\src\pqct\goldilocks.cpp" />
+    <ClCompile Include="..\..\src\pqct\merkle.cpp" />
+    <ClCompile Include="..\..\src\pqct\ntt.cpp" />
     <ClCompile Include="..\..\src\pqct\poseidon2.cpp" />
+    <ClCompile Include="..\..\src\pqct\transcript.cpp" />
     <ClCompile Include="..\..\src\pubkey.cpp" />
     <ClCompile Include="..\..\src\script\bitcoinconsensus.cpp" />
     <ClCompile Include="..\..\src\script\interpreter.cpp" />

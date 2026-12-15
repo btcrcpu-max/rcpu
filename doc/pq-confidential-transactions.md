@@ -122,6 +122,24 @@ assumptions and must be recorded separately in the audit scope. The prover and
 verifier must use fixed test vectors and domain separation for every proof
 type.
 
+The current engine primitives are:
+
+- radix-2 NTT over Goldilocks, using multiplicative generator 7;
+- SHA-256 for the protocol Merkle tree and the Fiat-Shamir transcript;
+- Poseidon2 for the in-circuit amount commitment;
+- a length-prefixed transcript with explicit protocol/domain tags and a
+  deterministic squeeze counter;
+- a fold-by-two FRI low-degree-test prototype over the Goldilocks subgroup
+  domain, with Merkle openings for both points of each folding pair.
+
+The FRI prototype is not yet parameterized for production soundness. Its
+parameters (blowup, query count, degree bound) are chosen by the caller, and
+the proof's initial root must be externally bound by the STARK layer.
+
+SHA-256 is intentionally separate from the in-circuit Poseidon2 hash. Both
+assumptions, plus the collision resistance of the Merkle hash, must be covered
+by the audit.
+
 ## 5. Transaction and signature binding (planned)
 
 The planned PQ CT transaction version is **v4**, distinct from the legacy
@@ -174,7 +192,7 @@ that is documented as such.
 
 ## 8. Current implementation status
 
-This milestone implements only the isolated cryptographic foundation:
+The current prototype implements only the isolated cryptographic foundation:
 
 - `src/pqct/params.h`: field, commitment, amount/fee, and count budget.
 - `src/pqct/goldilocks.{h,cpp}`: portable Goldilocks arithmetic.
@@ -182,11 +200,21 @@ This milestone implements only the isolated cryptographic foundation:
   Goldilocks constants and permutation KAT from Plonky3.
 - `src/pqct/commitment.{h,cpp}`: domain-separated commitment and canonical
   32-byte serialization.
-- `src/test/pqct_tests.cpp`: field, permutation KAT, and commitment tests.
+- `src/pqct/ntt.{h,cpp}`: Goldilocks radix-2 NTT and polynomial convolution.
+- `src/pqct/merkle.{h,cpp}`: SHA-256 Merkle commitment and inclusion proofs.
+- `src/pqct/transcript.{h,cpp}`: SHA-256 Fiat-Shamir transcript with domain and
+  counter separation.
+- `src/pqct/fri.{h,cpp}`: fold-by-two FRI low-degree-test prototype with
+  Merkle query openings and a final constant layer.
+- `src/test/pqct_tests.cpp` and `src/test/pqct_stark_tests.cpp`: field,
+  permutation KAT, commitment, NTT, Merkle, transcript, and FRI tests.
 
 Not yet implemented:
 
-- STARK AIR, FRI verifier/prover, and proof serialization;
+- STARK AIR and proof serialization;
+- binding the FRI initial root to the STARK trace and quotient commitments;
+- the AIR trace layout and constraint polynomials for commitment opening,
+  range, and balance;
 - v4 transaction serialization and validation;
 - ML-DSA sighash/proof binding and chain ID;
 - ML-KEM note encryption and wallet scanning;
