@@ -1,0 +1,125 @@
+// Copyright (c) 2026 The RCPU developers
+// Distributed under the MIT software license.
+
+#include <pqct/note.h>
+#include <pqct/note_key.h>
+#include <pqct/note_scan.h>
+
+#include <boost/test/unit_test.hpp>
+
+#include <cstdint>
+#include <vector>
+
+namespace {
+
+std::vector<unsigned char> MakeNonce(uint32_t index)
+{
+    std::vector<unsigned char> nonce(pqct::PQCT_NOTE_NONCE_SIZE, 0);
+    for (size_t i = 0; i < 4; ++i) {
+        nonce[i] = static_cast<unsigned char>((index >> (8 * i)) & 0xFF);
+    }
+    return nonce;
+}
+
+pqct::PqctTxOutput MakeOutput(const pqct::PqctNoteKey& key,
+                              uint64_t amount,
+                              uint64_t blinding,
+                              uint32_t nonce_index,
+                              bool valid_note = true)
+{
+    pqct::PqctNote note;
+    note.amount = pqct::Goldilocks::FromU64(amount);
+    note.blinding = pqct::Goldilocks::FromU64(blinding);
+
+    pqct::PqctTxOutput output;
+    output.commitment = pqct::CommitAmount(note.amount, note.blinding);
+    if (valid_note) {
+        const std::vector<unsigned char> nonce = MakeNonce(nonce_index);
+        BOOST_REQUIRE(pqct::EncryptPqctNote(
+            Span<const unsigned char>{key.public_key.data(), key.public_key.size()},
+            output.commitment, note,
+            Span<const unsigned char>{nonce.data(), nonce.size()},
+            output.note));
+    } else {
+        output.note.assign(pqct::PQCT_NOTE_CIPHERTEXT_SIZE, 0);
+    }
+    return output;
+}
+
+} // namespace
+
+BOOST_AUTO_TEST_SUITE(pqct_wallet_tests)
+
+BOOST_AUTO_TEST_CASE(scan_notes_for_the_right_key)
+{
+    pqct::PqctNoteKey key_a;
+    pqct::PqctNoteKey key_b;
+    pqct::PqctNoteKey key_c;
+    BOOST_REQUIRE(pqct::GeneratePqctNoteKey(key_a));
+    BOOST_REQUIRE(pqct::GeneratePqctNoteKey(key_b));
+    BOOST_REQUIRE(pqct::GeneratePqctNoteKey(key_c));
+    BOOST_CHECK(pqct::IsValidPqctNoteKey(key_a));
+    BOOST_CHECK(pqct::IsValidPqctNoteKey(key_b));
+    BOOST_CHECK(pqct::IsValidPqctNoteKey(key_c));
+
+    std::vector<pqct::PqctTxOutput> outputs;
+    outputs.push_back(MakeOutput(key_a, 10, 1, 1));
+    outputs.push_back(MakeOutput(key_b, 20, 2, 2));
+    outputs.push_back(MakeOutput(key_a, 30, 3, 3));
+    outputs.push_back(MakeOutput(key_a, 40, 4, 4, false));
+    outputs.push_back(MakeOutput(key_b, 50, 5, 5));
+
+    const auto found_a = pqct::ScanPqctNotes(key_a, outputs);
+    BOOST_REQUIRE_EQUAL(found_a.size(), 2U);
+    BOOST_CHECK_EQUAL(found_a[0].output_index, 0U);
+    BOOST_CHECK_EQUAL(found_a[0].note.amount.Value(), 10U);
+    BOOST_CHECK_EQUAL(found_a[0].note.blinding.Value(), 1U);
+    BOOST_CHECK_EQUAL(found_a[1].output_index, 2U);
+    BOOST_CHECK_EQUAL(found_a[1].note.amount.Value(), 30U);
+    BOOST_CHECK_EQUAL(found_a[1].note.blinding.Value(), 3U);
+
+    const auto found_b = pqct::ScanPqctNotes(key_b, outputs);
+    BOOST_REQUIRE_EQUAL(found_b.size(), 2U);
+    BOOST_CHECK_EQUAL(found_b[0].output_index, 1U);
+    BOOST_CHECK_EQUAL(found_b[0].note.amount.Value(), 20U);
+    BOOST_CHECK_EQUAL(found_b[1].output_index, 4U);
+    BOOST_CHECK_EQUAL(found_b[1].note.amount.Value(), 50U);
+
+    BOOST_CHECK(pqct::ScanPqctNotes(key_c, outputs).empty());
+
+    const std::vector<unsigned char> short_secret(1, 0);
+    BOOST_CHECK(pqct::ScanPqctNotes(
+                    Span<const unsigned char>{short_secret.data(), short_secret.size()},
+                    outputs)
+                    .empty());
+}
+
+BOOST_AUTO_TEST_CASE(scan_skips_tampered_or_mismatched_outputs)
+{
+    pqct::PqctNoteKey key;
+    BOOST_REQUIRE(pqct::GeneratePqctNoteKey(key));
+
+    std::vector<pqct::PqctTxOutput> outputs;
+    outputs.push_back(MakeOutput(key, 10, 1, 1));
+    outputs.push_back(MakeOutput(key, 20, 2, 2));
+    BOOST_REQUIRE_EQUAL(pqct::ScanPqctNotes(key, outputs).size(), 2U);
+
+    auto tampered = outputs;
+    tampered[0].note[1] ^= 0x01;
+    const auto after_tamper = pqct::ScanPqctNotes(key, tampered);
+    BOOST_REQUIRE_EQUAL(after_tamper.size(), 1U);
+    BOOST_CHECK_EQUAL(after_tamper[0].output_index, 1U);
+
+    auto wrong_commitment = outputs;
+    wrong_commitment[0].commitment.lanes[0] += pqct::Goldilocks::FromU64(1);
+    const auto after_commitment = pqct::ScanPqctNotes(key, wrong_commitment);
+    BOOST_REQUIRE_EQUAL(after_commitment.size(), 1U);
+    BOOST_CHECK_EQUAL(after_commitment[0].output_index, 1U);
+
+    pqct::PqctNoteKey invalid = key;
+    invalid.secret_key.pop_back();
+    BOOST_CHECK(!pqct::IsValidPqctNoteKey(invalid));
+    BOOST_CHECK(pqct::ScanPqctNotes(invalid, outputs).empty());
+}
+
+BOOST_AUTO_TEST_SUITE_END()

@@ -160,6 +160,7 @@ BITCOIN_TESTS =\
   test/pqct_stark_proof_tests.cpp \
   test/pq_mlkem_tests.cpp \
   test/pqct_note_tests.cpp \
+  test/pqct_wallet_tests.cpp \
   test/pqct_transaction_tests.cpp \
   test/pqct_tx_validation_tests.cpp \
   test/scriptnum10.h \

@@ -3,10 +3,11 @@
 Status: **research prototype**. The isolated cryptographic foundation, a masked
 candidate zero-knowledge STARK proof, standalone proof serialization, a
 standalone v4 transaction wire prototype and validator, transaction-context/
-ML-DSA signature binding helpers, an ML-KEM-768 primitive wrapper, and an
-isolated AEAD note format exist. No consensus activation height, `CTransaction`
-integration, wallet key management/scanning, or production privacy claim is
-enabled by this milestone.
+ML-DSA signature binding helpers, an ML-KEM-768 primitive wrapper, an isolated
+AEAD note format, and an isolated note-key/scanning primitive exist. No
+consensus activation height, `CTransaction` integration, persistent wallet
+key/address integration, or production privacy claim is enabled by this
+milestone.
 
 ## 1. Why this exists
 
@@ -452,11 +453,18 @@ includes the output commitment, script, and note bytes. Tests cover round trip,
 wrong ML-KEM key, wrong commitment, fresh KEM ciphertext with the same nonce,
 oversized amount/nonce, and tampering of each note region.
 
-Still missing: wallet ML-KEM key management, note scanning/decryption over an
-output set, nonce lifecycle, output script format, and a security audit of the
-note format. The note encryption is bound to the output commitment, not
-directly to a chain ID or transaction context. ML-KEM-768 and the note format
-are not production-audited; PQ CT remains a prototype.
+`src/pqct/note_key.{h,cpp}` provides an ML-KEM-768 note key pair and size
+validation. `src/pqct/note_scan.{h,cpp}` trial-decrypts every output note with
+one secret key and returns the matching output indices and decrypted
+amount/blinding pairs. Tests cover multiple keys, wrong keys, tampered notes,
+mismatched commitments, invalid notes, and invalid secret-key sizes.
+
+Still missing: persistent/encrypted wallet storage for note secret keys, HD
+derivation, address/key discovery, scanning performance, the nonce lifecycle,
+output script format, and a security audit of the note format. The note
+encryption is bound to the output commitment, not directly to a chain ID or
+transaction context. ML-KEM-768 and the note format are not production-audited;
+PQ CT remains a prototype.
 
 ## 7. Activation and rollout constraints
 
@@ -511,14 +519,18 @@ masked, candidate zero-knowledge STARK proof over the draft AIR:
   encapsulate, and decapsulate wrapper.
 - `src/pqct/note.{h,cpp}`: ML-KEM-768 + ChaCha20-Poly1305 v1 note encryption,
   decryption, commitment binding, and payload validation.
+- `src/pqct/note_key.{h,cpp}` and `src/pqct/note_scan.{h,cpp}`: ML-KEM-768
+  note-key generation/validation and trial-decryption scanning.
 - `src/test/pqct_tests.cpp`, `src/test/pqct_stark_tests.cpp`,
   `src/test/pqct_air_tests.cpp`, `src/test/pqct_context_tests.cpp`,
   `src/test/pqct_transaction_tests.cpp`, `src/test/pqct_tx_validation_tests.cpp`,
-  `src/test/pq_mlkem_tests.cpp`, `src/test/pqct_note_tests.cpp`, and
+  `src/test/pq_mlkem_tests.cpp`, `src/test/pqct_note_tests.cpp`,
+  `src/test/pqct_wallet_tests.cpp`, and
   `src/test/pqct_stark_proof_tests.cpp`: field, permutation KAT, commitment,
   NTT, Merkle, transcript, FRI, AIR, context binding, ML-DSA signature
   binding, transaction codec, standalone transaction validation, ML-KEM
-  round-trip/tamper, AEAD note encryption, and end-to-end STARK proof tests.
+  round-trip/tamper, AEAD note encryption, note scanning, and end-to-end STARK
+  proof tests.
 
 Not yet implemented:
 
@@ -531,8 +543,8 @@ Not yet implemented:
 - v4 transaction serialization and validation;
 - wiring the standalone v4 transaction/validator into `CTransaction`, actual
   script/UTXO resolution, mempool/consensus, and activation rules;
-- wallet ML-KEM key management, note scanning/decryption, nonce lifecycle, and
-  note-format security review;
+- persistent wallet note-key storage, HD/address integration, scanning
+  performance, nonce lifecycle, and note-format security review;
 - consensus activation and mempool policy;
 - independent audit.
 
