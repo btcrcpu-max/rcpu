@@ -693,6 +693,17 @@ libbitcoin_consensus_a_SOURCES = \
   pq/mldsa65/rounding.c \
   pq/mldsa65/sign.c \
   pq/mldsa65/symmetric-shake.c \
+  pq/mlkem768/cbd.c \
+  pq/mlkem768/indcpa.c \
+  pq/mlkem768/kem.c \
+  pq/mlkem768/mlkem768.cpp \
+  pq/mlkem768/mlkem768.h \
+  pq/mlkem768/ntt.c \
+  pq/mlkem768/poly.c \
+  pq/mlkem768/polyvec.c \
+  pq/mlkem768/reduce.c \
+  pq/mlkem768/symmetric-shake.c \
+  pq/mlkem768/verify.c \
   pq/pqct_signature.cpp \
   pq/pqct_signature.h \
   pubkey.cpp \
