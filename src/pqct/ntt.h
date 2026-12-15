@@ -30,6 +30,22 @@ void Ntt(std::vector<Goldilocks>& values, bool inverse);
 std::vector<Goldilocks> Convolve(const std::vector<Goldilocks>& a,
                                  const std::vector<Goldilocks>& b);
 
+/** Interpolate values on a power-of-two subgroup and return coefficients. */
+std::vector<Goldilocks> Interpolate(const std::vector<Goldilocks>& values);
+
+/**
+ * Evaluate coefficients at `shift * omega^i` for i in [0, domain_size),
+ * where omega is the primitive domain_size-th root of unity. Coefficients
+ * shorter than domain_size are zero-padded.
+ */
+std::vector<Goldilocks> EvaluateOnCoset(const std::vector<Goldilocks>& coefficients,
+                                        size_t domain_size,
+                                        const Goldilocks& shift);
+
+/** Evaluate a polynomial at an arbitrary field point with Horner's rule. */
+Goldilocks EvaluatePolynomial(const std::vector<Goldilocks>& coefficients,
+                              const Goldilocks& x);
+
 } // namespace pqct
 
 #endif // RCPU_PQCT_NTT_H

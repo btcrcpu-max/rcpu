@@ -670,6 +670,8 @@ libbitcoin_consensus_a_SOURCES = \
   pqct/params.h \
   pqct/poseidon2.cpp \
   pqct/poseidon2.h \
+  pqct/stark.cpp \
+  pqct/stark.h \
   pqct/statement.cpp \
   pqct/statement.h \
   pqct/transcript.cpp \

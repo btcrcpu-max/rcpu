@@ -30,6 +30,7 @@ public:
     static constexpr size_t FULL_ROUNDS = 8;
     static constexpr size_t PARTIAL_ROUNDS = 22;
     static constexpr size_t TRACE_STATES = 2 + FULL_ROUNDS + PARTIAL_ROUNDS;
+    static constexpr size_t TRACE_STEPS = TRACE_STATES - 1;
 
     using State = std::array<Goldilocks, WIDTH>;
 
@@ -47,6 +48,15 @@ public:
 
     static void Permute(State& state);
     static Trace PermuteWithTrace(const State& input);
+
+    /**
+     * Apply one trace step:
+     *   step 0: initial MDS linear layer
+     *   step 1..4: initial full rounds
+     *   step 5..26: partial rounds
+     *   step 27..30: terminal full rounds
+     */
+    static State ApplyStep(const State& input, size_t step);
 
     /**
      * Initialize capacity to zero, absorb the four rate words, permute once,

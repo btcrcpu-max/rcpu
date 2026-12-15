@@ -104,4 +104,37 @@ std::vector<Goldilocks> Convolve(const std::vector<Goldilocks>& a,
     return fa;
 }
 
+std::vector<Goldilocks> Interpolate(const std::vector<Goldilocks>& values)
+{
+    std::vector<Goldilocks> coefficients = values;
+    Ntt(coefficients, true);
+    return coefficients;
+}
+
+std::vector<Goldilocks> EvaluateOnCoset(const std::vector<Goldilocks>& coefficients,
+                                        size_t domain_size,
+                                        const Goldilocks& shift)
+{
+    assert(IsPowerOfTwo(domain_size));
+    assert(coefficients.size() <= domain_size);
+    std::vector<Goldilocks> evaluations(domain_size);
+    Goldilocks shift_power = Goldilocks::FromU64(1);
+    for (size_t i = 0; i < coefficients.size(); ++i) {
+        evaluations[i] = coefficients[i] * shift_power;
+        shift_power *= shift;
+    }
+    Ntt(evaluations, false);
+    return evaluations;
+}
+
+Goldilocks EvaluatePolynomial(const std::vector<Goldilocks>& coefficients,
+                              const Goldilocks& x)
+{
+    Goldilocks result = Goldilocks::FromU64(0);
+    for (auto it = coefficients.rbegin(); it != coefficients.rend(); ++it) {
+        result = result * x + *it;
+    }
+    return result;
+}
+
 } // namespace pqct

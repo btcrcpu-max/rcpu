@@ -13,6 +13,9 @@
 
 namespace pqct {
 
+/** Leaf hash used by the FRI L-tree; exposed so the STARK spot checks use the same tree. */
+Hash256 FriLeafHash(const Goldilocks& value);
+
 /**
  * One FRI query opening for one folded layer. `first` is the value at the
  * queried index and `second` is the value at its additive inverse in the

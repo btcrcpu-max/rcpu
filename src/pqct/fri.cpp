@@ -85,6 +85,11 @@ std::vector<size_t> GenerateQueries(Transcript& transcript, size_t domain_size, 
 
 } // namespace
 
+Hash256 FriLeafHash(const Goldilocks& value)
+{
+    return FriLeaf(value);
+}
+
 FriProof FriProve(const std::vector<Goldilocks>& evaluations,
                   size_t degree_bound,
                   size_t num_queries,

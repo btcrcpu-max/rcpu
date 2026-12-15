@@ -133,8 +133,9 @@ The current engine primitives are:
   domain, with Merkle openings for both points of each folding pair.
 
 The FRI prototype is not yet parameterized for production soundness. Its
-parameters (blowup, query count, degree bound) are chosen by the caller, and
-the proof's initial root must be externally bound by the STARK layer.
+parameters (blowup, query count, degree bound) are chosen by the caller. The
+STARK prototype now binds the FRI initial root to its `L` commitment; the
+remaining production work is parameter selection and audit.
 
 SHA-256 is intentionally separate from the in-circuit Poseidon2 hash. Both
 assumptions, plus the collision resistance of the Merkle hash, must be covered
@@ -156,12 +157,20 @@ Proposed columns:
 
 | Group | Columns | Meaning |
 |---|---:|---|
-| Layout | 2 | `is_input`, `is_output` (boolean, mutually exclusive; dummy = neither) |
+| Layout | 2 | `is_input`, `is_output` (public/derived; dummy = neither) |
 | Range | 56 | `bit[0..55]` |
 | Values | 2 | `amount`, `blinding` |
 | Commitment | 4 | public commitment lanes |
 | Balance | 1 | `prefix`, cumulative `sum(inputs) - sum(outputs)` before the row |
 | Hash | 256 | `state[0..31][0..7]`, the 32 Poseidon2 states from section 3 |
+
+The deterministic trace checker in `src/pqct/air.cpp` stores the layout and
+commitment lanes as columns so it can validate the complete row. The STARK
+prover does **not** commit those public values as private trace columns: it
+interpolates them as public polynomials from the statement and the fixed
+layout. The private proof trace contains `amount`, `blinding`, the 56 bits,
+`prefix`, the boundary auxiliary column, and the 256 hash-state columns (316
+columns).
 
 The initial state is derived, not independent: for an active row,
 `state[0] = [DOMAIN, amount, blinding, 1, 0, 0, 0, 0]`. For a dummy row,
@@ -170,10 +179,12 @@ constraints are gated off. The hash columns of dummy rows are unconstrained.
 
 Constraints (all local to a row except `prefix`):
 
-1. Layout selectors are boolean and `is_input * is_output = 0`.
-2. For every row, `amount = sum(bit_j * 2^j)` and every `bit_j` is boolean.
-   For a dummy row the verifier layout also forces `amount = 0`, which makes
-   all bits zero.
+1. The public layout is `0/1` by construction; the deterministic trace checker
+   rejects any selector mismatch or `is_input * is_output != 0`.
+2. For active rows, `amount = sum(bit_j * 2^j)` and every `bit_j` is boolean.
+   The deterministic trace checker also forces dummy rows to zero; the STARK
+   proof gates these constraints by the public active selector, so dummy-row
+   private values are unconstrained and do not contribute to the statement.
 3. For active rows, the state chain from `state[0]` to `state[31]` follows the
    Poseidon2 permutation exactly as implemented in
    `src/pqct/poseidon2.cpp`: initial linear layer, four initial full rounds,
@@ -181,35 +192,77 @@ Constraints (all local to a row except `prefix`):
    7 because of the x^7 S-box.
 4. For active rows, `state[31][0..3]` equals the four public commitment lanes.
 5. For rows `0..T-2`, `prefix[next] = prefix + (is_input - is_output) * amount`.
-   The wrap transition at row `T-1` is masked by a fixed last-row selector; it
-   is not a balance transition. The boundary at row 0 is `prefix = 0`, and the
-   boundary at row `K` is `prefix = fee`. Because the field budget in section 2
-   guarantees no wrap, this is the integer balance equation.
+   The wrap transition at row `T-1` is excluded by the quotient denominator
+   `Z_1`; it is not a balance transition. The boundary at row 0 is `prefix = 0`,
+   and the boundary at row `K` is `prefix = fee`. Because the field budget in
+   section 2 guarantees no wrap, this is the integer balance equation.
 6. Active rows have `is_input + is_output = 1`; dummy rows have both zero.
-   The verifier checks the selector and commitment cells at every row, so the
-   layout and public commitments are not chosen by the prover.
+   The verifier builds these selectors and the commitment lanes as public
+   polynomials from the statement, so the prover does not choose them.
 
-The constraints have maximum degree 7 (8 once gated by the 0/1 active
-selector). The quotient polynomial for a trace of length `T` has degree below
-`7*T`, so the FRI degree bound must cover that, and the trace/quotient
-evaluation domain must include a blowup factor.
+The local constraints have maximum degree 7; multiplying by the public active
+selector polynomial raises the bound to 8 in the trace variables. Thus the
+weighted constraint polynomial `C` has degree below `8*T`, and the quotient
+`D = C / Z_1` has degree below `7*T + 1`. The prototype uses FRI degree bound
+`8*T`, and the trace/quotient evaluation domain must include a blowup factor.
 
 The trace builder and deterministic checker are implemented in
-`src/pqct/air.{h,cpp}`. Engine work still required for this layout:
+`src/pqct/air.{h,cpp}`. The non-private STARK prototype in
+`src/pqct/stark.{h,cpp}` adds explicit constraint evaluation, trace/quotient
+commitments, the boundary auxiliary polynomial, and FRI root binding. Work
+still required for this layout:
 
-- public-selector columns and per-row boundary constraints in the proof
-  verifier;
-- converting the trace checker into explicit constraint-polynomial evaluation
-  on a coset and division by the trace vanishing polynomial;
-- trace/quotient commitment;
-- binding the FRI initial root to the trace and quotient commitment roots;
-- zero-knowledge randomization of the trace and quotient openings, so FRI
-  query openings do not reveal the private amounts and blindings;
-- selecting and documenting production FRI parameters.
+- zero-knowledge randomization of the trace, boundary, and quotient openings,
+  so spot checks and FRI queries do not reveal the private amounts and
+  blindings;
+- production parameter selection and independent audit;
+- proof/wire serialization;
+- performance optimization of the wide-row layout (316 private columns).
 
 The wide-row width is a prototype choice. If proving time or proof size become
 the bottleneck, the hash states can be split across rows later without
 changing the statement or the commitment format.
+
+### 4.2 Prototype STARK protocol (not zero-knowledge)
+
+`src/pqct/stark.{h,cpp}` implements a prototype proof for the AIR in section
+4.1. The current proof is deliberately **not zero-knowledge**; it is an engine
+validation milestone, not a private transaction proof.
+
+The prover uses:
+
+- private trace columns: `amount`, `blinding`, 56 bits, `prefix`, the boundary
+  auxiliary column, and the 32x8 Poseidon2 state columns (316 columns total);
+- public selector and commitment polynomials built from the transaction
+  statement and the fixed layout;
+- trace length `T = TraceLength(K)` and evaluation coset `7 * H_M` with
+  `M = 64*T`;
+- the boundary auxiliary column `B(x) = (prefix(x) - I(x)) / Q(x)`, where `I`
+  interpolates the expected prefix values at rows 0 and `K`, and
+  `Q(x) = (x - 1)(x - x_K)`;
+- a weighted combination of 318 AIR constraints and its quotient
+  `D(x) = C(x) / Z_1(x)`, where
+  `Z_1(x) = (x^T - 1) / (x - x_last)`;
+- a random linear combination `L` of the 316 trace columns and `D`, a Merkle
+  commitment to `L`, and FRI with degree bound `8*T`, domain `64*T`, and 44
+  queries;
+- 64 spot checks at transcript-derived coset positions.
+
+The verifier recomputes the transcript, samples constraint weights, `L`
+coefficients, and spot positions, opens the trace/quotient/L Merkle paths,
+checks the boundary relation, the quotient relation at spot positions, the
+`L` linear-combination consistency, and the FRI proof. The FRI initial root is
+bound to the `L` root in the STARK transcript.
+
+The proof is **not yet** suitable for wallet use: the spot openings expose all
+316 trace columns at sampled coset points. In particular, for small traces the
+64 sampled points can exceed the trace degree and allow full reconstruction of
+the amount/blinding trace. Zero-knowledge randomization is a required
+follow-up before any privacy claim.
+
+The current constants (extension factor 64, degree factor 8, 44 FRI queries,
+64 spot checks) are prototype parameters and have not been independently
+audited. The proof is not yet serialized for the wire format.
 
 ## 5. Transaction and signature binding (planned)
 
@@ -263,7 +316,8 @@ that is documented as such.
 
 ## 8. Current implementation status
 
-The current prototype implements only the isolated cryptographic foundation:
+The current prototype implements the isolated cryptographic foundation plus a
+non-zero-knowledge STARK proof over the draft AIR:
 
 - `src/pqct/params.h`: field, commitment, amount/fee, and count budget.
 - `src/pqct/goldilocks.{h,cpp}`: portable Goldilocks arithmetic.
@@ -282,17 +336,20 @@ The current prototype implements only the isolated cryptographic foundation:
   counter separation.
 - `src/pqct/fri.{h,cpp}`: fold-by-two FRI low-degree-test prototype with
   Merkle query openings and a final constant layer.
-- `src/test/pqct_tests.cpp` and `src/test/pqct_stark_tests.cpp`: field,
-  permutation KAT, commitment, NTT, Merkle, transcript, and FRI tests.
+- `src/pqct/stark.{h,cpp}`: non-zero-knowledge STARK proof prototype over the
+  draft AIR, including coset evaluation, quotient/boundary commitments, spot
+  checks, and FRI integration.
+- `src/test/pqct_tests.cpp`, `src/test/pqct_stark_tests.cpp`,
+  `src/test/pqct_air_tests.cpp`, and `src/test/pqct_stark_proof_tests.cpp`:
+  field, permutation KAT, commitment, NTT, Merkle, transcript, FRI, AIR, and
+  end-to-end STARK proof tests.
 
 Not yet implemented:
 
-- STARK AIR and proof serialization;
-- binding the FRI initial root to the STARK trace and quotient commitments;
-- zero-knowledge randomization (the current FRI prototype is only a low-degree
-  test, not a private proof);
-- the explicit AIR constraint-polynomial implementation (the draft wide-row
-  trace builder/checker is in section 4.1 and `src/pqct/air.{h,cpp}`);
+- proof serialization for the wire format;
+- zero-knowledge randomization (the current STARK is a non-private proof
+  prototype);
+- production parameter selection, performance work, and independent audit;
 - v4 transaction serialization and validation;
 - ML-DSA sighash/proof binding and chain ID;
 - ML-KEM note encryption and wallet scanning;
@@ -300,8 +357,9 @@ Not yet implemented:
 - independent audit.
 
 The implementation is deliberately not wired into transaction validation,
-policy, wallet, or consensus. Compiling and passing the unit tests is the exit
-condition for this milestone; it is not a claim that PQ CT is usable.
+policy, wallet, or consensus. The current milestone exit condition is a
+passing end-to-end non-private STARK proof test; it is not a claim that PQ CT
+is usable or private.
 
 ## 9. References
 

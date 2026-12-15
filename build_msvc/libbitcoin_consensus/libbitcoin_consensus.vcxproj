@@ -22,6 +22,7 @@
     <ClCompile Include="..\..\src\pqct\merkle.cpp" />
     <ClCompile Include="..\..\src\pqct\ntt.cpp" />
     <ClCompile Include="..\..\src\pqct\poseidon2.cpp" />
+    <ClCompile Include="..\..\src\pqct\stark.cpp" />
     <ClCompile Include="..\..\src\pqct\statement.cpp" />
     <ClCompile Include="..\..\src\pqct\transcript.cpp" />
     <ClCompile Include="..\..\src\pubkey.cpp" />

@@ -3,6 +3,8 @@
 
 #include <pqct/poseidon2.h>
 
+#include <cassert>
+
 namespace pqct {
 namespace {
 
@@ -134,38 +136,43 @@ void InternalLinearLayer(std::array<Goldilocks, Poseidon2::WIDTH>& state)
 
 } // namespace
 
+Poseidon2::State Poseidon2::ApplyStep(const State& input, size_t step)
+{
+    assert(step < TRACE_STEPS);
+    State state = input;
+    if (step == 0) {
+        MdsLightPermutation(state);
+        return state;
+    }
+    if (step <= FULL_ROUNDS / 2) {
+        const auto& round = RC_INITIAL[step - 1];
+        for (size_t i = 0; i < WIDTH; ++i) {
+            AddRoundConstantAndSbox(state[i], Goldilocks::FromU64(round[i]));
+        }
+        MdsLightPermutation(state);
+        return state;
+    }
+    if (step < FULL_ROUNDS / 2 + 1 + PARTIAL_ROUNDS) {
+        const uint64_t round_constant = RC_INTERNAL[step - (FULL_ROUNDS / 2 + 1)];
+        AddRoundConstantAndSbox(state[0], Goldilocks::FromU64(round_constant));
+        InternalLinearLayer(state);
+        return state;
+    }
+    const auto& round = RC_FINAL[step - (FULL_ROUNDS / 2 + 1 + PARTIAL_ROUNDS)];
+    for (size_t i = 0; i < WIDTH; ++i) {
+        AddRoundConstantAndSbox(state[i], Goldilocks::FromU64(round[i]));
+    }
+    MdsLightPermutation(state);
+    return state;
+}
+
 Poseidon2::Trace Poseidon2::PermuteWithTrace(const State& input)
 {
     Trace trace;
-    State state = input;
-    trace.states[0] = state;
-
-    MdsLightPermutation(state);
-    trace.states[1] = state;
-
-    size_t index = 2;
-    for (const auto& round : RC_INITIAL) {
-        for (size_t i = 0; i < WIDTH; ++i) {
-            AddRoundConstantAndSbox(state[i], Goldilocks::FromU64(round[i]));
-        }
-        MdsLightPermutation(state);
-        trace.states[index++] = state;
+    trace.states[0] = input;
+    for (size_t step = 0; step < TRACE_STEPS; ++step) {
+        trace.states[step + 1] = ApplyStep(trace.states[step], step);
     }
-
-    for (const uint64_t round_constant : RC_INTERNAL) {
-        AddRoundConstantAndSbox(state[0], Goldilocks::FromU64(round_constant));
-        InternalLinearLayer(state);
-        trace.states[index++] = state;
-    }
-
-    for (const auto& round : RC_FINAL) {
-        for (size_t i = 0; i < WIDTH; ++i) {
-            AddRoundConstantAndSbox(state[i], Goldilocks::FromU64(round[i]));
-        }
-        MdsLightPermutation(state);
-        trace.states[index++] = state;
-    }
-
     return trace;
 }
 
