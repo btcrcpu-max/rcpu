@@ -14,15 +14,14 @@ bool CheckTransaction(const CTransaction& tx, TxValidationState& state)
 {
     // Basic checks that don't depend on any context
 
-    // RCPU: consensus version whitelist. Serialization treats nVersion >=
-    // CT_VERSION as the confidential (CT) wire format, but consensus
-    // validation only handles nVersion == CT_VERSION (VerifyAmounts) and the
-    // legacy plaintext versions. Without this whitelist, a v4+ transaction
-    // would be deserialized as CT yet validated as legacy, allowing an
-    // arbitrary-value commitment output to bypass VerifyAmounts and enter the
-    // UTXO set (unlimited mint). Reject anything outside [1, CT_VERSION] at
-    // the consensus layer; this is a tightening rule (soft-fork compatible:
-    // no historical block carries nVersion > 3).
+    // RCPU: consensus version whitelist. The wire format now recognizes a v4
+    // PQ CT wrapper, but consensus validation only handles nVersion ==
+    // CT_VERSION (VerifyAmounts) and the legacy plaintext versions. Without
+    // this whitelist, a v4 transaction could reach legacy accounting with its
+    // payload ignored, allowing an arbitrary-value value/commitment to bypass
+    // VerifyAmounts and enter the UTXO set (unlimited mint). Reject anything
+    // outside [1, CT_VERSION] at the consensus layer until a full v4
+    // validation/activation path exists; no historical block carries v4.
     if (tx.nVersion < 1 || tx.nVersion > CT_VERSION) {
         return state.Invalid(TxValidationResult::TX_CONSENSUS, "bad-txns-version",
             strprintf("transaction version %d not allowed", tx.nVersion));

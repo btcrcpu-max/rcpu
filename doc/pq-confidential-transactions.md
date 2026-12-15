@@ -7,7 +7,9 @@ ML-DSA signature binding helpers, an ML-KEM-768 primitive wrapper, an isolated
 AEAD note format, an isolated v2 address/script format, an isolated
 note-key/scanning primitive, an in-memory wallet key bundle, a wallet-side
 spend builder, an in-memory UTXO-set prototype, and a block-body validation
-prototype exist. No consensus activation height, `CTransaction` integration,
+prototype exist. A provisional `CTransaction` v4 wrapper now carries a
+serialized `PQCTTX02` payload, but `CheckTransaction` still rejects v4; no
+consensus activation height, final field-level `CTransaction` integration,
 persistent wallet key/address integration, or production privacy claim is
 enabled by this milestone.
 
@@ -391,15 +393,23 @@ wire format contains:
 The transaction codec enforces the 50-input/50-output limits, signature
 lengths of 0 or 3309 bytes, public-key lengths of 0 or 1952 bytes,
 script/note/proof size limits, canonical commitment decoding, and exact-length
-decoding. It is deliberately not yet the
-`CTransaction` wire format: this prototype is not consensus-active, does not
-bind input commitments inside the transaction itself, and still needs the
-transaction/signature helper wired into the RCPU `CTransaction` validation path.
-The standalone prototype validator in `src/pqct/tx_validation.{h,cpp}` does call
-the proof and ML-DSA helpers; it is described below. Output scripts have a v2
+decoding. A provisional `CTransaction` v4 wrapper carries the serialized
+`PQCTTX02` payload in a `vchPqct` vector; `CheckTransaction` still rejects v4,
+so it is not consensus-active. This opaque wrapper is not the final field-level
+v4 layout, and the transaction still does not bind input commitments inside
+itself. The standalone prototype validator in
+`src/pqct/tx_validation.{h,cpp}` does call the proof and ML-DSA helpers; it is
+described below. Output scripts have a v2
 PQ CT address format; note ciphertexts have a v1 ML-KEM/AEAD format described
 in section 6, but persistent wallet key management and RCPU wallet integration
 are not wired.
+
+In `primitives/transaction.h`, v4 serializes as
+`nVersion(4) || vchPqct || nLockTime`, with empty `vin`/`vout`; legacy and CT
+v1-v3 serialization is unchanged. `CheckTransaction` rejects `nVersion > 3`
+until a v4 validation and activation path exists. The `vchPqct` payload is part
+of the transaction hash; this is a prototype wrapper, not a final witness
+design.
 
 `src/pqct/address.{h,cpp}` defines the v2 receive address and output script. An
 address carries a SHA-256 hash of the ML-DSA-65 spending public key and the
@@ -571,6 +581,8 @@ masked, candidate zero-knowledge STARK proof over the draft AIR:
   validation/application, and prototype transaction IDs.
 - `src/pqct/block.{h,cpp}`: ordered block-body validation with atomic UTXO
   application.
+- `src/primitives/transaction.{h,cpp}`: provisional `CTransaction` v4 opaque
+  PQ CT wrapper; consensus still rejects v4 in `CheckTransaction`.
 - `src/pqct/tx_builder.{h,cpp}`: wallet-side transaction builder that creates
   output commitments/notes, proves the STARK, and signs inputs.
 - `src/pqct/wallet_key.{h,cpp}`: in-memory ML-DSA/ML-KEM wallet key bundle and
@@ -591,11 +603,12 @@ masked, candidate zero-knowledge STARK proof over the draft AIR:
   `src/test/pqct_transaction_tests.cpp`, `src/test/pqct_tx_validation_tests.cpp`,
   `src/test/pq_mlkem_tests.cpp`, `src/test/pqct_note_tests.cpp`,
   `src/test/pqct_wallet_tests.cpp`, `src/test/pqct_address_tests.cpp`,
-  `src/test/pqct_builder_tests.cpp`, and
+  `src/test/pqct_builder_tests.cpp`, `src/test/pqct_primitives_tests.cpp`, and
   `src/test/pqct_stark_proof_tests.cpp`: field, permutation KAT, commitment,
   NTT, Merkle, transcript, FRI, AIR, context binding, ML-DSA signature
-  binding, transaction codec, standalone transaction validation, in-memory
-  UTXO application, block-body validation, wallet-side transaction building,
+  binding, transaction codec, `CTransaction` v4 wrapper serialization and
+  rejection, standalone transaction validation, in-memory UTXO application,
+  block-body validation, wallet-side transaction building,
   wallet key generation, ML-KEM round-trip/tamper, AEAD note encryption,
   script-prefiltered note scanning, address/script encoding, and end-to-end
   STARK proof tests.
@@ -606,9 +619,9 @@ Not yet implemented:
   construction;
 - production parameter selection, proof-size reduction/aggregation, and
   performance work;
-- wiring the standalone v4 transaction/validator/UTXO/block/wallet-builder
-  prototype into `CTransaction`, the real UTXO database, block headers,
-  coinbase/rewards, mempool/consensus, and activation rules;
+- replacing the opaque `CTransaction` v4 wrapper with the final field-level
+  layout and implementing its consensus validation/activation, real UTXO
+  database, block headers, coinbase/rewards, and mempool rules;
 - persistent/encrypted wallet key storage, HD/address integration, compact
   address encoding, scanning with large key sets, nonce lifecycle, and
   note/address-format security review;

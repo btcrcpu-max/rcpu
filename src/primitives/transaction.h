@@ -68,6 +68,11 @@ public:
 // RCPU: transaction version marking confidential-transactions (CT) serialization.
 static constexpr int32_t CT_VERSION = 3;
 
+// RCPU: provisional v4 wrapper for the isolated PQ CT transaction prototype.
+// The payload is a serialized pqct::PqctTransaction. Consensus validation
+// still rejects v4 until the activation path is implemented.
+static constexpr int32_t PQCT_VERSION = 4;
+
 /**
  * Serialization modes are now passed explicitly to CTxIn/CTxOut
  * (de)serialization instead of being read from hidden thread-local state.
@@ -349,6 +354,14 @@ static constexpr TransactionSerParams TX_NO_WITNESS{.allow_witness = false};
  * - if (flags & 1):
  *   - CScriptWitness scriptWitness; (deserialized into CTxIn)
  * - uint32_t nLockTime
+ *
+ * Provisional PQ CT v4 wrapper:
+ * - int32_t nVersion = 4
+ * - std::vector<unsigned char> vchPqct (serialized PQCTTX02 transaction)
+ * - uint32_t nLockTime
+ *
+ * The wrapped payload is currently opaque to CTransaction and v4 is rejected
+ * by consensus validation until the activation path is implemented.
  */
 template<typename Stream, typename TxType>
 void UnserializeTransaction(TxType& tx, Stream& s, const TransactionSerParams& params)
@@ -356,6 +369,15 @@ void UnserializeTransaction(TxType& tx, Stream& s, const TransactionSerParams& p
     const bool fAllowWitness = params.allow_witness;
 
     s >> tx.nVersion;
+    if (tx.nVersion == PQCT_VERSION) {
+        tx.vin.clear();
+        tx.vout.clear();
+        s >> tx.vchPqct;
+        s >> tx.nLockTime;
+        return;
+    }
+    tx.vchPqct.clear();
+
     // Single decision point: the transaction version selects the serialization
     // mode for every input and output below.
     const bool fCT = tx.nVersion == CT_VERSION;
@@ -400,6 +422,11 @@ void SerializeTransaction(const TxType& tx, Stream& s, const TransactionSerParam
 
     const bool fCT = tx.nVersion == CT_VERSION;
     s << tx.nVersion;
+    if (tx.nVersion == PQCT_VERSION) {
+        s << tx.vchPqct;
+        s << tx.nLockTime;
+        return;
+    }
     unsigned char flags = 0;
     // Consistency check
     if (fAllowWitness) {
@@ -452,6 +479,7 @@ public:
     const std::vector<CTxOut> vout;
     const int32_t nVersion;
     const uint32_t nLockTime;
+    const std::vector<unsigned char> vchPqct; //!< Serialized PQ CT payload for v4
 
 private:
     /** Memory only. */
@@ -482,7 +510,7 @@ public:
     CTransaction(deserialize_type, ParamsStream<TransactionSerParams,Stream>& s) : CTransaction(CMutableTransaction(deserialize, s)) {}
 
     bool IsNull() const {
-        return vin.empty() && vout.empty();
+        return vin.empty() && vout.empty() && vchPqct.empty();
     }
 
     const Txid& GetHash() const LIFETIMEBOUND { return hash; }
@@ -528,6 +556,7 @@ struct CMutableTransaction
     std::vector<CTxOut> vout;
     int32_t nVersion;
     uint32_t nLockTime;
+    std::vector<unsigned char> vchPqct; //!< Serialized PQ CT payload for v4
 
     explicit CMutableTransaction();
     explicit CMutableTransaction(const CTransaction& tx);
