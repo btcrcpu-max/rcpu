@@ -8,14 +8,16 @@
 #include <pqct/note_key.h>
 
 #include <cstddef>
+#include <string>
 #include <vector>
 
 namespace pqct {
 
 /**
- * Prototype in-memory wallet key bundle: ML-DSA spending key, ML-KEM note key,
- * and the derived v2 receive address. Persistence and wallet integration are
- * not implemented.
+ * Prototype wallet key bundle: ML-DSA spending key, ML-KEM note key, and the
+ * derived v2 receive address. The bundle can be serialized, but the serialized
+ * form is plaintext and must be encrypted before persistent storage; wallet DB
+ * integration is not implemented.
  */
 struct PqctWalletKey {
     std::vector<unsigned char> spend_public_key;  // ML-DSA-65
@@ -26,6 +28,19 @@ struct PqctWalletKey {
 
 bool GeneratePqctWalletKey(PqctWalletKey& key);
 bool IsValidPqctWalletKey(const PqctWalletKey& key);
+
+/**
+ * Checked plaintext serialization: magic, version, fixed-size key/address
+ * fields, and a SHA-256 checksum. The result contains secret key material and
+ * must not be written to disk without encryption.
+ */
+bool SerializePqctWalletKey(const PqctWalletKey& key,
+                            std::vector<unsigned char>& out,
+                            std::string* error = nullptr);
+bool DeserializePqctWalletKey(const unsigned char* data,
+                              size_t len,
+                              PqctWalletKey& key,
+                              std::string* error = nullptr);
 
 } // namespace pqct
 

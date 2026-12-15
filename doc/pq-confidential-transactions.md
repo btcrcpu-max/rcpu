@@ -5,8 +5,8 @@ candidate zero-knowledge STARK proof, standalone proof serialization, a
 standalone v4 transaction wire prototype and validator, transaction-context/
 ML-DSA signature binding helpers, an ML-KEM-768 primitive wrapper, an isolated
 AEAD note format, an isolated v2 address/script format, an isolated
-note-key/scanning primitive, an in-memory wallet key bundle, a wallet-side
-spend builder, an in-memory UTXO-set prototype, and a block-body validation
+note-key/scanning primitive, a serializable but unencrypted wallet key bundle,
+a wallet-side spend builder, an in-memory UTXO-set prototype, and a block-body validation
 prototype exist. A provisional `CTransaction` v4 wrapper now carries a
 serialized `PQCTTX02` payload, with wrap/parse/validate, in-memory UTXO,
 wallet-scan, and atomic transaction-set adapters, but `CheckTransaction` still
@@ -480,10 +480,12 @@ must supply a fresh proof seed, independent output blinds, and unique output
 nonces. The builder is not connected to a persistent wallet or
 `CTransaction` yet.
 
-`src/pqct/wallet_key.{h,cpp}` adds an in-memory `PqctWalletKey` containing an
-ML-DSA-65 spending key pair, an ML-KEM-768 note key pair, and the derived v2
-receive address. `GeneratePqctWalletKey` and validation are implemented; the
-secret material is not persisted or encrypted by this module.
+`src/pqct/wallet_key.{h,cpp}` adds a `PqctWalletKey` containing an ML-DSA-65
+spending key pair, an ML-KEM-768 note key pair, and the derived v2 receive
+address. `GeneratePqctWalletKey` and validation are implemented. A checked
+plaintext serialization (`PQCTWKEY`, 10,866 bytes) is also implemented; it
+contains secret key material, so persistent storage must encrypt it first.
+Wallet DB integration is still missing.
 
 The ML-DSA signature is verified natively per input. Aggregating STARK proofs
 does not aggregate ML-DSA verification; that cost remains linear in the number
@@ -605,8 +607,8 @@ masked, candidate zero-knowledge STARK proof over the draft AIR:
   wallet prototype.
 - `src/pqct/tx_builder.{h,cpp}`: wallet-side transaction builder that creates
   output commitments/notes, proves the STARK, and signs inputs.
-- `src/pqct/wallet_key.{h,cpp}`: in-memory ML-DSA/ML-KEM wallet key bundle and
-  derived v2 receive address.
+- `src/pqct/wallet_key.{h,cpp}`: ML-DSA/ML-KEM wallet key bundle, derived v2
+  receive address, and checked plaintext serialization.
 - `src/pq/pqct_signature.{h,cpp}`: ML-DSA-65 sign/verify helpers for the
   per-input PQ CT signature message.
 - `src/pq/mlkem768`: vendored PQClean ML-KEM-768 plus the RCPU keygen,
@@ -631,7 +633,7 @@ masked, candidate zero-knowledge STARK proof over the draft AIR:
   atomic v4 transaction-set application, and rejection, standalone transaction
   validation, in-memory UTXO application,
   block-body validation, wallet-side transaction building,
-  wallet key generation, ML-KEM round-trip/tamper, AEAD note encryption,
+  wallet key generation/serialization, ML-KEM round-trip/tamper, AEAD note encryption,
   script-prefiltered note scanning, address/script encoding, and end-to-end
   STARK proof tests.
 

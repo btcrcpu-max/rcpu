@@ -189,6 +189,50 @@ BOOST_AUTO_TEST_CASE(scan_ctransaction_v4_outputs)
     BOOST_CHECK(!error.empty());
 }
 
+BOOST_AUTO_TEST_CASE(wallet_key_bundle_serialization_roundtrip)
+{
+    pqct::PqctWalletKey key;
+    BOOST_REQUIRE(pqct::GeneratePqctWalletKey(key));
+    std::string error;
+    std::vector<unsigned char> blob;
+    BOOST_REQUIRE(pqct::SerializePqctWalletKey(key, blob, &error));
+    BOOST_CHECK(error.empty());
+    BOOST_CHECK_EQUAL(blob.size(), 10866U);
+
+    pqct::PqctWalletKey parsed;
+    BOOST_REQUIRE(pqct::DeserializePqctWalletKey(blob.data(), blob.size(), parsed, &error));
+    BOOST_CHECK(error.empty());
+    BOOST_CHECK(parsed.spend_public_key == key.spend_public_key);
+    BOOST_CHECK(parsed.spend_secret_key == key.spend_secret_key);
+    BOOST_CHECK(parsed.note_key.public_key == key.note_key.public_key);
+    BOOST_CHECK(parsed.note_key.secret_key == key.note_key.secret_key);
+    BOOST_CHECK(parsed.address.spend_key_hash == key.address.spend_key_hash);
+    BOOST_CHECK(parsed.address.note_public_key == key.address.note_public_key);
+    BOOST_CHECK(pqct::IsValidPqctWalletKey(parsed));
+
+    auto tampered = blob;
+    tampered[100] ^= 0x01;
+    BOOST_CHECK(!pqct::DeserializePqctWalletKey(
+        tampered.data(), tampered.size(), parsed, &error));
+    BOOST_CHECK(!error.empty());
+
+    auto bad_version = blob;
+    bad_version[8] = 2;
+    BOOST_CHECK(!pqct::DeserializePqctWalletKey(
+        bad_version.data(), bad_version.size(), parsed, &error));
+
+    auto truncated = blob;
+    truncated.pop_back();
+    BOOST_CHECK(!pqct::DeserializePqctWalletKey(
+        truncated.data(), truncated.size(), parsed, &error));
+
+    auto invalid = key;
+    invalid.spend_public_key[0] ^= 0x01;
+    std::vector<unsigned char> rejected;
+    BOOST_CHECK(!pqct::SerializePqctWalletKey(invalid, rejected, &error));
+    BOOST_CHECK(!error.empty());
+}
+
 BOOST_AUTO_TEST_CASE(wallet_key_bundle_generation_and_validation)
 {
     pqct::PqctWalletKey key;
