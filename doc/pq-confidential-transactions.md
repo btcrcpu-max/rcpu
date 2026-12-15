@@ -283,11 +283,16 @@ The current STARK is not zero-knowledge. The planned masking approach is:
 - check whether the quotient needs its own randomizer or whether the trace
   masks already provide sufficient hiding under the chosen degree budget;
 - use fresh randomness for every proof and treat the randomizer lifecycle as
-  part of the wallet/prover security model.
+  part of the wallet/prover security model;
+- account for the fact that the prototype exposes all 316 columns at 64
+  sampled points: the mask degree and padded trace length must make those
+  openings insufficient to interpolate the masked trace and recover the
+  witness. A minimum padded trace length larger than the spot-check count, or
+  a different hiding strategy, is required.
 
 This is a design sketch, not an audited zero-knowledge construction. The
-masking degree, FRI parameters, and prover randomness must be fixed and
-reviewed before a privacy claim.
+masking degree, trace-length floor, FRI parameters, and prover randomness must
+be fixed and reviewed before a privacy claim.
 
 ## 5. Transaction and signature binding (planned)
 
