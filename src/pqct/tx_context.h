@@ -32,8 +32,8 @@ struct PqctInputRef {
 
 /**
  * A prototype PQ CT output. The script is opaque until the wallet/output
- * format is fixed; the note is expected to become the ML-KEM-protected amount
- * and blinding payload.
+ * format is fixed; the note can hold the v1 ML-KEM/AEAD note ciphertext from
+ * note.h.
  */
 struct PqctTxOutput {
     Commitment commitment{};

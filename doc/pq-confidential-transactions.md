@@ -3,9 +3,10 @@
 Status: **research prototype**. The isolated cryptographic foundation, a masked
 candidate zero-knowledge STARK proof, standalone proof serialization, a
 standalone v4 transaction wire prototype, transaction-context/ML-DSA signature
-binding helpers, and an ML-KEM-768 primitive wrapper exist. No consensus
-activation height, `CTransaction` integration, wallet support, note encryption,
-or production privacy claim is enabled by this milestone.
+binding helpers, an ML-KEM-768 primitive wrapper, and an isolated AEAD note
+format exist. No consensus activation height, `CTransaction` integration,
+wallet key management/scanning, or production privacy claim is enabled by this
+milestone.
 
 ## 1. Why this exists
 
@@ -386,8 +387,8 @@ commitment decoding, and exact-length decoding. It is deliberately not yet the
 `CTransaction` wire format: this prototype is not consensus-active, does not
 bind input commitments inside the transaction itself, and still needs the
 transaction/signature helper wired into the RCPU validation path. Output
-scripts and note ciphertexts are still opaque formats; ML-KEM note encryption
-is not implemented.
+scripts are still opaque; note ciphertexts have a v1 ML-KEM/AEAD format
+described in section 6, but wallet key management and scanning are not wired.
 
 The ML-DSA signature is verified natively per input. Aggregating STARK proofs
 does not aggregate ML-DSA verification; that cost remains linear in the number
@@ -406,12 +407,36 @@ PQClean under `src/pq/mlkem768` with wrappers for key generation,
 encapsulation, and decapsulation, plus size/tamper tests. The shared FIPS202
 and randombytes implementations come from the existing ML-DSA-65 tree.
 
-The AEAD note format, key derivation, output commitment binding, wallet key
-management, and output scanning are not implemented yet. The `PqctTxOutput`
-note field is an opaque placeholder. A future note format must bind the
-encrypted payload to the output commitment and/or transaction context, must
-use a fresh nonce, and must be authenticated. ML-KEM-768 has not been audited
-for production use; PQ CT remains a prototype.
+`src/pqct/note.{h,cpp}` implements the v1 note format:
+
+- the encrypted payload is an 8-byte canonical amount followed by an 8-byte
+  canonical blinding; the amount must be below `2^56`;
+- the recipient key is an ML-KEM-768 public key; encapsulation produces a
+  1088-byte ciphertext and a 32-byte shared secret;
+- the AEAD key is
+  `SHA256("RCPU-PQCT-NOTE-KEY-v1" || shared_secret || commitment || kem_ct)`;
+- the AEAD AAD is
+  `"RCPU-PQCT-NOTE-AAD-v1" || version || commitment`;
+- the payload is encrypted with ChaCha20-Poly1305 using a caller-supplied
+  12-byte nonce;
+- the wire note is
+  `version(1) || kem_ct(1088) || nonce(12) || aead_payload+tag(32)`, for 1133
+  bytes total;
+- decryption checks version and length, decapsulates, authenticates the AEAD,
+  rejects non-canonical or out-of-range payloads, and re-derives the output
+  commitment before returning the note.
+
+The note is bound to the output commitment through both key derivation and
+AAD; transaction-level binding comes from the STARK context digest, which
+includes the output commitment, script, and note bytes. Tests cover round trip,
+wrong ML-KEM key, wrong commitment, fresh KEM ciphertext with the same nonce,
+oversized amount/nonce, and tampering of each note region.
+
+Still missing: wallet ML-KEM key management, note scanning/decryption over an
+output set, nonce lifecycle, output script format, and a security audit of the
+note format. The note encryption is bound to the output commitment, not
+directly to a chain ID or transaction context. ML-KEM-768 and the note format
+are not production-audited; PQ CT remains a prototype.
 
 ## 7. Activation and rollout constraints
 
@@ -423,7 +448,7 @@ for production use; PQ CT remains a prototype.
 - Start on regtest with deterministic vectors, then testnet; mainnet height is
   set only after review.
 - Do not claim "post-quantum privacy" for the wallet until both the STARK and
-  the note-delivery encryption are post-quantum.
+  the note-delivery construction are independently audited.
 
 ## 8. Current implementation status
 
@@ -461,13 +486,16 @@ masked, candidate zero-knowledge STARK proof over the draft AIR:
   per-input PQ CT signature message.
 - `src/pq/mlkem768`: vendored PQClean ML-KEM-768 plus the RCPU keygen,
   encapsulate, and decapsulate wrapper.
+- `src/pqct/note.{h,cpp}`: ML-KEM-768 + ChaCha20-Poly1305 v1 note encryption,
+  decryption, commitment binding, and payload validation.
 - `src/test/pqct_tests.cpp`, `src/test/pqct_stark_tests.cpp`,
   `src/test/pqct_air_tests.cpp`, `src/test/pqct_context_tests.cpp`,
-  `src/test/pqct_transaction_tests.cpp`, `src/test/pq_mlkem_tests.cpp`, and
+  `src/test/pqct_transaction_tests.cpp`, `src/test/pq_mlkem_tests.cpp`,
+  `src/test/pqct_note_tests.cpp`, and
   `src/test/pqct_stark_proof_tests.cpp`: field, permutation KAT, commitment,
   NTT, Merkle, transcript, FRI, AIR, context binding, ML-DSA signature
-  binding, transaction codec, ML-KEM round-trip/tamper, and end-to-end STARK
-  proof tests.
+  binding, transaction codec, ML-KEM round-trip/tamper, AEAD note encryption,
+  and end-to-end STARK proof tests.
 
 Not yet implemented:
 
@@ -480,8 +508,8 @@ Not yet implemented:
 - v4 transaction serialization and validation;
 - wiring the standalone v4 prototype and ML-DSA helpers into `CTransaction`,
   script validation, mempool/consensus, and activation rules;
-- AEAD note encryption using the ML-KEM wrapper, plus wallet key
-  management/scanning;
+- wallet ML-KEM key management, note scanning/decryption, nonce lifecycle, and
+  note-format security review;
 - consensus activation and mempool policy;
 - independent audit.
 

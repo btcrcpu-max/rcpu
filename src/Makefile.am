@@ -665,6 +665,8 @@ libbitcoin_consensus_a_SOURCES = \
   pqct/goldilocks.h \
   pqct/merkle.cpp \
   pqct/merkle.h \
+  pqct/note.cpp \
+  pqct/note.h \
   pqct/ntt.cpp \
   pqct/ntt.h \
   pqct/params.h \
