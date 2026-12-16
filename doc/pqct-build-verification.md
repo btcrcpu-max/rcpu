@@ -249,3 +249,16 @@ cases (`build-msys2/src/pqct-v204-full.log`). The full MSYS2 build succeeded
 (`build-msys2/build-v204.log`). The generated `build-msys2/src/Makefile` lists
 the shared header in `BITCOIN_CORE_H`; a local `make dist` attempt stopped
 earlier on an unrelated missing `src/secp256k1/src/bench_generator.c`.
+
+## Follow-up: v2.0.5 PQ CT policy and release gates
+
+v2.0.5 adds exact STARK parameter fences, derived OP_CHECKPQCSIG shard
+constants, explicit v4 standardness, a bounded four-transaction oversized-v4
+orphan budget, PQCT/PQ suites in the release gate, and sweepct remaining-block
+output.
+
+`orphanage_tests`, `pq_keyfile_tests` and the PQCT suites passed 78 cases
+(`build-msys2/src/pqct-v205.log`), and `tx_verify_tests`/`txvalidation_tests`/
+`validation_tests` passed 26 cases (`build-msys2/src/tx-validation-v205.log`).
+The full MSYS2 build succeeded (`build-msys2/build-v205.log`). H-1 and H-2
+remain open accepted research risks.

@@ -33,6 +33,12 @@ shared ACL header is included in `make dist`; and the token-user buffer uses an
 explicitly aligned storage type. The accepted STARK/FRI residual risk and the
 read-path TOCTOU/mandatory-label notes remain unchanged.
 
+v2.0.5 follow-up (2026-12-16): exact STARK parameter fences, a self-contained
+v4 standardness branch, a bounded four-transaction oversized-v4 orphan budget,
+PQCT/PQ suites in the release gate, and sweepct remaining-block reporting were
+added. H-1 (proof cost/economics) and H-2 (formal FRI/ZK proof) remain open
+accepted research risks; v2.0.5 does not claim to close them.
+
 ## Artifacts reviewed
 
 - `src/pqct/` proof system, commitment, transaction, address, note and wallet

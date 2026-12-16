@@ -54,16 +54,16 @@ the current proof to stay within the protocol limit.
   and of peer validation work.
 - The 3,000,000-weight v4 standardness limit is a prototype policy choice, not a
   production economic limit. A fee-market/relay analysis is still needed.
-- `TxOrphanage::AddTx` still applies the ordinary 400,000-weight orphan limit.
-  Large v4 transactions whose parent is not yet known are dropped as orphans and
-  must be rebroadcast; this is a relay-robustness limitation, not a consensus
-  failure.
+- `TxOrphanage` now admits up to four oversized v4 orphans (each up to the v4
+  standard weight) while retaining the ordinary 400,000-weight limit for other
+  orphans. Excess or larger v4 orphans still must be rebroadcast; this remains
+  a bounded relay-robustness trade-off, not a consensus rule.
 - The peer proof budget is a byte-based proxy for verification cost. The v4
   STARK verification cost must be measured when parameters or the proof format
   change; 32 KiB/s is not derived from a measured v4 per-byte cost.
-- The v4 standard-weight branch skips the ordinary transaction-size check, so
-  any future change to the proof serialization or standardness branch must be
-  reviewed together with block and package limits.
+- The v4 standard-weight branch now checks input/output counts, proof size,
+  input witness shape, output shape and weight explicitly. Ordinary dust,
+  data-carrier and sigop rules remain inapplicable to v4 note outputs.
 
 ## Economic note
 
@@ -95,3 +95,8 @@ Project decision (2026-12-16): the project owner accepted the current
 DoS review gap as an internal residual risk. This acceptance is not a
 production DoS/economic review and does not cover the other open audit
 findings.
+
+v2.0.5 follow-up (2026-12-16): v4 standardness now explicitly checks the full
+v4 envelope and the orphan pool admits a small bounded number of oversized v4
+orphans. The proof-cost/economic H-1 finding remains open; it requires target
+hardware measurement and a proof-size/aggregation decision.

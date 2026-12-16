@@ -124,6 +124,7 @@ coinbase is rejected. Subsidy schedule is not a privacy feature
 | Single-asset blinds | `BlindTransaction` balances one asset | Multi-asset CT is out of scope. |
 | RandomX | PoW, not CT | Custom patch vs upstream v1.2.1 must stay documented in the RandomX build scripts; swapping vanilla RandomX forks the chain. |
 | Dual-algo (bit-30: Etchash) | PoW, not CT | After `nDualAlgoActivationHeight` (21,000 mainnet) bit-30 headers are verified with Etchash (ECIP-1099 light); each algorithm has an independent ASERT instance. The version bit is ignored before activation. Pools must take `etchash_epoch` / `etchash_seed_hash` from `getblocktemplate` and must not recompute the epoch from an assumed height. |
+| PQClean ML-DSA-65 / ML-KEM-768 CLEAN | Vendored at commit `0586a824fc0d49df0b6b6e9179d8d15d06d0974f` (see `src/pq/*/README.md`) | The portable CLEAN implementations are not advertised as constant-time. Local timing/cache side channels against signing or decapsulation on a shared host are outside this threat model; verification uses public data. Replacing the provider is not part of a patch release. |
 
 ## 6. Node / p2p (non-CT)
 

@@ -125,3 +125,8 @@ Project decision (2026-12-16): the project owner accepted the current ~130-bit
 point-check heuristic and the absence of a formal FRI soundness/ZK proof as an
 internal residual risk. This acceptance is not a formal proof or an independent
 audit and does not cover the remaining open audit findings.
+
+v2.0.5 follow-up (2026-12-16): exact-value static assertions now pin the
+extension factor, FRI degree factor, query count, minimum trace length and mask
+degree. A retune must update those assertions and this review deliberately; the
+formal FRI soundness/ZK proof (H-2) remains open.
