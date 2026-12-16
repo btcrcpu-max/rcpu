@@ -39,6 +39,10 @@ PQCT/PQ suites in the release gate, and sweepct remaining-block reporting were
 added. H-1 (proof cost/economics) and H-2 (formal FRI/ZK proof) remain open
 accepted research risks; v2.0.5 does not claim to close them.
 
+v2.0.6 follow-up (2026-12-16): oversized v4 orphan slots are now capped at one
+per peer as well as four globally, and `orphanage_tests` is part of the CI and
+release-gate suite lists. H-1/H-2 remain open.
+
 ## Artifacts reviewed
 
 - `src/pqct/` proof system, commitment, transaction, address, note and wallet

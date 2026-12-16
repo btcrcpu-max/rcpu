@@ -178,6 +178,8 @@ The current tree has:
 - 2 wallet-load, 3 wallet-crypto, and 10 DB tests passing;
 - `pq_keyfile_tests` passing for v2/v1 key-file encryption, legacy 200K
   compatibility, and tamper detection;
+- `orphanage_tests` passing, including the global and per-peer oversized-v4
+  orphan caps;
 - 10 ML-DSA PQ spend/activation tests passing (two existing test issues were
   corrected);
 - 90 affected legacy transaction/CT/coinbase/blind tests passing;

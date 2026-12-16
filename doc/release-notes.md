@@ -3,6 +3,7 @@
 RCPU Core release notes live in [doc/release-notes/](release-notes/) and
 `doc/release-notes-v*.md` for recent top-level release notes:
 
+- [v2.0.6](release-notes-v2.0.6.md) — Orphan relay fairness: oversized PQ CT v4 orphan slots are capped per peer and globally, orphanage tests are in CI/release gates, and build evidence links; H-1/H-2 formal/economic risks remain open.
 - [v2.0.5](release-notes-v2.0.5.md) — PQ CT hardening and release gates: exact STARK parameter fences, v4 self-contained standardness and bounded v4 orphan budget, PQCT/PQ suites in the release gate, sweepct remaining-block output; H-1/H-2 formal/economic risks remain open.
 - [v2.0.4](release-notes-v2.0.4.md) — Key-file write-path hardening: Windows private DACLs are applied to the temp file before atomic rename, failure cleans up the temp file, and the shared ACL header is included in source releases; no consensus change.
 - [v2.0.3](release-notes-v2.0.3.md) — PQ wallet key-file hardening: `pq_keyfile` PBKDF2 raised to 600,000 with legacy 200,000 compatibility, shared Windows ACL whitelist/private-DACL handling across PQ and PQCT key files; no consensus change.

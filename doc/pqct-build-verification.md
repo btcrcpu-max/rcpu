@@ -262,3 +262,23 @@ output.
 `validation_tests` passed 26 cases (`build-msys2/src/tx-validation-v205.log`).
 The full MSYS2 build succeeded (`build-msys2/build-v205.log`). H-1 and H-2
 remain open accepted research risks.
+
+Verified v2.0.5 run links:
+
+- Release GUI: https://github.com/btcrcpu-max/rcpu/actions/runs/49834104982
+- Release Full: https://github.com/btcrcpu-max/rcpu/actions/runs/49834105136
+- Post-release main CI (including the stale Microsoft apt-source fix):
+  https://github.com/btcrcpu-max/rcpu/actions/runs/49841216302
+
+The v2.0.5 tag's own CI run failed in `Install dependencies` on an external
+Microsoft apt repository; the release jobs and the subsequent main CI run
+passed.
+
+## Follow-up: v2.0.6 oversized-v4 orphan fairness
+
+v2.0.6 limits oversized PQ CT v4 orphans to four globally and one per peer,
+and adds `orphanage_tests` to the CI and release consensus-gate suite lists.
+
+`orphanage_tests`, `pq_keyfile_tests` and the PQCT suites passed 78 cases
+(`build-msys2/src/pqct-v206.log`). The full MSYS2 build succeeded
+(`build-msys2/build-v206.log`). H-1/H-2 remain open.
