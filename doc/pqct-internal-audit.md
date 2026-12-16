@@ -86,15 +86,17 @@ code.
    still absent. The project owner explicitly accepted this as an internal
    residual risk on 2026-12-16; this is not a formal proof or an independent
    audit, and the acceptance does not cover the other open findings.
-2. **High — Proof size and verification economics are not production-ready.**
-   The current `PQCTSTK3` proof is 320,916 bytes. The internal review in
+2. **High — Proof size and verification economics are not production-ready
+   (accepted internal residual risk, 2026-12-16).** The current `PQCTSTK3`
+   proof is 320,916 bytes. The internal review in
    [pqct-proof-size-dos-review.md](pqct-proof-size-dos-review.md) found and
    fixed a P2P proof-budget defect that rejected every full v4 proof (the
    256 KiB burst was below the 320,916-byte proof; the burst is now
    `MAX_PQCT_PROOF_BYTES`). Standardness, block weight, mempool policy, orphan
-   handling, verification cost and fee economics remain prototype choices and
-   still need a production DoS/economic review; proof aggregation is not
-   implemented.
+   handling, verification cost and fee economics remain prototype choices;
+   proof aggregation is not implemented. The project owner explicitly accepted
+   this as an internal residual risk on 2026-12-16; this is not a production
+   DoS/economic review and does not cover the other open findings.
 3. **Medium — Wallet transaction/scanning coverage is incomplete.** Basic
    receive note scanning/balance and `sendpqct` build/sign/broadcast are
    implemented and an end-to-end mempool broadcast test now passes. A full

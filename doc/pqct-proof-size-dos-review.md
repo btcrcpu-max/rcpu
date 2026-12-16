@@ -89,3 +89,9 @@ economics, not just a constant fee.
 No proof-size/DoS high finding is closed by this review alone. The P2P budget
 defect is fixed and covered by the protocol-limit assertion; the economic and
 aggregation risk remains explicitly open.
+
+Project decision (2026-12-16): the project owner accepted the current
+320,916-byte proof, the absence of aggregation, and the remaining economic/
+DoS review gap as an internal residual risk. This acceptance is not a
+production DoS/economic review and does not cover the other open audit
+findings.

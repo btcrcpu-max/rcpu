@@ -714,7 +714,8 @@ Not yet implemented:
   heuristic and masking review were accepted internally as a residual risk on
   2026-12-16;
 - production parameter selection, proof-size reduction/aggregation, and
-  performance work;
+  performance work; the current 320,916-byte proof and remaining DoS/economic
+  review were accepted internally as a residual risk on 2026-12-16;
 - functional tests across activation boundaries, reorgs, and network upgrade
   paths, plus a clean release-level `make check` baseline;
 - functional send/receive network tests, wallet backup/restore, HD/address
