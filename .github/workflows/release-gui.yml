@@ -1,5 +1,11 @@
 name: Release GUI (AppImage)
 
+# Serialize with release-full.yml for the same ref so both workflows update one
+# release record instead of racing to create duplicate releases.
+concurrency:
+  group: release-${{ github.repository }}-${{ github.ref }}
+  cancel-in-progress: false
+
 # Trigger on any tag starting with v (e.g. v1.0.0, v1.0.1, etc.)
 on:
   push:

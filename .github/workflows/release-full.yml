@@ -1,5 +1,11 @@
 name: Release Full (Linux + Windows)
 
+# Serialize with release-gui.yml for the same ref so both workflows update one
+# release record instead of racing to create duplicate releases.
+concurrency:
+  group: release-${{ github.repository }}-${{ github.ref }}
+  cancel-in-progress: false
+
 on:
   push:
     tags:
