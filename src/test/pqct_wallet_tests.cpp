@@ -1,6 +1,8 @@
 // Copyright (c) 2026 The RCPU developers
 // Distributed under the MIT software license.
 
+#include <crypto/common.h>
+#include <crypto/hmac_sha512.h>
 #include <pq/mldsa65/mldsa65.h>
 #include <pqct/address.h>
 #include <pqct/ctransaction_adapter.h>
@@ -14,8 +16,10 @@
 
 #include <boost/test/unit_test.hpp>
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
+#include <cstring>
 #include <filesystem>
 #include <vector>
 
@@ -28,6 +32,48 @@ std::vector<unsigned char> MakeNonce(uint32_t index)
         nonce[i] = static_cast<unsigned char>((index >> (8 * i)) & 0xFF);
     }
     return nonce;
+}
+
+std::vector<unsigned char> MakeLegacyWalletKeyFile(
+    const pqct::PqctWalletKey& key,
+    Span<const unsigned char> password,
+    Span<const unsigned char> salt,
+    Span<const unsigned char> nonce)
+{
+    constexpr uint32_t iterations = pqct::PQCT_WALLET_KEY_FILE_LEGACY_ITERATIONS;
+    std::array<unsigned char, 64> u{};
+    std::array<unsigned char, 64> t{};
+    const std::array<unsigned char, 4> block_be{0x00, 0x00, 0x00, 0x01};
+    CHMAC_SHA512 first(password.data(), password.size());
+    first.Write(salt.data(), salt.size());
+    first.Write(block_be.data(), block_be.size());
+    first.Finalize(u.data());
+    t = u;
+    for (uint32_t i = 1; i < iterations; ++i) {
+        CHMAC_SHA512 hmac(password.data(), password.size());
+        hmac.Write(u.data(), u.size());
+        hmac.Finalize(u.data());
+        for (size_t j = 0; j < t.size(); ++j) {
+            t[j] ^= u[j];
+        }
+    }
+
+    std::array<unsigned char, 32> file_key{};
+    std::copy(t.begin(), t.begin() + file_key.size(), file_key.begin());
+    std::vector<unsigned char> sealed;
+    BOOST_REQUIRE(pqct::SealPqctWalletKey(key, file_key, nonce, sealed));
+
+    const std::array<unsigned char, 8> magic{'P', 'Q', 'C', 'T', 'W', 'K', 'F', 'L'};
+    std::vector<unsigned char> file;
+    file.insert(file.end(), magic.begin(), magic.end());
+    file.push_back(1); // version
+    file.push_back(1); // PBKDF2-HMAC-SHA512
+    unsigned char encoded_iterations[4];
+    WriteLE32(encoded_iterations, iterations);
+    file.insert(file.end(), encoded_iterations, encoded_iterations + 4);
+    file.insert(file.end(), salt.begin(), salt.end());
+    file.insert(file.end(), sealed.begin(), sealed.end());
+    return file;
 }
 
 std::vector<unsigned char> MakeScript(const pqct::PqctNoteKey& note_key)
@@ -335,6 +381,7 @@ BOOST_AUTO_TEST_CASE(wallet_key_file_password_roundtrip)
         Span<const unsigned char>{nonce.data(), nonce.size()},
         file, &error));
     BOOST_CHECK_EQUAL(file.size(), 10933U);
+    BOOST_CHECK_EQUAL(ReadLE32(file.data() + 10), pqct::PQCT_WALLET_KEY_FILE_ITERATIONS);
 
     pqct::PqctWalletKey decrypted;
     BOOST_REQUIRE(pqct::DecryptPqctWalletKeyFile(
@@ -390,6 +437,39 @@ BOOST_AUTO_TEST_CASE(wallet_key_file_password_roundtrip)
         Span<const unsigned char>{short_salt.data(), short_salt.size()},
         Span<const unsigned char>{nonce.data(), nonce.size()},
         file, &error));
+}
+
+BOOST_AUTO_TEST_CASE(wallet_key_file_legacy_200k_compatibility)
+{
+    pqct::PqctWalletKey key;
+    BOOST_REQUIRE(pqct::GeneratePqctWalletKey(key));
+    std::vector<unsigned char> password = {'l', 'e', 'g', 'a', 'c', 'y'};
+    std::array<unsigned char, 16> salt{};
+    std::array<unsigned char, 12> nonce{};
+    for (size_t i = 0; i < salt.size(); ++i) {
+        salt[i] = static_cast<unsigned char>(i + 7);
+    }
+    for (size_t i = 0; i < nonce.size(); ++i) {
+        nonce[i] = static_cast<unsigned char>(i + 13);
+    }
+
+    const std::vector<unsigned char> legacy = MakeLegacyWalletKeyFile(
+        key,
+        Span<const unsigned char>{password.data(), password.size()},
+        Span<const unsigned char>{salt.data(), salt.size()},
+        Span<const unsigned char>{nonce.data(), nonce.size()});
+    BOOST_CHECK_EQUAL(legacy.size(), 10933U);
+    BOOST_CHECK_EQUAL(ReadLE32(legacy.data() + 10),
+                      pqct::PQCT_WALLET_KEY_FILE_LEGACY_ITERATIONS);
+
+    pqct::PqctWalletKey decrypted;
+    std::string error;
+    BOOST_REQUIRE(pqct::DecryptPqctWalletKeyFile(
+        Span<const unsigned char>{legacy.data(), legacy.size()},
+        Span<const unsigned char>{password.data(), password.size()},
+        decrypted, &error));
+    BOOST_CHECK(decrypted.spend_public_key == key.spend_public_key);
+    BOOST_CHECK(decrypted.note_key.public_key == key.note_key.public_key);
 }
 
 BOOST_AUTO_TEST_CASE(wallet_key_file_write_and_read)

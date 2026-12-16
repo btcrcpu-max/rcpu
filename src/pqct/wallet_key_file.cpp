@@ -10,6 +10,7 @@
 #include <atomic>
 #include <array>
 #include <cerrno>
+#include <cstddef>
 #include <cstring>
 #include <fstream>
 #include <random>
@@ -18,8 +19,10 @@
 #include <vector>
 
 #ifdef _WIN32
+#include <aclapi.h>
 #include <fcntl.h>
 #include <io.h>
+#include <sddl.h>
 #include <sys/stat.h>
 #include <windows.h>
 #else
@@ -51,9 +54,10 @@ void SetError(std::string* error, const char* message)
 
 bool DeriveFileKey(Span<const unsigned char> password,
                    const unsigned char* salt,
+                   uint32_t iterations,
                    std::array<unsigned char, 32>& key)
 {
-    if (password.empty()) {
+    if (password.empty() || iterations == 0) {
         return false;
     }
     unsigned char u[CHMAC_SHA512::OUTPUT_SIZE];
@@ -66,7 +70,7 @@ bool DeriveFileKey(Span<const unsigned char> password,
         hmac.Finalize(u);
     }
     std::memcpy(t, u, sizeof(t));
-    for (uint32_t i = 1; i < PQCT_WALLET_KEY_FILE_ITERATIONS; ++i) {
+    for (uint32_t i = 1; i < iterations; ++i) {
         CHMAC_SHA512 hmac(password.data(), password.size());
         hmac.Write(u, sizeof(u));
         hmac.Finalize(u);
@@ -79,6 +83,69 @@ bool DeriveFileKey(Span<const unsigned char> password,
     memory_cleanse(t, sizeof(t));
     return true;
 }
+
+#ifdef _WIN32
+bool CheckWindowsPrivateAcl(const std::string& path, std::string& error)
+{
+    PACL dacl = nullptr;
+    PSECURITY_DESCRIPTOR descriptor = nullptr;
+    const DWORD status = GetNamedSecurityInfoA(
+        path.c_str(), SE_FILE_OBJECT, DACL_SECURITY_INFORMATION,
+        nullptr, nullptr, &dacl, nullptr, &descriptor);
+    if (status != ERROR_SUCCESS || dacl == nullptr) {
+        if (descriptor != nullptr) LocalFree(descriptor);
+        error = "cannot read PQ CT wallet key file ACL";
+        return false;
+    }
+
+    bool private_ok = true;
+    ACL_SIZE_INFORMATION acl_info{};
+    if (!GetAclInformation(dacl, &acl_info, sizeof(acl_info), AclSizeInformation)) {
+        private_ok = false;
+    } else {
+        for (DWORD i = 0; i < acl_info.AceCount && private_ok; ++i) {
+            void* raw_ace = nullptr;
+            if (!GetAce(dacl, i, &raw_ace)) {
+                private_ok = false;
+                break;
+            }
+            const auto* header = static_cast<const ACE_HEADER*>(raw_ace);
+            if (header->AceType != ACCESS_ALLOWED_ACE_TYPE &&
+                header->AceType != ACCESS_ALLOWED_OBJECT_ACE_TYPE) {
+                continue;
+            }
+            PSID sid = nullptr;
+            if (header->AceType == ACCESS_ALLOWED_ACE_TYPE) {
+                sid = reinterpret_cast<PSID>(
+                    &static_cast<ACCESS_ALLOWED_ACE*>(raw_ace)->SidStart);
+            } else {
+                sid = reinterpret_cast<PSID>(
+                    reinterpret_cast<unsigned char*>(raw_ace) +
+                    offsetof(ACCESS_ALLOWED_OBJECT_ACE, SidStart));
+            }
+            LPSTR sid_text = nullptr;
+            if (sid == nullptr || !ConvertSidToStringSidA(sid, &sid_text)) {
+                private_ok = false;
+                break;
+            }
+            const std::string sid_string(sid_text);
+            LocalFree(sid_text);
+            if (sid_string == "S-1-1-0" ||   // Everyone
+                sid_string == "S-1-5-32-545" || // BUILTIN\Users
+                sid_string == "S-1-5-11" ||  // Authenticated Users
+                sid_string == "S-1-5-4") {   // INTERACTIVE
+                private_ok = false;
+            }
+        }
+    }
+    LocalFree(descriptor);
+    if (!private_ok) {
+        error = "PQ CT wallet key file ACL is too open; restrict it to the owning user";
+        return false;
+    }
+    return true;
+}
+#endif
 
 bool ReadFile(const std::string& path,
               std::vector<unsigned char>& content,
@@ -126,6 +193,9 @@ bool ReadFile(const std::string& path,
     close(fd);
     return true;
 #else
+    if (!CheckWindowsPrivateAcl(path, error)) {
+        return false;
+    }
     const DWORD attributes = GetFileAttributesA(path.c_str());
     if (attributes == INVALID_FILE_ATTRIBUTES || (attributes & FILE_ATTRIBUTE_DIRECTORY)) {
         error = "PQ CT wallet key file is not a regular file";
@@ -266,7 +336,8 @@ bool EncryptPqctWalletKeyFile(const PqctWalletKey& key,
     }
 
     std::array<unsigned char, 32> file_key{};
-    if (!DeriveFileKey(password, salt.data(), file_key)) {
+    if (!DeriveFileKey(password, salt.data(), PQCT_WALLET_KEY_FILE_ITERATIONS,
+                       file_key)) {
         SetError(error, "PQ CT wallet key derivation failed");
         return false;
     }
@@ -331,14 +402,16 @@ bool DecryptPqctWalletKeyFile(Span<const unsigned char> data,
         return false;
     }
     const unsigned char* header_iterations = data.data() + sizeof(WALLET_KEY_FILE_MAGIC) + 2;
-    if (ReadLE32(header_iterations) != PQCT_WALLET_KEY_FILE_ITERATIONS) {
+    const uint32_t iterations = ReadLE32(header_iterations);
+    if (iterations != PQCT_WALLET_KEY_FILE_ITERATIONS &&
+        iterations != PQCT_WALLET_KEY_FILE_LEGACY_ITERATIONS) {
         SetError(error, "unsupported PQ CT wallet key file iteration count");
         return false;
     }
     const unsigned char* salt = data.data() + sizeof(WALLET_KEY_FILE_MAGIC) + 6;
 
     std::array<unsigned char, 32> file_key{};
-    if (!DeriveFileKey(password, salt, file_key)) {
+    if (!DeriveFileKey(password, salt, iterations, file_key)) {
         SetError(error, "PQ CT wallet key derivation failed");
         return false;
     }
