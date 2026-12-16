@@ -30,9 +30,11 @@ struct PQKeyFile {
 bool PQAddressForKey(const std::vector<unsigned char>& pubkey, std::string& address, std::string& error);
 
 /**
- * Write an encrypted PQ key file (AES-256-CBC + HMAC-SHA256, PBKDF2-HMAC-SHA512).
- * The MAC authenticates version, iterations, pubkey, address, salt, IV and
- * ciphertext. The secret key must never be printed to stdout or passed via argv.
+ * Write an encrypted PQ key file (AES-256-CBC + HMAC-SHA256, PBKDF2-HMAC-SHA512)
+ * with 600,000 iterations by default. Decryption also accepts the legacy
+ * 200,000-iteration files. The MAC authenticates version, iterations, pubkey,
+ * address, salt, IV and ciphertext. The secret key must never be printed to
+ * stdout or passed via argv.
  */
 bool WritePQKeyFile(const std::string& path, const PQKeyFile& key, const SecureString& password, std::string& error);
 

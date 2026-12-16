@@ -14,6 +14,7 @@
 #include <support/allocators/secure.h>
 #include <support/cleanse.h>
 #include <util/strencodings.h>
+#include <util/windows_keyfile_acl.h>
 
 extern "C" {
 #include <pq/mldsa65/api.h>
@@ -47,7 +48,8 @@ namespace {
 
 constexpr int KEYFILE_VERSION{2};
 constexpr int LEGACY_KEYFILE_VERSION{1};
-constexpr int KDF_ITERATIONS{200000};
+constexpr uint32_t KDF_ITERATIONS{600000};
+constexpr uint32_t LEGACY_KDF_ITERATIONS{200000};
 constexpr size_t SALT_SIZE{16};
 constexpr size_t SECRET_KEY_SIZE{4032};
 constexpr size_t MAC_SIZE{32};
@@ -90,7 +92,7 @@ void AppendField(CHMAC_SHA256& hmac, const std::string& data)
 }
 
 bool DeriveKeys(const SecureString& password, const std::vector<unsigned char>& salt,
-                std::vector<unsigned char>& derived)
+                uint32_t iterations, std::vector<unsigned char>& derived)
 {
     // PBKDF2-HMAC-SHA512, 64-byte output. Implemented with the in-tree HMAC so
     // the standalone PQ tool does not need an OpenSSL link dependency.
@@ -112,7 +114,7 @@ bool DeriveKeys(const SecureString& password, const std::vector<unsigned char>& 
         hmac.Finalize(u);
     }
     std::memcpy(t, u, sizeof(t));
-    for (int i = 1; i < KDF_ITERATIONS; ++i) {
+    for (uint32_t i = 1; i < iterations; ++i) {
         CHMAC_SHA512 hmac(reinterpret_cast<const unsigned char*>(password.data()), password.size());
         hmac.Write(u, sizeof(u));
         hmac.Finalize(u);
@@ -255,6 +257,9 @@ bool ReadFile(const std::string& path, std::string& content, std::string& error)
     content = std::move(data);
     return true;
 #else
+    if (!util::CheckWindowsPrivateAcl(path, error)) {
+        return false;
+    }
     // Windows has no fstat() equivalent here, but GetFileAttributes rejects
     // named pipes and other non-disk objects before ifstream could block on
     // them. Regular files are still read through ifstream.
@@ -378,10 +383,14 @@ bool PQAddressForKey(const std::vector<unsigned char>& pubkey, std::string& addr
 }
 
 bool WriteInternal(const std::string& path, const PQKeyFile& key, const SecureString& password,
-                   int file_version, std::string& error)
+                   int file_version, uint32_t iterations, std::string& error)
 {
     if (file_version != KEYFILE_VERSION && file_version != LEGACY_KEYFILE_VERSION) {
         error = "unsupported PQ key file version";
+        return false;
+    }
+    if (iterations != KDF_ITERATIONS && iterations != LEGACY_KDF_ITERATIONS) {
+        error = "unsupported PQ key file iteration count";
         return false;
     }
     if (key.pubkey.size() != MLDSA65_PUBKEY_SIZE || key.seckey.size() != SECRET_KEY_SIZE) {
@@ -406,7 +415,7 @@ bool WriteInternal(const std::string& path, const PQKeyFile& key, const SecureSt
 
     std::vector<unsigned char> derived;
     CleanseGuard derived_guard{derived};
-    DeriveKeys(password, salt, derived);
+    DeriveKeys(password, salt, iterations, derived);
     std::vector<unsigned char> enc_key(derived.begin(), derived.begin() + 32);
     std::vector<unsigned char> mac_key(derived.begin() + 32, derived.end());
     CleanseGuard enc_guard{enc_key};
@@ -425,7 +434,7 @@ bool WriteInternal(const std::string& path, const PQKeyFile& key, const SecureSt
     if (file_version == LEGACY_KEYFILE_VERSION) {
         ComputeLegacyMac(mac_key, salt, iv, ciphertext, mac);
     } else {
-        ComputeMac(mac_key, file_version, KDF_ITERATIONS, key.pubkey, derived_address,
+        ComputeMac(mac_key, file_version, iterations, key.pubkey, derived_address,
                    salt, iv, ciphertext, mac);
     }
 
@@ -434,23 +443,28 @@ bool WriteInternal(const std::string& path, const PQKeyFile& key, const SecureSt
     obj.pushKV("address", derived_address);
     obj.pushKV("pubkey", HexStr(key.pubkey));
     obj.pushKV("kdf", "pbkdf2-hmac-sha512");
-    obj.pushKV("iterations", KDF_ITERATIONS);
+    obj.pushKV("iterations", iterations);
     obj.pushKV("salt", HexStr(salt));
     obj.pushKV("iv", HexStr(iv));
     obj.pushKV("ciphertext", HexStr(ciphertext));
     obj.pushKV("mac", HexStr(Span<const unsigned char>{mac, MAC_SIZE}));
 
-    return WriteAtomic(path, obj.write() + "\n", error);
+    if (!WriteAtomic(path, obj.write() + "\n", error)) return false;
+#ifdef _WIN32
+    return util::SetWindowsPrivateAcl(path, error);
+#else
+    return true;
+#endif
 }
 
 bool WritePQKeyFile(const std::string& path, const PQKeyFile& key, const SecureString& password, std::string& error)
 {
-    return WriteInternal(path, key, password, KEYFILE_VERSION, error);
+    return WriteInternal(path, key, password, KEYFILE_VERSION, KDF_ITERATIONS, error);
 }
 
 bool WriteLegacyPQKeyFileForTest(const std::string& path, const PQKeyFile& key, const SecureString& password, std::string& error)
 {
-    return WriteInternal(path, key, password, LEGACY_KEYFILE_VERSION, error);
+    return WriteInternal(path, key, password, LEGACY_KEYFILE_VERSION, LEGACY_KDF_ITERATIONS, error);
 }
 
 bool ReadPQKeyFile(const std::string& path, const SecureString& password, PQKeyFile& key, std::string& error)
@@ -473,11 +487,17 @@ bool ReadPQKeyFile(const std::string& path, const SecureString& password, PQKeyF
         return false;
     }
     const bool legacy_format = file_version == LEGACY_KEYFILE_VERSION;
-    if (!obj.exists("iterations") || !obj["iterations"].isNum() ||
-        obj["iterations"].getInt<int>() != KDF_ITERATIONS) {
+    if (!obj.exists("iterations") || !obj["iterations"].isNum()) {
         error = "PQ key file has unsupported KDF parameters";
         return false;
     }
+    const int iterations_int = obj["iterations"].getInt<int>();
+    if (iterations_int != static_cast<int>(KDF_ITERATIONS) &&
+        iterations_int != static_cast<int>(LEGACY_KDF_ITERATIONS)) {
+        error = "PQ key file has unsupported KDF parameters";
+        return false;
+    }
+    const uint32_t iterations = static_cast<uint32_t>(iterations_int);
     if (!obj.exists("address") || !obj["address"].isStr()) {
         error = "PQ key file is missing address";
         return false;
@@ -501,7 +521,7 @@ bool ReadPQKeyFile(const std::string& path, const SecureString& password, PQKeyF
 
     std::vector<unsigned char> derived;
     CleanseGuard derived_guard{derived};
-    DeriveKeys(password, salt, derived);
+    DeriveKeys(password, salt, iterations, derived);
     std::vector<unsigned char> enc_key(derived.begin(), derived.begin() + 32);
     std::vector<unsigned char> mac_key(derived.begin() + 32, derived.end());
     CleanseGuard enc_guard{enc_key};
@@ -511,7 +531,7 @@ bool ReadPQKeyFile(const std::string& path, const SecureString& password, PQKeyF
     if (legacy_format) {
         ComputeLegacyMac(mac_key, salt, iv, ciphertext, mac);
     } else {
-        ComputeMac(mac_key, file_version, KDF_ITERATIONS, pubkey, address,
+        ComputeMac(mac_key, file_version, iterations, pubkey, address,
                    salt, iv, ciphertext, mac);
     }
     const std::vector<unsigned char> computed_mac(mac, mac + MAC_SIZE);

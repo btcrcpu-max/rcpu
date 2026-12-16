@@ -43,9 +43,10 @@ bool DecryptPqctWalletKeyFile(Span<const unsigned char> data,
 /**
  * Write/read the password-protected body to a file. Writes use a temporary
  * sibling, fsync (where supported), and atomic replace; POSIX readers reject
- * files with group/other permission bits set. Windows readers reject DACL
- * entries that grant access to Everyone, BUILTIN\Users, Authenticated Users,
- * or INTERACTIVE; the key file should still be stored in a private directory.
+ * files with group/other permission bits set. Windows writes set a protected
+ * DACL for the current user, SYSTEM and Administrators; Windows readers accept
+ * only those SIDs plus the file owner and reject object/callback allow ACEs.
+ * The key file should still be stored in a private directory.
  */
 bool WritePqctWalletKeyFile(const std::string& path,
                             const PqctWalletKey& key,

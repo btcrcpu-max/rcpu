@@ -98,6 +98,7 @@ BOOST_AUTO_TEST_CASE(encrypt_decrypt_and_tamper_detection)
         BOOST_REQUIRE_MESSAGE(pq::ReadPQKeyFile(path.string(), password, legacy, error), error);
         BOOST_CHECK(legacy.legacy_format);
         BOOST_CHECK(legacy.seckey == key.seckey);
+        BOOST_CHECK(ReadFile(path).find("\"iterations\":200000") != std::string::npos);
 
         // Legacy -> v2 rewrite: the library half of `rekey`. The rewritten
         // file must be v2, readable with the new password only, and keep the
@@ -155,7 +156,7 @@ BOOST_AUTO_TEST_CASE(encrypt_decrypt_and_tamper_detection)
     // A changed iteration count must fail.
     {
         std::string tampered = original;
-        BOOST_REQUIRE(ReplaceOnce(tampered, "\"iterations\":200000", "\"iterations\":1"));
+        BOOST_REQUIRE(ReplaceOnce(tampered, "\"iterations\":600000", "\"iterations\":1"));
         WriteFile(path, tampered);
         pq::PQKeyFile bad;
         BOOST_CHECK(!pq::ReadPQKeyFile(path.string(), password, bad, error));

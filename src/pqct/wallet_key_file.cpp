@@ -6,6 +6,7 @@
 #include <crypto/common.h>
 #include <crypto/hmac_sha512.h>
 #include <support/cleanse.h>
+#include <util/windows_keyfile_acl.h>
 
 #include <atomic>
 #include <array>
@@ -19,10 +20,8 @@
 #include <vector>
 
 #ifdef _WIN32
-#include <aclapi.h>
 #include <fcntl.h>
 #include <io.h>
-#include <sddl.h>
 #include <sys/stat.h>
 #include <windows.h>
 #else
@@ -84,69 +83,6 @@ bool DeriveFileKey(Span<const unsigned char> password,
     return true;
 }
 
-#ifdef _WIN32
-bool CheckWindowsPrivateAcl(const std::string& path, std::string& error)
-{
-    PACL dacl = nullptr;
-    PSECURITY_DESCRIPTOR descriptor = nullptr;
-    const DWORD status = GetNamedSecurityInfoA(
-        path.c_str(), SE_FILE_OBJECT, DACL_SECURITY_INFORMATION,
-        nullptr, nullptr, &dacl, nullptr, &descriptor);
-    if (status != ERROR_SUCCESS || dacl == nullptr) {
-        if (descriptor != nullptr) LocalFree(descriptor);
-        error = "cannot read PQ CT wallet key file ACL";
-        return false;
-    }
-
-    bool private_ok = true;
-    ACL_SIZE_INFORMATION acl_info{};
-    if (!GetAclInformation(dacl, &acl_info, sizeof(acl_info), AclSizeInformation)) {
-        private_ok = false;
-    } else {
-        for (DWORD i = 0; i < acl_info.AceCount && private_ok; ++i) {
-            void* raw_ace = nullptr;
-            if (!GetAce(dacl, i, &raw_ace)) {
-                private_ok = false;
-                break;
-            }
-            const auto* header = static_cast<const ACE_HEADER*>(raw_ace);
-            if (header->AceType != ACCESS_ALLOWED_ACE_TYPE &&
-                header->AceType != ACCESS_ALLOWED_OBJECT_ACE_TYPE) {
-                continue;
-            }
-            PSID sid = nullptr;
-            if (header->AceType == ACCESS_ALLOWED_ACE_TYPE) {
-                sid = reinterpret_cast<PSID>(
-                    &static_cast<ACCESS_ALLOWED_ACE*>(raw_ace)->SidStart);
-            } else {
-                sid = reinterpret_cast<PSID>(
-                    reinterpret_cast<unsigned char*>(raw_ace) +
-                    offsetof(ACCESS_ALLOWED_OBJECT_ACE, SidStart));
-            }
-            LPSTR sid_text = nullptr;
-            if (sid == nullptr || !ConvertSidToStringSidA(sid, &sid_text)) {
-                private_ok = false;
-                break;
-            }
-            const std::string sid_string(sid_text);
-            LocalFree(sid_text);
-            if (sid_string == "S-1-1-0" ||   // Everyone
-                sid_string == "S-1-5-32-545" || // BUILTIN\Users
-                sid_string == "S-1-5-11" ||  // Authenticated Users
-                sid_string == "S-1-5-4") {   // INTERACTIVE
-                private_ok = false;
-            }
-        }
-    }
-    LocalFree(descriptor);
-    if (!private_ok) {
-        error = "PQ CT wallet key file ACL is too open; restrict it to the owning user";
-        return false;
-    }
-    return true;
-}
-#endif
-
 bool ReadFile(const std::string& path,
               std::vector<unsigned char>& content,
               std::string& error)
@@ -193,7 +129,7 @@ bool ReadFile(const std::string& path,
     close(fd);
     return true;
 #else
-    if (!CheckWindowsPrivateAcl(path, error)) {
+    if (!util::CheckWindowsPrivateAcl(path, error)) {
         return false;
     }
     const DWORD attributes = GetFileAttributesA(path.c_str());
@@ -444,7 +380,14 @@ bool WritePqctWalletKeyFile(const std::string& path,
     }
     std::string local_error;
     std::string& write_error = (error != nullptr) ? *error : local_error;
-    return WriteAtomic(path, body, write_error);
+    if (!WriteAtomic(path, body, write_error)) {
+        return false;
+    }
+#ifdef _WIN32
+    return util::SetWindowsPrivateAcl(path, write_error);
+#else
+    return true;
+#endif
 }
 
 bool ReadPqctWalletKeyFile(const std::string& path,
