@@ -1,7 +1,9 @@
 # PQ migration: ML-DSA audit scope and activation gates
 
-Status: audit scope for the PQClean ML-DSA-65 integration in PR #198. No
-mainnet or testnet activation is approved by this document.
+Status: internal audit scope for the PQClean ML-DSA-65 integration. The project
+decision is to use internal audit rather than a paid external audit. No
+mainnet or testnet activation is approved by this document, and internal review
+is not independent third-party assurance.
 
 ## 1. Code under review
 
@@ -16,7 +18,8 @@ mainnet or testnet activation is approved by this document.
 - `src/validation.cpp`: `nPQActivationHeight` flag wiring for blocks and
   mempool.
 - `src/consensus/params.h`, `src/kernel/chainparams.cpp`: schedule fields.
-  Regtest only: PQ/CT at 500, ECDSA at 600. Mainnet/testnet stay `INT_MAX`.
+  PQ/CT and ECDSA heights are mainnet 40000/145120, testnet 35000/45000, and
+  regtest 500/600.
 - Tests: `src/test/pq_mldsa_tests.cpp` (KAT, tamper, P2WSH script, 499/500
   gate).
 
@@ -46,17 +49,20 @@ mainnet or testnet activation is approved by this document.
 5. **Consensus/rollout**
    - Old-node behavior (`BAD_OPCODE`), first-spend split, replay protection,
      migration wallet, exchange/pool handling.
-   - Testnet height must be selected only after this audit.
+   - Testnet/mainnet activation must be reviewed by this internal audit; the
+     current heights may be moved forward if it is not complete.
 
 ## 3. Acceptance gates
 
-- Independent cryptographic review of PQClean ML-DSA-65 and the wrapper.
+- Internal cryptographic review of PQClean ML-DSA-65 and the wrapper. A paid
+  external independent review is not required by the project decision.
 - NIST KAT + negative vectors in CI.
 - Fuzz targets for signature/context/template parsing without crashes.
-- Mainnet/testnet remain `INT_MAX` until the review signs off.
+- Activation remains review-gated; the current schedule is mainnet 40000,
+  testnet 35000, regtest 500, with ECDSA at 145120/45000/600.
 - Regtest 500/600 tests pass.
-- A testnet height is proposed only after the audit; no mainnet height in the
-  same release.
+- Move the current activation heights forward if the internal audit is not
+  complete before release.
 
 ## 4. Non-goals
 

@@ -35,7 +35,8 @@ signature.
 
 ## Audit status
 
-RCPU has internal security reviews under `audit/`, but no third-party
-full-code audit is currently commissioned. Do not describe the internal
-reports as an independent audit. Consensus-critical changes should receive an
-external review before activation.
+RCPU uses internal security reviews under `audit/` and the project's internal
+audit process as its acceptance gate. A paid external independent audit is not
+required by the current project decision. Do not describe internal reports as
+an independent audit. Consensus-critical changes should receive an internal
+review before activation; an external audit remains optional.

@@ -30,8 +30,10 @@ authorize mainnet or testnet activation.
 
 ## Open findings
 
-1. **External audit is still required.** The wrapper and the pinned PQClean
-   code have not been reviewed by an independent cryptographer.
+1. **Internal sign-off is still required.** The project decision is to rely on
+   internal audit and not to require a paid external audit. The wrapper and the
+   pinned PQClean code still need an internal cryptographic review; that review
+   is not an independent third-party audit.
 2. **KAT coverage is one vector.** Additional NIST counts and malformed
    encodings should be run before release.
 3. **No fuzz target yet** specifically for the PQ template/shard parser. Add
@@ -44,8 +46,9 @@ authorize mainnet or testnet activation.
    consensus path.
 7. **Testnet height 35000 must be checked against its live tip.** If the tip
    is already at or above it, the value must be moved before any release.
-8. **Mainnet 40000 is a hard deadline.** If audit, wallet, or migration work
-   is not ready, the height must be moved before the chain reaches it.
+8. **Mainnet 40000 is a hard deadline.** If the internal audit, wallet, or
+   migration work is not ready, the height must be moved before the chain
+   reaches it.
 9. **Replay analysis:** a PQ spend is `BAD_OPCODE` on old nodes, so it cannot
    be replayed onto the pre-activation chain. Pre-activation ECDSA
    transactions remain replayable across both chains as before; after the
@@ -67,7 +70,8 @@ authorize mainnet or testnet activation.
 
 ## Release gates
 
-- independent audit sign-off;
+- internal audit sign-off (a paid external audit is optional and not required
+  by the project decision);
 - additional KAT/negative/fuzz evidence;
 - testnet activation and node/pool rehearsal;
 - migration wallet/tool and replay review;
