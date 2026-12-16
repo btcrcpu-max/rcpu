@@ -1,7 +1,9 @@
 # RCPU Core Release Notes
 
-RCPU Core release notes live in [doc/release-notes/](release-notes/):
+RCPU Core release notes live in [doc/release-notes/](release-notes/) and
+`doc/release-notes-v*.md` for recent top-level release notes:
 
+- [v2.0.0](release-notes-v2.0.0.md) — PQ CT activation (coordinated hard fork): v4 transactions, public-deposit bootstrap, wallet scan/send RPCs, ML-DSA/ML-KEM note support and internal audit completion with accepted residual risks.
 - [v1.5.1](release-notes/v1.5.1.md) — M-02 follow-up: process-wide 20-burst / 4-per-second PoW budget for unsolicited blocks (requested/forced blocks bypass); AssumeUTXO snapshots reject fee-shaped outputs. No consensus change, no reindex.
 - [v1.5.0](release-notes/v1.5.0.md) — DoS hardening: full-block RandomX/Etchash PoW validation now runs outside `cs_main` in a three-phase flow; `AcceptBlock` can skip the duplicate FULL check and `CheckBlock` runs without PoW under the lock. No consensus change, no reindex.
 - [v1.4.37](release-notes/v1.4.37.md) — Maintenance: mempool self-check uses the active consensus parameters; confidential bech32m addresses accept all-uppercase (mixed case still rejected); `--allow-unsigned` is explicit-only; add a commitment-input `VerifyAmounts` unit test and an M-02 design note. No consensus change, no reindex.
