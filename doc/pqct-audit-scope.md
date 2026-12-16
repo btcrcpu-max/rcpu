@@ -105,7 +105,9 @@ formal FRI low-degree soundness proof and must be reviewed.
 - No external independent audit of the Goldilocks/Poseidon2/STARK parameters,
   masking, FRI soundness, or zero-knowledge claim has been performed. The
   project gate is an internal audit; it must not be presented as independent
-  third-party assurance.
+  third-party assurance. The current internal review is
+  [pqct-stark-soundness-review.md](pqct-stark-soundness-review.md); it records
+  a ~130-bit point-check heuristic and the remaining formal soundness/ZK gaps.
 - The proof is too large for production block/transaction use at 320,916 bytes;
   proof aggregation, batching, parameter changes, or a different commitment
   layout may be required.

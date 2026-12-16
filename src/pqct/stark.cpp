@@ -46,6 +46,16 @@ static constexpr size_t STARK_FRI_QUERIES = 26;
 static constexpr size_t STARK_MIN_TRACE_LENGTH = 128;
 static constexpr size_t STARK_MASK_DEGREE = 128;
 
+// Parameter fence for the current internal-audit heuristic: rate 1/32, 26
+// queries, and a mask degree that covers the trace rows opened by every
+// query (two rows per query). A formal FRI soundness and ZK analysis is still
+// required; changing these constants must revisit that analysis.
+static_assert(STARK_EXTENSION_FACTOR / STARK_FRI_DEGREE_FACTOR == 32);
+static_assert(STARK_FRI_QUERIES * 5 >= 128,
+              "point-check heuristic must retain at least a 128-bit budget");
+static_assert(STARK_MASK_DEGREE > 2 * STARK_FRI_QUERIES,
+              "mask degree must cover both opened trace rows per query");
+
 static constexpr uint64_t STARK_TRACE_LEAF_DOMAIN = 0x53545201ULL;
 static constexpr uint64_t STARK_QUOTIENT_LEAF_DOMAIN = 0x53545202ULL;
 static constexpr const char* STARK_TRANSCRIPT_DOMAIN = "pqct-stark-v1";

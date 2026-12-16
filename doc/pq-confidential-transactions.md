@@ -756,4 +756,5 @@ The next milestone should:
 - RCPU ML-DSA audit scope: `doc/pq-mldsa-audit-scope.md`
 - RCPU PQ CT audit scope: [pqct-audit-scope.md](pqct-audit-scope.md)
 - RCPU PQ CT initial internal audit: [pqct-internal-audit.md](pqct-internal-audit.md)
+- RCPU PQ CT STARK/FRI internal review: [pqct-stark-soundness-review.md](pqct-stark-soundness-review.md)
 - RCPU legacy CT behavior: `doc/confidential-transactions.md`

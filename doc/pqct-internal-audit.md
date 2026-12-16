@@ -77,9 +77,13 @@ code.
 
 1. **High — The STARK zero-knowledge and soundness argument is not formally
    established.** The masking, quotient randomizer, FRI parameters, and
-   security level remain candidate choices. The point-check heuristic is not a
-   formal FRI low-degree soundness proof. Internal review must either establish
-   the required argument or record the accepted residual risk explicitly.
+   security level remain candidate choices. The internal review in
+   [pqct-stark-soundness-review.md](pqct-stark-soundness-review.md) found no
+   direct implementation defect and documents the current ~130-bit point-check
+   heuristic, the 1/32 rate, 26 queries, fresh-seed requirement and parameter
+   fences. A formal FRI low-degree soundness proof and a formal ZK argument are
+   still absent; the residual risk must be accepted explicitly or replaced by a
+   formally reviewed construction.
 2. **High — Proof size and verification economics are not production-ready.**
    The current `PQCTSTK3` proof is 320,916 bytes. Standardness, block weight,
    mempool policy, and P2P budgets are prototype limits and need a DoS/economic
