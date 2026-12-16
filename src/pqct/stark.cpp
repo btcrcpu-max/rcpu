@@ -409,6 +409,11 @@ bool ProvePqctStark(const PqctStatement& statement,
     std::vector<Goldilocks> z_values(domain_size);
     for (size_t i = 0; i < domain_size; ++i) {
         z_values[i] = xs[i].Pow(trace_length) - Goldilocks::FromU64(1);
+        // The quotient is divided by Z_T(x). A zero on the coset would make
+        // that quotient undefined; fail closed instead of silently using 0^-1.
+        if (z_values[i].IsZero()) {
+            return false;
+        }
     }
 
     Transcript mask_rng(STARK_MASK_DOMAIN);
@@ -654,6 +659,12 @@ bool VerifyPqctStark(const PqctStatement& statement,
 
         const Goldilocks c = EvaluateConstraints(current, next_row.prefix, public_point, weights);
         const Goldilocks z_mask = x.Pow(trace_length) - Goldilocks::FromU64(1);
+        if (z_mask.IsZero()) {
+            // Z_T(x) must be invertible at every coset query point. The current
+            // T=128, shift=7 parameters satisfy this, but keep the check for
+            // future parameter changes and reject malformed proofs explicitly.
+            return false;
+        }
         const Goldilocks c_total = c + z_mask * current.quotient_randomizer;
         if (c_total * (x - x_last) != z_mask * query.quotient) {
             return false;

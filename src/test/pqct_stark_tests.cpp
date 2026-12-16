@@ -31,6 +31,23 @@ std::vector<pqct::Goldilocks> EvaluatePolynomial(const std::vector<pqct::Goldilo
 
 BOOST_AUTO_TEST_SUITE(pqct_stark_tests)
 
+BOOST_AUTO_TEST_CASE(stark_coset_vanishing_polynomial_is_nonzero)
+{
+    using pqct::Goldilocks;
+
+    // For x = 7 * omega^i, x^T == 1 would require 7^(T*512) == 1 because
+    // omega^T has order 512. Guard the current/planned trace lengths against
+    // accidentally selecting a shift that lies in the trace domain.
+    const Goldilocks shift = Goldilocks::FromU64(7);
+    for (const size_t trace_length : {size_t{128}, size_t{256}, size_t{512},
+                                      size_t{1024}}) {
+        const Goldilocks z_at_coset =
+            shift.Pow(static_cast<uint64_t>(trace_length) * 512) -
+            Goldilocks::FromU64(1);
+        BOOST_CHECK(!z_at_coset.IsZero());
+    }
+}
+
 BOOST_AUTO_TEST_CASE(sha256_known_vector)
 {
     const std::string message = "abc";
