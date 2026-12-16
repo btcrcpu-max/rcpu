@@ -14,6 +14,12 @@ to be non-zero on every coset point, and explicit prover/verifier guards plus a
 regression test were added. No accepted residual risk or consensus rule
 changed in v2.0.1.
 
+v2.0.2 follow-up (2026-12-16): the remaining low wallet-key-file findings were
+addressed. New key files use 600,000 PBKDF2-HMAC-SHA512 iterations (legacy
+200,000 files remain decryptable), and Windows readers reject overly broad
+DACL entries. The STARK formal-proof residual risk and the v2 wallet-record
+forward-only limitation are unchanged.
+
 ## Artifacts reviewed
 
 - `src/pqct/` proof system, commitment, transaction, address, note and wallet

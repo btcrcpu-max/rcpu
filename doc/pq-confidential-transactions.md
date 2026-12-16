@@ -735,7 +735,7 @@ Not yet implemented:
 
 Version 4 is now on RCPU's active consensus and mempool path, gated by
 `nPQCTActivationHeight`, and the wallet database/scan/send/deposit path is
-integrated. The current tree passes 73 PQ CT test cases, including full proof
+integrated. The current tree passes 75 PQ CT test cases, including full proof
 generation/verification, wallet key-file encryption, field-level CTransaction
 v4 conversion/validation, consensus `CheckTransaction`/`CheckTxInputs`
 integration, and v4 UTXO insertion. The affected legacy transaction, CT,

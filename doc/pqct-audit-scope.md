@@ -168,7 +168,7 @@ formal FRI low-degree soundness proof and must be reviewed.
 
 The current tree has:
 
-- 73 PQ CT unit tests passing, including proof generation/verification,
+- 75 PQ CT unit tests passing, including proof generation/verification,
   `PQCTSTK3` round trips and canonicality, v4 consensus/UTXO integration,
   wallet key files, notes, addresses, and the builder;
 - 23 wallet tests passing, including v2 key generation/encryption, v1 record

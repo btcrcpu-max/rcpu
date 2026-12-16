@@ -214,3 +214,12 @@ suite passed 74 cases after the change (`build-msys2/src/pqct-v201.log`), and
 the full MSYS2 build succeeded (`build-msys2/build-v201.log`). This is a
 security follow-up only: no transaction, proof, consensus, or activation
 format changed.
+
+## Follow-up: v2.0.2 wallet key-file hardening
+
+v2.0.2 raises the default PBKDF2-HMAC-SHA512 iteration count to 600,000 while
+accepting legacy 200,000-iteration files, and adds a Windows DACL check for
+Everyone/Users/Authenticated Users/INTERACTIVE. The PQ CT wallet key-file test
+suite passed 9 cases, including a generated legacy 200,000-iteration file, and
+the full PQ CT suite passed 75 cases (`build-msys2/src/pqct-v202-full.log`).
+The full MSYS2 build succeeded (`build-msys2/build-v202.log`).
