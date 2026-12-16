@@ -116,3 +116,8 @@ formally analysed.
 This review closes no high finding by itself. It provides the internal evidence
 needed for an explicit accept/reject decision on the remaining soundness and
 zero-knowledge risk.
+
+Project decision (2026-12-16): the project owner accepted the current ~130-bit
+point-check heuristic and the absence of a formal FRI soundness/ZK proof as an
+internal residual risk. This acceptance is not a formal proof or an independent
+audit and does not cover the remaining open audit findings.

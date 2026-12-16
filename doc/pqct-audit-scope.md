@@ -107,7 +107,8 @@ formal FRI low-degree soundness proof and must be reviewed.
   project gate is an internal audit; it must not be presented as independent
   third-party assurance. The current internal review is
   [pqct-stark-soundness-review.md](pqct-stark-soundness-review.md); it records
-  a ~130-bit point-check heuristic and the remaining formal soundness/ZK gaps.
+  a ~130-bit point-check heuristic and the remaining formal soundness/ZK gaps,
+  which the project owner accepted as an internal residual risk on 2026-12-16.
 - The proof is too large for production block/transaction use at 320,916 bytes;
   proof aggregation, batching, parameter changes, or a different commitment
   layout may be required.

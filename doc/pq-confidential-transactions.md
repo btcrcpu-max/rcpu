@@ -710,8 +710,9 @@ masked, candidate zero-knowledge STARK proof over the draft AIR:
 
 Not yet implemented:
 
-- formal zero-knowledge analysis and internal audit of the masking
-  construction;
+- a formal zero-knowledge/FRI soundness proof; the current ~130-bit point-check
+  heuristic and masking review were accepted internally as a residual risk on
+  2026-12-16;
 - production parameter selection, proof-size reduction/aggregation, and
   performance work;
 - functional tests across activation boundaries, reorgs, and network upgrade
