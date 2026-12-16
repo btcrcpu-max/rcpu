@@ -151,6 +151,8 @@ The current tree has:
 - 19 wallet tests passing, including v2 key generation/encryption, v1 record
   upgrade, and encrypted DB reload;
 - 2 wallet-load, 3 wallet-crypto, and 10 DB tests passing;
+- 10 ML-DSA PQ spend/activation tests passing (two existing test issues were
+  corrected);
 - 90 affected legacy transaction/CT/coinbase/blind tests passing;
 - a successful full MSYS2/MinGW build.
 

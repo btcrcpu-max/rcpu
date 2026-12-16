@@ -712,7 +712,8 @@ wallet key-file encryption, field-level CTransaction v4 conversion/validation,
 consensus `CheckTransaction`/`CheckTxInputs` integration, and v4 UTXO
 insertion. The affected legacy transaction, CT, coinbase and blind suites pass
 90 test cases; `wallet_tests` passes 19 cases including v2-record encryption
-and DB reload. A full MSYS2/MinGW RCPU build succeeded; the full `make check`
+and DB reload; the ML-DSA PQ spend/activation suites pass 10 cases. A full
+MSYS2/MinGW RCPU build succeeded; the full `make check`
 suite has pre-existing failures also present on `origin/main` (see
 `doc/pqct-build-verification.md`), and was not used as a clean gate for this
 integration. This is not a claim that PQ CT is usable or that the masking

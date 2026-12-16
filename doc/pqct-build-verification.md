@@ -156,3 +156,14 @@ Additional logs:
   canonicality tests
 - `build-msys2/src/pqct-v7.log` - 73 PQ CT cases
 - `build-msys2/src/regress-v7.log` - 90 affected legacy cases
+
+## Follow-up: existing ML-DSA test corrections
+
+While checking the ML-DSA PQ spend path, 3 failures were found in the
+existing ML-DSA test suites. The same 3 failures appeared on the baseline
+worktree (`pq-mldsa-baseline.log`). Two were test bugs: the NIST KAT signed
+message is `signature || message`, and the regtest activation test treated
+height 500 (the activation height) as pre-activation. The KAT split and the
+pre-activation block-height assertions were corrected. All 10 ML-DSA PQ
+spend/activation tests now pass (`build-msys2/src/pq-mldsa-regression3.log`).
+No PQ CT code affected the original failures.
