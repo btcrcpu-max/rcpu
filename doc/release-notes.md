@@ -3,6 +3,7 @@
 RCPU Core release notes live in [doc/release-notes/](release-notes/) and
 `doc/release-notes-v*.md` for recent top-level release notes:
 
+- [v2.0.4](release-notes-v2.0.4.md) — Key-file write-path hardening: Windows private DACLs are applied to the temp file before atomic rename, failure cleans up the temp file, and the shared ACL header is included in source releases; no consensus change.
 - [v2.0.3](release-notes-v2.0.3.md) — PQ wallet key-file hardening: `pq_keyfile` PBKDF2 raised to 600,000 with legacy 200,000 compatibility, shared Windows ACL whitelist/private-DACL handling across PQ and PQCT key files; no consensus change.
 - [v2.0.2](release-notes-v2.0.2.md) — PQ CT wallet key-file hardening: PBKDF2-HMAC-SHA512 default raised to 600,000 with legacy 200,000 decryption compatibility, and Windows key-file DACL checks; no consensus change.
 - [v2.0.1](release-notes-v2.0.1.md) — PQ CT STARK hardening: explicit non-zero coset vanishing-polynomial checks in prover/verifier; no consensus-format or activation-height change.

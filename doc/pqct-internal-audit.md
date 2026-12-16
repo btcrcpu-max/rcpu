@@ -27,6 +27,12 @@ ACL check was moved into a shared helper, tightened to an owner/current-user/
 SYSTEM/Administrators whitelist, and paired with protected private DACLs on
 write; object/callback allow ACEs fail closed. No consensus change.
 
+v2.0.4 follow-up (2026-12-16): Windows private DACLs are applied to the
+temporary key file before atomic rename, with temp-file cleanup on failure; the
+shared ACL header is included in `make dist`; and the token-user buffer uses an
+explicitly aligned storage type. The accepted STARK/FRI residual risk and the
+read-path TOCTOU/mandatory-label notes remain unchanged.
+
 ## Artifacts reviewed
 
 - `src/pqct/` proof system, commitment, transaction, address, note and wallet

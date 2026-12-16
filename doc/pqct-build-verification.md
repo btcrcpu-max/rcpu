@@ -236,3 +236,16 @@ paths set a protected private DACL.
 (`build-msys2/src/pq-keyfile-v203.log`), and the full PQ CT suite passed 75
 cases (`build-msys2/src/pqct-v203-full.log`). The full MSYS2 build succeeded
 (`build-msys2/build-v203.log`).
+
+## Follow-up: v2.0.4 key-file write path and packaging
+
+v2.0.4 applies the Windows private DACL to the temporary key file before atomic
+rename, removes the temporary file on ACL failure, and adds
+`util/windows_keyfile_acl.h` to `BITCOIN_CORE_H`.
+
+`pq_keyfile_tests` + `pqct_wallet_tests` passed 10 cases
+(`build-msys2/src/pq-keyfile-v204.log`), and the full PQ CT suite passed 75
+cases (`build-msys2/src/pqct-v204-full.log`). The full MSYS2 build succeeded
+(`build-msys2/build-v204.log`). The generated `build-msys2/src/Makefile` lists
+the shared header in `BITCOIN_CORE_H`; a local `make dist` attempt stopped
+earlier on an unrelated missing `src/secp256k1/src/bench_generator.c`.

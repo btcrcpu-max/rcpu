@@ -15,7 +15,7 @@ be supported with their historical 200,000-iteration derivation.
 ### Shared Windows ACL handling
 
 Windows key-file handling is now shared between `pq_keyfile` and
-`pqtc` wallet-key files:
+`pqct` wallet-key files:
 
 - writes set a protected DACL for the current user, SYSTEM and Administrators,
   so broad inherited access from a shared parent directory is removed;
