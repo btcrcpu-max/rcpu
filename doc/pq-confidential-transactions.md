@@ -600,6 +600,10 @@ production-audited; PQ CT remains a prototype.
 - Activate as a new optional transaction family at the existing PQ/CT-sunset
   heights: mainnet 40000, testnet 35000, regtest 500. This is a coordinated
   hard fork; all nodes must upgrade for those heights.
+- Before activation, add a bootstrap/conversion path (for example a
+  shield/deposit operation) so that a first v4 output can exist. The current v4
+  family cannot self-bootstrap: it requires a v4 input, forbids v4 coinbase,
+  and v1-v3 reject PQCT outputs.
 - Reject old `CT_VERSION == 3` outputs from the PQ CT pool and reject PQ CT
   outputs from the legacy CT pool.
 - Start on regtest with deterministic vectors, then testnet, then mainnet.
@@ -702,6 +706,8 @@ masked, candidate zero-knowledge STARK proof over the draft AIR:
 
 Not yet implemented:
 
+- a bootstrap/conversion path to create the first v4 UTXO (required before
+  activation; v4 cannot be coinbase and v1-v3 reject PQCT outputs);
 - formal zero-knowledge analysis and internal audit of the masking
   construction;
 - production parameter selection, proof-size reduction/aggregation, and

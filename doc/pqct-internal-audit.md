@@ -47,9 +47,30 @@ The following behavior was checked and is covered by passing tests:
 
 No direct implementation defect was found in the reviewed consensus gating,
 proof-serialization canonicality, or wallet key-record paths during this
-initial review. This is not a cryptographic proof of safety.
+initial review, but a critical protocol bootstrap gap was identified below.
+This is not a cryptographic proof of safety.
 
 ## Open findings
+
+**Critical — There is no v4 bootstrap/conversion path.** Version 4 requires at
+least one input, and every spent output must be a PQCT UTXO. Version 4 cannot
+be a coinbase, and v1/v2/v3 transactions reject PQCT commitment outputs and
+v4 scripts. Consequently, at activation there can be no first v4 UTXO, so no
+v4 transaction can ever be created. This must be solved before activation.
+
+The project needs an explicit bootstrap rule. Candidate designs:
+
+1. Add a shield/deposit path that lets a v4-family transaction consume
+   transparent or specially designated deposit outputs with public amounts and
+   create PQCT outputs. This requires extending the statement/validation and
+   script-authorization rules and is the recommended user-facing option.
+2. Allow a special v4 coinbase/bootstrap allocation. This raises issuance and
+   user-acquisition concerns and does not provide an on-chain conversion path
+   for existing holders.
+3. Defer activation until a bootstrap mechanism is designed, implemented and
+   internally reviewed.
+
+None of these is implemented in the current tree.
 
 1. **High — The STARK zero-knowledge and soundness argument is not formally
    established.** The masking, quotient randomizer, FRI parameters, and

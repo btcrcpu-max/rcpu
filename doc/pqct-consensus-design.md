@@ -195,6 +195,12 @@ transaction and must not bypass the existing per-peer budget.
   before its fee can contribute to the block reward.
 - v4 cannot be a coinbase and cannot be used as a transparent/legacy input.
 
+**Bootstrap requirement:** because v4 requires a PQCT input, cannot be a
+coinbase, and v1-v3 reject PQCT outputs, no first v4 output can exist at
+activation. A shield/deposit conversion path (or another explicitly reviewed
+bootstrap rule) must be designed and implemented before activation; otherwise
+the v4 family is unusable. This is currently an open internal-audit blocker.
+
 ## 6. Activation
 
 Add `Consensus::Params::nPQCTActivationHeight`, defaulting to `INT_MAX`.
