@@ -20,6 +20,13 @@ addressed. New key files use 600,000 PBKDF2-HMAC-SHA512 iterations (legacy
 DACL entries. The STARK formal-proof residual risk and the v2 wallet-record
 forward-only limitation are unchanged.
 
+v2.0.3 follow-up (2026-12-16): the parallel `pq::pq_keyfile` used by
+`rcpu-pq-tool` was brought to the same state: new files use 600,000 PBKDF2
+iterations while legacy 200,000 and v1.6.5 files remain readable. The Windows
+ACL check was moved into a shared helper, tightened to an owner/current-user/
+SYSTEM/Administrators whitelist, and paired with protected private DACLs on
+write; object/callback allow ACEs fail closed. No consensus change.
+
 ## Artifacts reviewed
 
 - `src/pqct/` proof system, commitment, transaction, address, note and wallet

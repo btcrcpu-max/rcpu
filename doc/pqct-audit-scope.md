@@ -176,6 +176,8 @@ The current tree has:
   transaction construction, public-deposit creation, and an end-to-end
   public-deposit bootstrap spend broadcast;
 - 2 wallet-load, 3 wallet-crypto, and 10 DB tests passing;
+- `pq_keyfile_tests` passing for v2/v1 key-file encryption, legacy 200K
+  compatibility, and tamper detection;
 - 10 ML-DSA PQ spend/activation tests passing (two existing test issues were
   corrected);
 - 90 affected legacy transaction/CT/coinbase/blind tests passing;

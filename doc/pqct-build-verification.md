@@ -223,3 +223,16 @@ Everyone/Users/Authenticated Users/INTERACTIVE. The PQ CT wallet key-file test
 suite passed 9 cases, including a generated legacy 200,000-iteration file, and
 the full PQ CT suite passed 75 cases (`build-msys2/src/pqct-v202-full.log`).
 The full MSYS2 build succeeded (`build-msys2/build-v202.log`).
+
+## Follow-up: v2.0.3 PQ key-file and shared ACL hardening
+
+v2.0.3 raises the `pq::pq_keyfile` default PBKDF2-HMAC-SHA512 count to 600,000
+while keeping legacy 200,000 and v1.6.5 files readable, and shares the Windows
+key-file ACL helper between `pq_keyfile` and `pqct` wallet key files. The shared
+check uses an owner/current-user/SYSTEM/Administrators whitelist and write
+paths set a protected private DACL.
+
+`pq_keyfile_tests` + `pqct_wallet_tests` passed 10 cases
+(`build-msys2/src/pq-keyfile-v203.log`), and the full PQ CT suite passed 75
+cases (`build-msys2/src/pqct-v203-full.log`). The full MSYS2 build succeeded
+(`build-msys2/build-v203.log`).
