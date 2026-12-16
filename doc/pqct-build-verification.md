@@ -126,9 +126,10 @@ targeted logs are:
 
 The wallet database integration (v2 `PQKeyRecord`, ML-KEM note key, v1
 loading/upgrade, master-key encryption, lock clearing, and DB reload) was
-built successfully. The full `wallet_tests` suite passed 21 cases, including
+built successfully. The full `wallet_tests` suite passed 22 cases, including
 new PQ CT generation/encryption, v1 record upgrade, encrypted DB reload,
-receive note scanning/balance, and v4 transaction construction tests.
+receive note scanning/balance, v4 transaction construction, and an end-to-end
+v4 mempool broadcast test.
 `walletload_tests` (2), `wallet_crypto_tests` (3), and `db_tests` (10) also
 passed. The full `make check` suite was not rerun; its pre-existing failures
 are recorded above.
@@ -137,7 +138,7 @@ Wallet logs:
 
 - `build-msys2/build-wallet-v4b.log` - wallet integration build
 - `build-msys2/build-wallet-send3.log` - send/balance RPC build
-- `build-msys2/src/wallet-tests-send2.log` - 21 wallet tests
+- `build-msys2/src/wallet-tests-broadcast-all.log` - 22 wallet tests
 - `build-msys2/src/wallet-load.log` - 2 wallet-load tests
 - `build-msys2/src/wallet-crypto.log` - 3 wallet-crypto tests
 - `build-msys2/src/wallet-db.log` - 10 DB tests

@@ -720,9 +720,10 @@ tree passes 73 PQ CT test cases, including full proof generation/verification,
 wallet key-file encryption, field-level CTransaction v4 conversion/validation,
 consensus `CheckTransaction`/`CheckTxInputs` integration, and v4 UTXO
 insertion. The affected legacy transaction, CT, coinbase and blind suites pass
-90 test cases; `wallet_tests` passes 21 cases including v2-record encryption,
-DB reload, receive note scanning, and v4 transaction construction; the ML-DSA
-PQ spend/activation suites pass 10 cases. A full
+90 test cases; `wallet_tests` passes 22 cases including v2-record encryption,
+DB reload, receive note scanning, v4 transaction construction, and an
+end-to-end v4 mempool broadcast; the ML-DSA PQ spend/activation suites pass 10
+cases. A full
 MSYS2/MinGW RCPU build succeeded; the full `make check`
 suite has pre-existing failures also present on `origin/main` (see
 `doc/pqct-build-verification.md`), and was not used as a clean gate for this

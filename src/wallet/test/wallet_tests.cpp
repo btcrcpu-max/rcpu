@@ -22,6 +22,7 @@ extern "C" {
 #include <vector>
 
 #include <addresstype.h>
+#include <coins.h>
 #include <consensus/tx_check.h>
 #include <consensus/validation.h>
 #include <interfaces/chain.h>
@@ -1270,6 +1271,74 @@ BOOST_AUTO_TEST_CASE(pqct_wallet_v2_record_db_reload)
     std::vector<unsigned char> note_secret;
     BOOST_REQUIRE(reloaded->GetPQCTNoteSecret(note_secret));
     BOOST_CHECK_EQUAL(note_secret.size(), pq::MLKEM768_SECRETKEY_SIZE);
+}
+
+BOOST_FIXTURE_TEST_CASE(pqct_wallet_send_broadcasts_to_mempool, TestChain100Setup)
+{
+    // Stop at 499; block 500 is the PQ activation block. The test's coinbase
+    // helper creates a P2PK output, which is disallowed from height 500.
+    mineBlocks(399);
+    BOOST_REQUIRE_EQUAL(m_node.chainman->ActiveChain().Height(), 499);
+
+    WalletContext context;
+    context.args = &m_args;
+    context.chain = m_node.chain.get();
+    auto wallet = TestLoadWallet(context);
+    BOOST_REQUIRE(wallet != nullptr);
+    BOOST_REQUIRE(wallet->GeneratePQKey());
+
+    const CScript pqct_script = wallet->GetPQCTScript();
+    BOOST_REQUIRE(!pqct_script.empty());
+    std::vector<unsigned char> note_pubkey;
+    BOOST_REQUIRE(wallet->GetPQCTNotePublicKey(note_pubkey));
+
+    using pqct::CommitAmount;
+    using pqct::Goldilocks;
+    const pqct::Commitment commitment = CommitAmount(
+        Goldilocks::FromU64(2000000), Goldilocks::FromU64(77));
+    pqct::PqctNote note;
+    note.amount = Goldilocks::FromU64(2000000);
+    note.blinding = Goldilocks::FromU64(77);
+    const std::vector<unsigned char> nonce(12, 0x42);
+    std::vector<unsigned char> ciphertext;
+    BOOST_REQUIRE(pqct::EncryptPqctNote(
+        Span<const unsigned char>{note_pubkey.data(), note_pubkey.size()},
+        commitment, note,
+        Span<const unsigned char>{nonce.data(), nonce.size()},
+        ciphertext));
+
+    CMutableTransaction fund;
+    fund.nVersion = PQCT_VERSION;
+    CTxOut output;
+    const auto commitment_bytes = commitment.Serialize();
+    BOOST_REQUIRE(output.nValue.SetToPqctCommitment(
+        commitment_bytes.data(), commitment_bytes.size()));
+    output.nNonce.SetNull();
+    output.vchRangeproof = ciphertext;
+    output.scriptPubKey = pqct_script;
+    fund.vout.push_back(output);
+
+    CTransactionRef fund_ref = MakeTransactionRef(fund);
+    BOOST_REQUIRE(wallet->AddToWallet(fund_ref, TxStateInMempool{}) != nullptr);
+    {
+        LOCK(::cs_main);
+        AddCoins(m_node.chainman->ActiveChainstate().CoinsTip(), *fund_ref, 499);
+    }
+
+    CTransactionRef spend;
+    CAmount change = 0;
+    std::string error;
+    BOOST_REQUIRE(wallet->CreatePqctTransaction(
+        wallet->GetPQCTAddress(), 1000, 1000000, spend, change, error));
+    BOOST_REQUIRE(spend != nullptr);
+    BOOST_CHECK_EQUAL(change, 999000);
+
+    auto commit_error = wallet->CommitTransaction(spend, {}, {});
+    BOOST_CHECK(!commit_error.has_value());
+    if (commit_error) {
+        BOOST_TEST_MESSAGE("PQ CT broadcast failed: " << commit_error->original);
+    }
+    TestUnloadWallet(std::move(wallet));
 }
 
 BOOST_AUTO_TEST_SUITE_END()

@@ -62,9 +62,10 @@ initial review. This is not a cryptographic proof of safety.
    review.
 3. **Medium — Wallet transaction/scanning coverage is incomplete.** Basic
    receive note scanning/balance and `sendpqct` build/sign/broadcast are
-   implemented, but there is no end-to-end functional network test yet. HD
-   derivation, backup/restore, compact address/key-directory work, and RPC
-   destination/change semantics remain open.
+   implemented and an end-to-end mempool broadcast test now passes. A full
+   network functional test, HD derivation, backup/restore, compact
+   address/key-directory work, and RPC destination/change semantics remain
+   open.
 4. **Medium — Wallet v2 records are forward-only.** Older wallet binaries
    reject the v2 `PQKeyRecord`. Backups and downgrade policy need an explicit
    operational decision.
