@@ -13,6 +13,8 @@
 #include <consensus/consensus.h>
 #include <consensus/validation.h>
 #include <policy/feerate.h>
+#include <pqct/address.h>
+#include <pqct/note.h>
 #include <primitives/transaction.h>
 #include <script/interpreter.h>
 #include <script/script.h>
@@ -121,6 +123,35 @@ bool IsStandardTx(const CTransaction& tx, const std::optional<unsigned>& max_dat
         }
     }
 
+    if (tx.nVersion == PQCT_VERSION) {
+        // PQ CT v4 carries a large STARK proof and note-bearing outputs. Its
+        // structure is checked by CheckTransaction; here we enforce the
+        // version-4 relay weight and the PQCT output-script/value shape.
+        const unsigned int pqct_sz = GetTransactionWeight(tx);
+        if (pqct_sz > MAX_STANDARD_PQCT_TX_WEIGHT) {
+            reason = "tx-size";
+            return false;
+        }
+        for (const CTxIn& txin : tx.vin) {
+            if (!txin.scriptSig.empty()) {
+                reason = "scriptsig-not-empty";
+                return false;
+            }
+        }
+        for (const CTxOut& txout : tx.vout) {
+            pqct::PqctAddress address;
+            if (!txout.nValue.IsPqctCommitment() || !txout.nNonce.IsNull() ||
+                txout.vchRangeproof.size() != pqct::PQCT_NOTE_CIPHERTEXT_SIZE ||
+                txout.vchRangeproof[0] != pqct::PQCT_NOTE_VERSION ||
+                !pqct::ParsePqctScriptPubKey(txout.scriptPubKey.data(),
+                                             txout.scriptPubKey.size(), address)) {
+                reason = "pqct-output";
+                return false;
+            }
+        }
+        return true;
+    }
+
     // Extremely large transactions with lots of inputs can cost the network
     // almost as much to process as they cost the sender in fees, because
     // computing signature hashes is O(ninputs*txsize). Limiting transactions
@@ -159,6 +190,22 @@ bool IsStandardTx(const CTransaction& tx, const std::optional<unsigned>& max_dat
             // from the UTXO set; skip standardness checks for them. Restrict
             // the exemption to the confidential transaction version.
             continue;
+        }
+        if (tx.nVersion != PQCT_VERSION && txout.nValue.IsExplicit() &&
+            txout.vchRangeproof.empty() && txout.nNonce.IsNull()) {
+            // RCPU PQ CT bootstrap: an explicit v1-v3 output to a v4 PQ CT
+            // script is a public deposit. Version 4 can spend it as a public
+            // input and create confidential outputs; allow relay for it.
+            pqct::PqctAddress deposit_address;
+            if (pqct::ParsePqctScriptPubKey(txout.scriptPubKey.data(),
+                                            txout.scriptPubKey.size(),
+                                            deposit_address)) {
+                if (IsDust(txout, dust_relay_fee)) {
+                    reason = "dust";
+                    return false;
+                }
+                continue;
+            }
         }
         if (!::IsStandard(txout.scriptPubKey, max_datacarrier_bytes, whichType)) {
             reason = "scriptpubkey";
@@ -205,8 +252,8 @@ bool IsStandardTx(const CTransaction& tx, const std::optional<unsigned>& max_dat
  */
 bool AreInputsStandard(const CTransaction& tx, const CCoinsViewCache& mapInputs)
 {
-    if (tx.IsCoinBase()) {
-        return true; // Coinbases don't use vin normally
+    if (tx.IsCoinBase() || tx.nVersion == PQCT_VERSION) {
+        return true; // Coinbases and PQ CT v4 use dedicated validation
     }
 
     for (unsigned int i = 0; i < tx.vin.size(); i++) {
@@ -249,8 +296,8 @@ bool AreInputsStandard(const CTransaction& tx, const CCoinsViewCache& mapInputs)
 
 bool IsWitnessStandard(const CTransaction& tx, const CCoinsViewCache& mapInputs)
 {
-    if (tx.IsCoinBase())
-        return true; // Coinbases are skipped
+    if (tx.IsCoinBase() || tx.nVersion == PQCT_VERSION)
+        return true; // Coinbases and PQ CT v4 use dedicated validation
 
     for (unsigned int i = 0; i < tx.vin.size(); i++)
     {

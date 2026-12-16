@@ -655,6 +655,59 @@ libbitcoin_consensus_a_SOURCES = \
   primitives/confidential.h \
   primitives/transaction.cpp \
   primitives/transaction.h \
+  pqct/address.cpp \
+  pqct/address.h \
+  pqct/air.cpp \
+  pqct/block.cpp \
+  pqct/block.h \
+  pqct/air.h \
+  pqct/commitment.cpp \
+  pqct/commitment.h \
+  pqct/ctransaction_adapter.cpp \
+  pqct/ctransaction_adapter.h \
+  pqct/ctransaction_block.cpp \
+  pqct/ctransaction_block.h \
+  pqct/ctransaction_wallet.cpp \
+  pqct/ctransaction_wallet.h \
+  pqct/fri.cpp \
+  pqct/fri.h \
+  pqct/goldilocks.cpp \
+  pqct/goldilocks.h \
+  pqct/merkle.cpp \
+  pqct/merkle.h \
+  pqct/note.cpp \
+  pqct/note.h \
+  pqct/note_key.cpp \
+  pqct/note_key.h \
+  pqct/note_scan.cpp \
+  pqct/note_scan.h \
+  pqct/ntt.cpp \
+  pqct/ntt.h \
+  pqct/params.h \
+  pqct/poseidon2.cpp \
+  pqct/poseidon2.h \
+  pqct/stark.cpp \
+  pqct/stark.h \
+  pqct/stark_serialize.cpp \
+  pqct/stark_serialize.h \
+  pqct/statement.cpp \
+  pqct/statement.h \
+  pqct/transcript.cpp \
+  pqct/transcript.h \
+  pqct/transaction.cpp \
+  pqct/transaction.h \
+  pqct/tx_builder.cpp \
+  pqct/tx_builder.h \
+  pqct/tx_context.cpp \
+  pqct/tx_context.h \
+  pqct/tx_validation.cpp \
+  pqct/tx_validation.h \
+  pqct/utxo.cpp \
+  pqct/utxo.h \
+  pqct/wallet_key.cpp \
+  pqct/wallet_key.h \
+  pqct/wallet_key_file.cpp \
+  pqct/wallet_key_file.h \
   pq/mldsa65/fips202.c \
   pq/mldsa65/mldsa65.cpp \
   pq/mldsa65/ntt.c \
@@ -666,6 +719,19 @@ libbitcoin_consensus_a_SOURCES = \
   pq/mldsa65/rounding.c \
   pq/mldsa65/sign.c \
   pq/mldsa65/symmetric-shake.c \
+  pq/mlkem768/cbd.c \
+  pq/mlkem768/indcpa.c \
+  pq/mlkem768/kem.c \
+  pq/mlkem768/mlkem768.cpp \
+  pq/mlkem768/mlkem768.h \
+  pq/mlkem768/ntt.c \
+  pq/mlkem768/poly.c \
+  pq/mlkem768/polyvec.c \
+  pq/mlkem768/reduce.c \
+  pq/mlkem768/symmetric-shake.c \
+  pq/mlkem768/verify.c \
+  pq/pqct_signature.cpp \
+  pq/pqct_signature.h \
   pubkey.cpp \
   pubkey.h \
   script/bitcoinconsensus.cpp \

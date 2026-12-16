@@ -112,7 +112,7 @@ output is explicit P2WSH in the decoded transaction before broadcast.
 
 - regtest: 500 (test only)
 - testnet: 35000 (verify the live tip before release)
-- mainnet: 40000 (hard deadline; move it if audit/tooling is not ready)
+- mainnet: 40000 (hard deadline; move it if the internal audit or tooling is not ready)
 - ECDSA mainnet freeze: 145120
 
 A PQ output can be created before activation, but it cannot be spent until

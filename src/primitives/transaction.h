@@ -68,6 +68,16 @@ public:
 // RCPU: transaction version marking confidential-transactions (CT) serialization.
 static constexpr int32_t CT_VERSION = 3;
 
+// RCPU: PQ CT version 4. It uses the normal vin/vout structure with the PQCT
+// value prefix, witness-carried ML-DSA signatures, and the vchPqctProof and
+// nPqctFee fields below. Consensus activation is gated separately.
+static constexpr int32_t PQCT_VERSION = 4;
+
+// Upper bound used at transaction deserialization and structural validation.
+// The current proof is ~382 KiB; proof compression will lower the serialized
+// size without changing this wire format.
+static constexpr size_t MAX_PQCT_PROOF_BYTES = 1000000;
+
 /**
  * Serialization modes are now passed explicitly to CTxIn/CTxOut
  * (de)serialization instead of being read from hidden thread-local state.
@@ -349,6 +359,15 @@ static constexpr TransactionSerParams TX_NO_WITNESS{.allow_witness = false};
  * - if (flags & 1):
  *   - CScriptWitness scriptWitness; (deserialized into CTxIn)
  * - uint32_t nLockTime
+ *
+ * PQ CT v4 uses the normal witness transaction structure with CT-style
+ * vin/vout serialization for the PQCT value prefix, followed by:
+ * - std::vector<unsigned char> vchPqctProof
+ * - CAmount nPqctFee
+ * - uint32_t nLockTime
+ *
+ * Input signatures/public keys live in the witness stack. The proof and fee
+ * fields are part of the non-witness serialization.
  */
 template<typename Stream, typename TxType>
 void UnserializeTransaction(TxType& tx, Stream& s, const TransactionSerParams& params)
@@ -356,9 +375,13 @@ void UnserializeTransaction(TxType& tx, Stream& s, const TransactionSerParams& p
     const bool fAllowWitness = params.allow_witness;
 
     s >> tx.nVersion;
+    tx.vchPqctProof.clear();
+    tx.nPqctFee = 0;
+
     // Single decision point: the transaction version selects the serialization
-    // mode for every input and output below.
-    const bool fCT = tx.nVersion == CT_VERSION;
+    // mode for every input and output below. PQ CT v4 uses the CT wire
+    // encoding for the input/output value fields.
+    const bool fCT = tx.nVersion == CT_VERSION || tx.nVersion == PQCT_VERSION;
     unsigned char flags = 0;
     tx.vin.clear();
     tx.vout.clear();
@@ -390,6 +413,13 @@ void UnserializeTransaction(TxType& tx, Stream& s, const TransactionSerParams& p
         /* Unknown flag in the serialization */
         throw std::ios_base::failure("Unknown transaction optional data");
     }
+    if (tx.nVersion == PQCT_VERSION) {
+        s >> tx.vchPqctProof;
+        if (tx.vchPqctProof.size() > MAX_PQCT_PROOF_BYTES) {
+            throw std::ios_base::failure("PQ CT proof too large");
+        }
+        s >> tx.nPqctFee;
+    }
     s >> tx.nLockTime;
 }
 
@@ -398,7 +428,7 @@ void SerializeTransaction(const TxType& tx, Stream& s, const TransactionSerParam
 {
     const bool fAllowWitness = params.allow_witness;
 
-    const bool fCT = tx.nVersion == CT_VERSION;
+    const bool fCT = tx.nVersion == CT_VERSION || tx.nVersion == PQCT_VERSION;
     s << tx.nVersion;
     unsigned char flags = 0;
     // Consistency check
@@ -420,6 +450,10 @@ void SerializeTransaction(const TxType& tx, Stream& s, const TransactionSerParam
         for (size_t i = 0; i < tx.vin.size(); i++) {
             s << tx.vin[i].scriptWitness.stack;
         }
+    }
+    if (tx.nVersion == PQCT_VERSION) {
+        s << tx.vchPqctProof;
+        s << tx.nPqctFee;
     }
     s << tx.nLockTime;
 }
@@ -452,6 +486,8 @@ public:
     const std::vector<CTxOut> vout;
     const int32_t nVersion;
     const uint32_t nLockTime;
+    const std::vector<unsigned char> vchPqctProof; //!< PQ CT v4 STARK proof
+    const CAmount nPqctFee{0};                  //!< PQ CT v4 public fee
 
 private:
     /** Memory only. */
@@ -528,6 +564,8 @@ struct CMutableTransaction
     std::vector<CTxOut> vout;
     int32_t nVersion;
     uint32_t nLockTime;
+    std::vector<unsigned char> vchPqctProof; //!< PQ CT v4 STARK proof
+    CAmount nPqctFee{0};                     //!< PQ CT v4 public fee
 
     explicit CMutableTransaction();
     explicit CMutableTransaction(const CTransaction& tx);

@@ -148,8 +148,10 @@ coinbase is rejected. Subsidy schedule is not a privacy feature
 - CT rangeproof CPU amplification: a 2.2 KiB Borromean proof costs about 2.6 ms
   to verify in the local benchmark, and mempool validation runs before the fee
   check. `net_processing.cpp` now charges each peer a per-peer proof-byte
-  budget (256 KiB burst, 32 KiB/s refill) before `CheckTxInputs`, including
-  orphan replay, so one peer cannot make the node verify unbounded proofs.
+  budget (1,000,000-byte burst, 32 KiB/s refill) before `CheckTxInputs`,
+  including orphan replay, so one peer cannot make the node verify unbounded
+  proofs. The burst is sized to one protocol-maximum PQ CT v4 proof; the
+  current v4 proof is about 321 KiB.
 - Other Core 28/29/30 advisories are tracked separately; this file
   does not claim they are all backported.
 

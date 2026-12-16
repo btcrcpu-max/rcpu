@@ -12,7 +12,8 @@ and per-file notices.
 Status: **not audited for production consensus use.** This is an integration
 and test-vector step. Verification uses public data; signing is included only
 so the KAT/round-trip tests can generate vectors. Do not wire this into a
-consensus rule until the independent review in the migration plan is complete.
+consensus rule until the internal audit in the migration plan is complete. A
+paid external audit is optional and not required by the project decision.
 
 Local changes: none to the cryptographic code. The RCPU wrapper is
 `mldsa65.h` / `mldsa65.cpp`; it only enforces sizes/context length and calls

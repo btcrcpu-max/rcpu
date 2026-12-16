@@ -267,6 +267,13 @@ struct Params {
     int nECDSASunsetHeight{std::numeric_limits<int>::max()};
 
     /**
+     * RCPU: height at which PQ CT version-4 transactions activate. This is a
+     * coordinated hard fork: older nodes cannot parse version 4. INT_MAX means
+     * "not scheduled".
+     */
+    int nPQCTActivationHeight{std::numeric_limits<int>::max()};
+
+    /**
      * RCPU: block height from which the canonical 112-byte hash domain
      * (serialized header including hashRandomX) is used for RandomX inputs and
      * block-header hashing. The canonical serialization is byte-identical to

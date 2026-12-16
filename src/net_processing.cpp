@@ -209,6 +209,9 @@ struct QueuedBlock {
  */
 static int64_t CTProofBytes(const CTransaction& tx)
 {
+    // PQ CT v4 proof verification is the expensive step; charge its proof
+    // bytes before the mempool/CheckTxInputs path.
+    if (tx.nVersion == PQCT_VERSION) return tx.vchPqctProof.size();
     if (tx.nVersion != CT_VERSION) return 0;
     int64_t bytes = 0;
     for (const CTxOut& out : tx.vout) {
@@ -421,9 +424,12 @@ struct Peer {
      * one peer from monopolising validation CPU; legitimate wallets send a
      * handful of proofs per transaction.
      *
-     * Measured locally: a 2.2 KiB Borromean proof costs ~2.6 ms to verify, so
-     * the 256 KiB burst caps one peer's initial work at ~0.3 s and the
-     * 32 KiB/s refill at ~40 ms of CPU per second.
+     * A PQ CT v4 proof is much larger than a legacy Borromean proof. The
+     * initial burst allowance is therefore sized to one protocol-maximum v4
+     * proof (MAX_PQCT_PROOF_BYTES); the 32 KiB/s refill remains the per-peer
+     * throttle. Measured locally, a 2.2 KiB Borromean proof costs ~2.6 ms to
+     * verify; the v4 proof verification cost must be re-measured when the
+     * parameter set changes.
      */
     bool ConsumeCTProofBudget(int64_t bytes)
     {
@@ -432,7 +438,7 @@ struct Peer {
         const auto now = std::chrono::steady_clock::now();
         const int64_t elapsed_us = std::chrono::duration_cast<std::chrono::microseconds>(now - m_ct_budget_last).count();
         if (elapsed_us > 0) {
-            // 32 KiB/s refill, capped at the 256 KiB burst allowance.
+            // 32 KiB/s refill, capped at the configured burst allowance.
             const int64_t refill = elapsed_us * 32 / 1000;
             m_ct_budget_tokens = std::min<int64_t>(CT_PROOF_BUDGET_MAX, m_ct_budget_tokens + refill);
             m_ct_budget_last = now;
@@ -467,7 +473,14 @@ struct Peer {
     }
 
 private:
-    static constexpr int64_t CT_PROOF_BUDGET_MAX{256 * 1024};
+    // A valid PQ CT v4 proof is currently ~320,916 bytes and the protocol
+    // allows up to MAX_PQCT_PROOF_BYTES (1,000,000). The burst allowance must
+    // admit one whole proof, otherwise every v4 transaction would be dropped
+    // before validation. The 32 KiB/s refill remains the per-peer throttle.
+    static constexpr int64_t CT_PROOF_BUDGET_MAX{
+        static_cast<int64_t>(MAX_PQCT_PROOF_BYTES)};
+    static_assert(CT_PROOF_BUDGET_MAX >= 320916,
+                  "CT proof budget must admit a full PQ CT v4 proof");
     mutable Mutex m_ct_budget_mutex;
     int64_t m_ct_budget_tokens{CT_PROOF_BUDGET_MAX};
     std::chrono::steady_clock::time_point m_ct_budget_last{std::chrono::steady_clock::now()};

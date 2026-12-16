@@ -4,18 +4,35 @@
 
 #include <wallet/wallet.h>
 
+#include <pq/mldsa65/mldsa65.h>
+#include <pq/mlkem768/mlkem768.h>
+#include <pq/pq_keyfile.h>
+#include <pqct/address.h>
+#include <pqct/commitment.h>
+#include <pqct/note.h>
+#include <pqct/note_key.h>
+
+extern "C" {
+#include <pq/mldsa65/api.h>
+}
+
 #include <future>
 #include <memory>
 #include <stdint.h>
 #include <vector>
 
 #include <addresstype.h>
+#include <coins.h>
+#include <consensus/tx_check.h>
+#include <consensus/validation.h>
 #include <interfaces/chain.h>
+#include <policy/policy.h>
 #include <key_io.h>
 #include <node/blockstorage.h>
 #include <policy/policy.h>
 #include <rpc/server.h>
 #include <script/solver.h>
+#include <streams.h>
 #include <test/util/logging.h>
 #include <test/util/random.h>
 #include <test/util/setup_common.h>
@@ -1004,6 +1021,369 @@ BOOST_FIXTURE_TEST_CASE(wallet_sync_tx_invalid_state_test, TestingSetup)
     BOOST_CHECK_EXCEPTION(wallet.transactionAddedToMempool(MakeTransactionRef(mtx)),
                           std::runtime_error,
                           HasReason("DB error adding transaction to wallet, write failed"));
+}
+
+BOOST_AUTO_TEST_CASE(pqct_wallet_key_generation_and_encryption)
+{
+    BOOST_CHECK(!m_wallet.HasPQKey());
+    BOOST_REQUIRE(m_wallet.GeneratePQKey());
+    BOOST_CHECK(m_wallet.HasPQKey());
+    BOOST_CHECK(m_wallet.HasPQCTKey());
+
+    const std::string pqct_text = m_wallet.GetPQCTAddress();
+    BOOST_REQUIRE(!pqct_text.empty());
+    pqct::PqctAddress address;
+    BOOST_REQUIRE(pqct::DecodePqctAddressString(pqct_text, address));
+    BOOST_CHECK_EQUAL(address.note_public_key.size(), pq::MLKEM768_PUBKEY_SIZE);
+
+    std::vector<unsigned char> spend_pubkey;
+    BOOST_REQUIRE(m_wallet.GetPQPublicKey(spend_pubkey));
+    pqct::Hash256 spend_hash;
+    BOOST_REQUIRE(pqct::HashPqctSpendKey(
+        Span<const unsigned char>{spend_pubkey.data(), spend_pubkey.size()}, spend_hash));
+    BOOST_CHECK(address.spend_key_hash == spend_hash);
+
+    std::vector<unsigned char> spend_secret;
+    std::vector<unsigned char> note_secret;
+    std::vector<unsigned char> note_pubkey;
+    BOOST_REQUIRE(m_wallet.GetPQSecret(spend_secret));
+    BOOST_REQUIRE(m_wallet.GetPQCTNoteSecret(note_secret));
+    BOOST_REQUIRE(m_wallet.GetPQCTNotePublicKey(note_pubkey));
+    BOOST_CHECK_EQUAL(spend_secret.size(), PQCLEAN_MLDSA65_CLEAN_CRYPTO_SECRETKEYBYTES);
+    BOOST_CHECK_EQUAL(note_secret.size(), pq::MLKEM768_SECRETKEY_SIZE);
+    BOOST_CHECK_EQUAL(note_pubkey.size(), pq::MLKEM768_PUBKEY_SIZE);
+
+    BOOST_REQUIRE(m_wallet.EncryptWallet("passphrase"));
+    BOOST_CHECK(m_wallet.IsCrypted());
+    BOOST_CHECK(m_wallet.IsLocked());
+    BOOST_CHECK(!m_wallet.GetPQSecret(spend_secret));
+    BOOST_CHECK(!m_wallet.GetPQCTNoteSecret(note_secret));
+    BOOST_REQUIRE(m_wallet.Unlock("passphrase"));
+    BOOST_CHECK(m_wallet.GetPQSecret(spend_secret));
+    BOOST_CHECK(m_wallet.GetPQCTNoteSecret(note_secret));
+    BOOST_CHECK_EQUAL(m_wallet.GetPQCTAddress(), pqct_text);
+    BOOST_CHECK(m_wallet.Lock());
+    BOOST_CHECK(!m_wallet.GetPQCTNoteSecret(note_secret));
+}
+
+BOOST_AUTO_TEST_CASE(pqct_wallet_v1_record_upgrade)
+{
+    std::vector<unsigned char> pubkey(PQCLEAN_MLDSA65_CLEAN_CRYPTO_PUBLICKEYBYTES, 0);
+    std::vector<unsigned char> seckey(PQCLEAN_MLDSA65_CLEAN_CRYPTO_SECRETKEYBYTES, 0);
+    BOOST_REQUIRE(PQCLEAN_MLDSA65_CLEAN_crypto_sign_keypair(pubkey.data(), seckey.data()) == 0);
+
+    std::string address;
+    std::string error;
+    BOOST_REQUIRE(pq::PQAddressForKey(pubkey, address, error));
+
+    PQKeyRecord v1;
+    v1.version = 1;
+    v1.encrypted = false;
+    v1.pubkey = pubkey;
+    v1.seckey = seckey;
+    v1.address = address;
+    v1.created_height = 42;
+
+    DataStream stream;
+    stream << v1;
+    PQKeyRecord decoded;
+    stream >> decoded;
+    BOOST_CHECK_EQUAL(decoded.version, 1);
+    BOOST_CHECK(decoded.note_pubkey.empty());
+    BOOST_CHECK(decoded.pqct_address.empty());
+
+    BOOST_REQUIRE(m_wallet.LoadPQKeyRecord(decoded));
+    BOOST_CHECK(m_wallet.HasPQKey());
+    BOOST_CHECK(!m_wallet.HasPQCTKey());
+    BOOST_CHECK(m_wallet.GetPQCTAddress().empty());
+    BOOST_REQUIRE(m_wallet.GeneratePQCTNoteKey());
+    BOOST_CHECK(m_wallet.HasPQCTKey());
+    BOOST_CHECK(!m_wallet.GetPQCTAddress().empty());
+    BOOST_CHECK_EQUAL(m_wallet.GetPQAddress(), address);
+
+    std::vector<unsigned char> note_secret;
+    std::vector<unsigned char> note_pubkey;
+    BOOST_REQUIRE(m_wallet.GetPQCTNoteSecret(note_secret));
+    BOOST_REQUIRE(m_wallet.GetPQCTNotePublicKey(note_pubkey));
+    BOOST_CHECK_EQUAL(note_secret.size(), pq::MLKEM768_SECRETKEY_SIZE);
+    BOOST_CHECK_EQUAL(note_pubkey.size(), pq::MLKEM768_PUBKEY_SIZE);
+}
+
+BOOST_AUTO_TEST_CASE(pqct_wallet_receive_note_scan_and_lock)
+{
+    BOOST_REQUIRE(m_wallet.GeneratePQKey());
+    const CScript pqct_script = m_wallet.GetPQCTScript();
+    BOOST_REQUIRE(!pqct_script.empty());
+
+    std::vector<unsigned char> note_pubkey;
+    BOOST_REQUIRE(m_wallet.GetPQCTNotePublicKey(note_pubkey));
+
+    using pqct::CommitAmount;
+    using pqct::Goldilocks;
+    const pqct::Commitment commitment = CommitAmount(
+        Goldilocks::FromU64(12345), Goldilocks::FromU64(77));
+    pqct::PqctNote note;
+    note.amount = Goldilocks::FromU64(12345);
+    note.blinding = Goldilocks::FromU64(77);
+    const std::vector<unsigned char> nonce(12, 0x42);
+    std::vector<unsigned char> ciphertext;
+    BOOST_REQUIRE(pqct::EncryptPqctNote(
+        Span<const unsigned char>{note_pubkey.data(), note_pubkey.size()},
+        commitment, note,
+        Span<const unsigned char>{nonce.data(), nonce.size()},
+        ciphertext));
+
+    CMutableTransaction mtx;
+    mtx.nVersion = PQCT_VERSION;
+    mtx.nLockTime = 0;
+    mtx.nPqctFee = 5;
+    mtx.vchPqctProof = {0x01};
+    CTxOut output;
+    const auto commitment_bytes = commitment.Serialize();
+    BOOST_REQUIRE(output.nValue.SetToPqctCommitment(
+        commitment_bytes.data(), commitment_bytes.size()));
+    output.nNonce.SetNull();
+    output.vchRangeproof = ciphertext;
+    output.scriptPubKey = pqct_script;
+    mtx.vout.push_back(output);
+
+    const CTransaction tx(mtx);
+    BOOST_CHECK(m_wallet.IsMine(tx));
+    CWalletTx* wtx = m_wallet.AddToWallet(MakeTransactionRef(tx), TxStateInMempool{});
+    BOOST_REQUIRE(wtx != nullptr);
+
+    CAmount value = 0;
+    uint256 blind;
+    BOOST_CHECK(UnblindConfidentialOutput(m_wallet, output, value, blind));
+    BOOST_CHECK_EQUAL(value, 12345);
+
+    {
+        LOCK(m_wallet.cs_wallet);
+        BOOST_CHECK_EQUAL(CachedTxGetAvailableCredit(m_wallet, *wtx, ISMINE_SPENDABLE), 12345);
+        BOOST_CHECK_EQUAL(GetPqctBalance(m_wallet), 12345);
+        const CTOutputInfo info = GetCTOutputInfo(m_wallet, *wtx, 0);
+        BOOST_CHECK(info.status == CTAmountStatus::Known);
+        BOOST_REQUIRE(info.amount.has_value());
+        BOOST_CHECK_EQUAL(*info.amount, 12345);
+
+        // Generic transparent/legacy-CT coin selection must not select v4.
+        const CoinsResult coins = AvailableCoins(m_wallet);
+        for (const COutput& coin : coins.All()) {
+            BOOST_CHECK(coin.outpoint != COutPoint(tx.GetHash(), 0));
+        }
+    }
+
+    BOOST_REQUIRE(m_wallet.EncryptWallet("passphrase"));
+    BOOST_CHECK(m_wallet.IsLocked());
+    {
+        LOCK(m_wallet.cs_wallet);
+        const CTOutputInfo info = GetCTOutputInfo(m_wallet, *wtx, 0);
+        BOOST_CHECK(info.status == CTAmountStatus::Locked);
+        BOOST_CHECK(!info.amount.has_value());
+        BOOST_CHECK_EQUAL(CachedTxGetAvailableCredit(m_wallet, *wtx, ISMINE_SPENDABLE), 0);
+        BOOST_CHECK_EQUAL(GetPqctBalance(m_wallet), 0);
+    }
+
+    BOOST_REQUIRE(m_wallet.Unlock("passphrase"));
+    {
+        LOCK(m_wallet.cs_wallet);
+        BOOST_CHECK_EQUAL(GetPqctBalance(m_wallet), 12345);
+        const CTOutputInfo info = GetCTOutputInfo(m_wallet, *wtx, 0);
+        BOOST_CHECK(info.status == CTAmountStatus::Known);
+        BOOST_REQUIRE(info.amount.has_value());
+        BOOST_CHECK_EQUAL(*info.amount, 12345);
+    }
+}
+
+BOOST_AUTO_TEST_CASE(pqct_wallet_send_builds_v4_transaction)
+{
+    BOOST_REQUIRE(m_wallet.GeneratePQKey());
+    const CScript pqct_script = m_wallet.GetPQCTScript();
+    BOOST_REQUIRE(!pqct_script.empty());
+
+    std::vector<unsigned char> note_pubkey;
+    BOOST_REQUIRE(m_wallet.GetPQCTNotePublicKey(note_pubkey));
+    using pqct::CommitAmount;
+    using pqct::Goldilocks;
+    const pqct::Commitment commitment = CommitAmount(
+        Goldilocks::FromU64(12345), Goldilocks::FromU64(77));
+    pqct::PqctNote note;
+    note.amount = Goldilocks::FromU64(12345);
+    note.blinding = Goldilocks::FromU64(77);
+    const std::vector<unsigned char> nonce(12, 0x42);
+    std::vector<unsigned char> ciphertext;
+    BOOST_REQUIRE(pqct::EncryptPqctNote(
+        Span<const unsigned char>{note_pubkey.data(), note_pubkey.size()},
+        commitment, note,
+        Span<const unsigned char>{nonce.data(), nonce.size()},
+        ciphertext));
+
+    CMutableTransaction fund;
+    fund.nVersion = PQCT_VERSION;
+    fund.nPqctFee = 0;
+    CTxOut output;
+    const auto commitment_bytes = commitment.Serialize();
+    BOOST_REQUIRE(output.nValue.SetToPqctCommitment(
+        commitment_bytes.data(), commitment_bytes.size()));
+    output.nNonce.SetNull();
+    output.vchRangeproof = ciphertext;
+    output.scriptPubKey = pqct_script;
+    fund.vout.push_back(output);
+    BOOST_REQUIRE(m_wallet.AddToWallet(
+        MakeTransactionRef(fund), TxStateInMempool{}) != nullptr);
+
+    CTransactionRef spend;
+    CAmount change = 0;
+    std::string error;
+    BOOST_REQUIRE(m_wallet.CreatePqctTransaction(
+        m_wallet.GetPQCTAddress(), 1000, 5, spend, change, error));
+    BOOST_CHECK(error.empty());
+    BOOST_REQUIRE(spend != nullptr);
+    BOOST_CHECK_EQUAL(spend->nVersion, PQCT_VERSION);
+    BOOST_CHECK_EQUAL(spend->vin.size(), 1U);
+    BOOST_CHECK_EQUAL(spend->vout.size(), 2U);
+    BOOST_CHECK_EQUAL(spend->nPqctFee, 5);
+    BOOST_CHECK_EQUAL(change, 11340);
+    BOOST_CHECK(spend->vin[0].nValue.IsNull());
+    BOOST_CHECK(spend->vout[0].nValue.IsPqctCommitment());
+    BOOST_CHECK(spend->vout[1].nValue.IsPqctCommitment());
+    BOOST_CHECK(!spend->vchPqctProof.empty());
+
+    TxValidationState state;
+    BOOST_CHECK(CheckTransaction(*spend, state));
+}
+
+BOOST_FIXTURE_TEST_CASE(pqct_wallet_deposit_transaction, TestChain100Setup)
+{
+    WalletContext context;
+    context.args = &m_args;
+    context.chain = m_node.chain.get();
+    auto wallet = TestLoadWallet(context);
+    BOOST_REQUIRE(wallet != nullptr);
+    BOOST_REQUIRE(wallet->GeneratePQKey());
+    const CScript deposit_script = wallet->GetPQCTScript();
+    BOOST_REQUIRE(!deposit_script.empty());
+
+    CKey key = coinbaseKey;
+    AddKey(*wallet, key);
+    CMutableTransaction fund;
+    fund.nVersion = 2;
+    fund.vout.emplace_back(1000000, GetScriptForDestination(PKHash(key.GetPubKey())));
+    CTransactionRef fund_ref = MakeTransactionRef(fund);
+
+    const CBlockIndex* tip = m_node.chainman->ActiveChain().Tip();
+    BOOST_REQUIRE(tip != nullptr);
+    BOOST_REQUIRE(wallet->AddToWallet(
+        fund_ref, TxStateConfirmed{tip->GetBlockHash(), tip->nHeight, 0}) != nullptr);
+
+    const CRecipient recipient{CNoDestination{}, 100000, false, deposit_script};
+    CCoinControl coin_control;
+    coin_control.m_feerate = CFeeRate(1000);
+    auto created = CreateTransaction(
+        *wallet, {recipient}, std::nullopt, coin_control, /*sign=*/true);
+    if (!created) {
+        BOOST_TEST_MESSAGE("CreateTransaction failed: "
+                           << util::ErrorString(created).original);
+    }
+    BOOST_REQUIRE(created);
+
+    bool found = false;
+    for (const CTxOut& output : created->tx->vout) {
+        if (output.scriptPubKey != deposit_script) continue;
+        found = true;
+        BOOST_CHECK(output.nValue.IsExplicit());
+        BOOST_CHECK_EQUAL(output.nValue.GetAmount(), 100000);
+        BOOST_CHECK(output.nNonce.IsNull());
+        BOOST_CHECK(output.vchRangeproof.empty());
+    }
+    BOOST_CHECK(found);
+    std::string reason;
+    BOOST_CHECK(IsStandardTx(*created->tx, std::nullopt, false,
+                             CFeeRate(0), reason));
+    TxValidationState state;
+    BOOST_CHECK(CheckTransaction(*created->tx, state));
+    TestUnloadWallet(std::move(wallet));
+}
+
+BOOST_AUTO_TEST_CASE(pqct_wallet_v2_record_db_reload)
+{
+    BOOST_REQUIRE(m_wallet.GeneratePQKey());
+    const std::string address = m_wallet.GetPQCTAddress();
+    BOOST_REQUIRE(!address.empty());
+    BOOST_REQUIRE(m_wallet.EncryptWallet("passphrase"));
+
+    std::unique_ptr<WalletDatabase> database = DuplicateMockDatabase(m_wallet.GetDatabase());
+    auto reloaded = std::make_unique<CWallet>(m_node.chain.get(), "", std::move(database));
+    BOOST_CHECK_EQUAL(reloaded->LoadWallet(), DBErrors::LOAD_OK);
+    BOOST_CHECK(reloaded->HasPQKey());
+    BOOST_CHECK(reloaded->HasPQCTKey());
+    BOOST_CHECK_EQUAL(reloaded->GetPQCTAddress(), address);
+    BOOST_CHECK(reloaded->IsCrypted());
+    BOOST_CHECK(reloaded->IsLocked());
+    BOOST_REQUIRE(reloaded->Unlock("passphrase"));
+    std::vector<unsigned char> note_secret;
+    BOOST_REQUIRE(reloaded->GetPQCTNoteSecret(note_secret));
+    BOOST_CHECK_EQUAL(note_secret.size(), pq::MLKEM768_SECRETKEY_SIZE);
+}
+
+BOOST_FIXTURE_TEST_CASE(pqct_wallet_send_broadcasts_to_mempool, TestChain100Setup)
+{
+    // Stop at 499; block 500 is the PQ activation block. The test's coinbase
+    // helper creates a P2PK output, which is disallowed from height 500.
+    mineBlocks(399);
+    BOOST_REQUIRE_EQUAL(m_node.chainman->ActiveChain().Height(), 499);
+
+    WalletContext context;
+    context.args = &m_args;
+    context.chain = m_node.chain.get();
+    auto wallet = TestLoadWallet(context);
+    BOOST_REQUIRE(wallet != nullptr);
+    BOOST_REQUIRE(wallet->GeneratePQKey());
+
+    const CScript pqct_script = wallet->GetPQCTScript();
+    BOOST_REQUIRE(!pqct_script.empty());
+
+    // Bootstrap path: a v1-v3 transaction creates an explicit public deposit
+    // output to the v4 PQ CT script. Version 4 consumes it as a public input.
+    CMutableTransaction fund;
+    fund.nVersion = 2;
+    CTxOut output;
+    output.nValue.SetToAmount(2000000);
+    output.nNonce.SetNull();
+    output.scriptPubKey = pqct_script;
+    fund.vout.push_back(output);
+
+    {
+        std::string reason;
+        BOOST_CHECK(IsStandardTx(CTransaction(fund), std::nullopt, false,
+                                 CFeeRate(0), reason));
+    }
+
+    CTransactionRef fund_ref = MakeTransactionRef(fund);
+    BOOST_REQUIRE(wallet->AddToWallet(fund_ref, TxStateInMempool{}) != nullptr);
+    {
+        LOCK(wallet->cs_wallet);
+        BOOST_CHECK_EQUAL(GetPqctBalance(*wallet), 2000000);
+    }
+    {
+        LOCK(::cs_main);
+        AddCoins(m_node.chainman->ActiveChainstate().CoinsTip(), *fund_ref, 499);
+    }
+
+    CTransactionRef spend;
+    CAmount change = 0;
+    std::string error;
+    BOOST_REQUIRE(wallet->CreatePqctTransaction(
+        wallet->GetPQCTAddress(), 1000, 1000000, spend, change, error));
+    BOOST_REQUIRE(spend != nullptr);
+    BOOST_CHECK_EQUAL(change, 999000);
+
+    auto commit_error = wallet->CommitTransaction(spend, {}, {});
+    BOOST_CHECK(!commit_error.has_value());
+    if (commit_error) {
+        BOOST_TEST_MESSAGE("PQ CT broadcast failed: " << commit_error->original);
+    }
+    TestUnloadWallet(std::move(wallet));
 }
 
 BOOST_AUTO_TEST_SUITE_END()

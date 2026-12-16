@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <chain.h>
+#include <string>
 #include <coins.h>
 #include <confidential_validation.h>
 #include <consensus/amount.h>
@@ -13,6 +14,7 @@
 #include <consensus/validation.h>
 #include <hash.h>
 #include <pq/pq_script.h>
+#include <pqct/ctransaction_adapter.h>
 #include <primitives/transaction.h>
 #include <script/interpreter.h>
 #include <script/script.h>
@@ -221,6 +223,10 @@ unsigned int GetP2SHSigOpCount(const CTransaction& tx, const CCoinsViewCache& in
 
 int64_t GetTransactionSigOpCost(const CTransaction& tx, const CCoinsViewCache& inputs, uint32_t flags)
 {
+    // PQ CT v4 uses the STARK proof and ML-DSA verification, not Bitcoin
+    // script sigops. Its validation cost is charged by the P2P budget.
+    if (tx.nVersion == PQCT_VERSION) return 0;
+
     int64_t nSigOps = GetLegacySigOpCount(tx) * WITNESS_SCALE_FACTOR;
 
     if (tx.IsCoinBase())
@@ -240,20 +246,16 @@ int64_t GetTransactionSigOpCost(const CTransaction& tx, const CCoinsViewCache& i
     return nSigOps;
 }
 
-bool Consensus::CheckTxInputs(const CTransaction& tx, TxValidationState& state, const CCoinsViewCache& inputs, int nSpendHeight, CAmount& txfee, int nCTActivationHeight, int nBanPathAHeight, int nCTStrictRulesHeight, int nCTSunsetHeight, int nPQActivationHeight, int nECDSASunsetHeight)
+bool Consensus::CheckTxInputs(const CTransaction& tx, TxValidationState& state, const CCoinsViewCache& inputs, int nSpendHeight, CAmount& txfee, int nCTActivationHeight, int nBanPathAHeight, int nCTStrictRulesHeight, int nCTSunsetHeight, int nPQActivationHeight, int nECDSASunsetHeight, int nPQCTActivationHeight, const uint256& chain_id)
 {
-    // RCPU: single predicate for "is this a confidential transaction". The
-    // serialization format keys off nVersion == CT_VERSION, so the consensus
-    // checks must use the same predicate everywhere: a version outside the
-    // defined set (1-2 legacy, 3 CT) must never fall through to the legacy
-    // plaintext accounting, which would ignore commitment outputs.
+    // RCPU: single predicate for "is this a legacy confidential transaction".
+    // PQ CT v4 is a separate transaction family with its own validation branch
+    // below; it must never fall through to legacy/v3 accounting.
     const bool fIsCT = tx.nVersion == CT_VERSION;
 
-    // Defense in depth: CheckTransaction() already rejects nVersion outside
-    // [1, CT_VERSION] at the consensus layer. Reject here too so that any
-    // future caller that skips CheckTransaction() cannot create a mix where a
-    // v4+ transaction deserialized as CT is validated as legacy.
-    if (tx.nVersion < 1 || tx.nVersion > CT_VERSION) {
+    // Defense in depth: CheckTransaction() already rejects versions outside
+    // [1, PQCT_VERSION] at the consensus layer.
+    if (tx.nVersion < 1 || tx.nVersion > PQCT_VERSION) {
         return state.Invalid(TxValidationResult::TX_CONSENSUS, "bad-txns-version",
             strprintf("transaction version %d not allowed", tx.nVersion));
     }
@@ -285,6 +287,27 @@ bool Consensus::CheckTxInputs(const CTransaction& tx, TxValidationState& state, 
         }
 
         prevouts.push_back(coin.out);
+    }
+
+    // RCPU: PQ CT v4 uses ML-DSA and the standalone STARK validator. It is
+    // independent of legacy CT sunset, legacy PQ-output policy and the later
+    // ECDSA sunset. The activation height gates the whole transaction family.
+    if (tx.nVersion == PQCT_VERSION) {
+        if (nSpendHeight < nPQCTActivationHeight) {
+            return state.Invalid(TxValidationResult::TX_CONSENSUS,
+                "bad-pqct-before-activation",
+                strprintf("PQ CT transaction before activation height %d", nPQCTActivationHeight));
+        }
+        pqct::Hash256 pqct_chain_id{};
+        std::copy(chain_id.begin(), chain_id.end(), pqct_chain_id.begin());
+        std::string validation_error;
+        if (!pqct::ValidatePqctCTransaction(tx, pqct_chain_id, prevouts, &validation_error)) {
+            return state.Invalid(TxValidationResult::TX_CONSENSUS,
+                "bad-txns-pqct-invalid",
+                validation_error.empty() ? "PQ CT proof or signature validation failed" : validation_error);
+        }
+        txfee = tx.nPqctFee;
+        return true;
     }
 
     // RCPU PQ migration framework. Every height defaults to INT_MAX, so a

@@ -89,6 +89,9 @@ struct CoinFilterParams {
     // (legacy/imported-key wallet). Such a wallet cannot derive a blinded
     // change output, so confidential UTXOs must not be auto-selected.
     bool skip_confidential{false};
+    // PQ CT v4 outputs need the dedicated v4 builder, not the transparent/CT
+    // coin-selection path. Keep them out of generic selection by default.
+    bool skip_pqct{true};
 };
 
 /**

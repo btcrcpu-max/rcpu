@@ -153,6 +153,19 @@ BITCOIN_TESTS =\
   test/script_tests.cpp \
   test/pq_keyfile_tests.cpp \
   test/pq_mldsa_tests.cpp \
+  test/pqct_tests.cpp \
+  test/pqct_stark_tests.cpp \
+  test/pqct_air_tests.cpp \
+  test/pqct_context_tests.cpp \
+  test/pqct_stark_proof_tests.cpp \
+  test/pq_mlkem_tests.cpp \
+  test/pqct_note_tests.cpp \
+  test/pqct_wallet_tests.cpp \
+  test/pqct_transaction_tests.cpp \
+  test/pqct_tx_validation_tests.cpp \
+  test/pqct_address_tests.cpp \
+  test/pqct_builder_tests.cpp \
+  test/pqct_primitives_tests.cpp \
   test/scriptnum10.h \
   test/scriptnum_tests.cpp \
   test/serfloat_tests.cpp \

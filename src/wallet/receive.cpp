@@ -9,6 +9,8 @@
 #include <key.h>
 #include <key_io.h>
 #include <logging.h>
+#include <pqct/commitment.h>
+#include <pqct/note.h>
 #include <script/signingprovider.h>
 #include <script/solver.h>
 #include <util/strencodings.h>
@@ -17,6 +19,41 @@
 #include <wallet/wallet.h>
 
 namespace wallet {
+
+// Decrypt a PQ CT v4 note for a wallet-owned output. The note key must be
+// available; encrypted wallets return false while locked so callers can report
+// the output as locked rather than as zero.
+static bool UnblindPqctOutput(const CWallet& wallet, const CTxOut& txout,
+                              CAmount& value, uint256& blind)
+{
+    if (!txout.nValue.IsPqctCommitment()) return false;
+    std::vector<unsigned char> note_secret;
+    if (!wallet.GetPQCTNoteSecret(note_secret)) return false;
+
+    unsigned char commitment_bytes[32] = {};
+    pqct::Commitment commitment;
+    if (!txout.nValue.GetPqctCommitment(commitment_bytes) ||
+        !pqct::Commitment::Deserialize(commitment_bytes, sizeof(commitment_bytes), commitment)) {
+        return false;
+    }
+    pqct::PqctNote note;
+    if (!pqct::DecryptPqctNote(
+            Span<const unsigned char>{note_secret.data(), note_secret.size()},
+            commitment,
+            Span<const unsigned char>{txout.vchRangeproof.data(), txout.vchRangeproof.size()},
+            note)) {
+        return false;
+    }
+    const uint64_t amount = note.amount.Value();
+    if (amount > static_cast<uint64_t>(MAX_MONEY)) return false;
+    value = static_cast<CAmount>(amount);
+    blind = uint256();
+    const uint64_t blinding = note.blinding.Value();
+    for (size_t i = 0; i < 8; ++i) {
+        blind.begin()[i] = static_cast<unsigned char>((blinding >> (8 * i)) & 0xFF);
+    }
+    return true;
+}
 
 // RCPU CT (N-01): unblind a confidential output belonging to this wallet.
 // Dispatches on the nonce-commitment encoding (see IsLegacyNonceCommit in
@@ -41,6 +78,9 @@ bool UnblindWalletOutput(const CWallet& wallet, const CTxOut& txout, CAmount& va
         value_out = txout.nValue.GetAmount();
         blind_out = uint256();
         return true;
+    }
+    if (txout.nValue.IsPqctCommitment()) {
+        return UnblindPqctOutput(wallet, txout, value_out, blind_out);
     }
     const auto& nc = txout.nNonce.vchCommitment;
     if (nc.size() == 33 && nc[0] == 0x02) {
@@ -163,6 +203,9 @@ bool UnblindConfidentialOutput(const CWallet& wallet, const CTxOut& txout,
         value = txout.nValue.GetAmount();
         blind = uint256();
         return true;
+    }
+    if (txout.nValue.IsPqctCommitment()) {
+        return UnblindPqctOutput(wallet, txout, value, blind);
     }
     // Path A first: legacy plaintext-nonce rewind -- the shape a foreign
     // sender produces when it cannot resolve our public key (1.0.18 default
@@ -364,6 +407,11 @@ bool ScriptIsChange(const CWallet& wallet, const CScript& script)
     // 'the change' will need to be implemented (maybe extend CWalletTx to remember
     // which output, if any, was change).
     AssertLockHeld(wallet.cs_wallet);
+    // A v2 PQ CT script has no CTxDestination representation yet, so the
+    // generic "ours but not in the address book" heuristic below would mark
+    // every received PQ CT output as change. Treat it as a received output
+    // until an explicit PQ CT change marker/destination is implemented.
+    if (wallet.IsPQCTScript(script)) return false;
     if (wallet.IsMine(script))
     {
         CTxDestination address;
@@ -566,8 +614,12 @@ void CachedTxGetAmounts(const CWallet& wallet, const CWalletTx& wtx,
     CAmount nDebit = CachedTxGetDebit(wallet, wtx, filter);
     if (nDebit > 0) // debit>0 means we signed/sent this transaction
     {
-        CAmount nFeeOut = wtx.tx->GetFeeOut();
-        nFee = (nFeeOut > 0) ? nFeeOut : (nDebit - wtx.tx->GetValueOut());
+        if (wtx.tx->nVersion == PQCT_VERSION) {
+            nFee = wtx.tx->nPqctFee;
+        } else {
+            CAmount nFeeOut = wtx.tx->GetFeeOut();
+            nFee = (nFeeOut > 0) ? nFeeOut : (nDebit - wtx.tx->GetValueOut());
+        }
     }
 
     LOCK(wallet.cs_wallet);
@@ -612,10 +664,14 @@ void CachedTxGetAmounts(const CWallet& wallet, const CWalletTx& wtx,
                 addr_restored = true;
             }
         }
-        if (!addr_restored && !ExtractDestination(txout.scriptPubKey, address) && !txout.scriptPubKey.IsUnspendable())
+        if (!addr_restored && !ExtractDestination(txout.scriptPubKey, address))
         {
-            wallet.WalletLogPrintf("CWalletTx::GetAmounts: Unknown transaction type found, txid %s\n",
-                                    wtx.GetHash().ToString());
+            // PQ CT v2 scripts have no CTxDestination form yet; do not treat
+            // every received v4 output as an "unknown transaction type".
+            if (!txout.nValue.IsPqctCommitment() && !txout.scriptPubKey.IsUnspendable()) {
+                wallet.WalletLogPrintf("CWalletTx::GetAmounts: Unknown transaction type found, txid %s\n",
+                                        wtx.GetHash().ToString());
+            }
             address = CNoDestination();
         }
 
@@ -738,6 +794,30 @@ CAmount GetConfidentialBalance(const CWallet& wallet)
             if (!info.amount) continue;
             if (wallet.IsSpent(COutPoint(wtx.GetHash(), i))) continue;
             total += *info.amount;
+        }
+    }
+    return total;
+}
+
+CAmount GetPqctBalance(const CWallet& wallet)
+{
+    CAmount total{0};
+    LOCK(wallet.cs_wallet);
+    for (const auto& entry : wallet.mapWallet) {
+        const CWalletTx& wtx = entry.second;
+        if (wallet.GetTxDepthInMainChain(wtx) < 0) continue;
+        if (wallet.IsTxImmatureCoinBase(wtx)) continue;
+        for (unsigned int i = 0; i < wtx.tx->vout.size(); ++i) {
+            const CTxOut& txout = wtx.tx->vout[i];
+            const bool is_confidential = txout.nValue.IsPqctCommitment();
+            const bool is_deposit = txout.nValue.IsExplicit() &&
+                txout.vchRangeproof.empty() && txout.nNonce.IsNull() &&
+                wallet.IsPQCTScript(txout.scriptPubKey);
+            if (!is_confidential && !is_deposit) continue;
+            if (!wallet.IsMine(txout)) continue;
+            if (wallet.IsSpent(COutPoint(wtx.GetHash(), i))) continue;
+            const CTOutputInfo info = GetCTOutputInfo(wallet, wtx, i);
+            if (info.amount) total += *info.amount;
         }
     }
     return total;

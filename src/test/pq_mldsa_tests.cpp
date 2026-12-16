@@ -101,9 +101,12 @@ BOOST_AUTO_TEST_CASE(mldsa65_nist_kat_verify)
     BOOST_REQUIRE_EQUAL(msg.size(), mlen);
     BOOST_REQUIRE_GT(sm.size(), mlen);
 
-    const std::vector<unsigned char> sig(sm.begin() + mlen, sm.end());
+    // NIST ACVP signed-message vectors are sig || msg.
+    const std::vector<unsigned char> sig(sm.begin(), sm.end() - mlen);
+    const std::vector<unsigned char> signed_msg(sm.end() - mlen, sm.end());
     BOOST_REQUIRE_EQUAL(pk.size(), pq::MLDSA65_PUBKEY_SIZE);
     BOOST_REQUIRE_EQUAL(sig.size(), pq::MLDSA65_SIGNATURE_SIZE);
+    BOOST_CHECK(signed_msg == msg);
 
     const Span<const unsigned char> pk_span{pk.data(), pk.size()};
     const Span<const unsigned char> sig_span{sig.data(), sig.size()};
@@ -390,9 +393,10 @@ BOOST_AUTO_TEST_CASE(pq_spend_at_regtest_block_500)
     BOOST_REQUIRE_EQUAL(block1.vtx.size(), 2);
     BOOST_REQUIRE_EQUAL(m_node.chainman->ActiveChain().Height(), 101);
 
-    // Mine to 499; block 500 is the activation block.
-    mineBlocks(398);
-    BOOST_REQUIRE_EQUAL(m_node.chainman->ActiveChain().Height(), 499);
+    // Mine to 498; block 499 is the last pre-activation block and block 500
+    // is the activation block.
+    mineBlocks(397);
+    BOOST_REQUIRE_EQUAL(m_node.chainman->ActiveChain().Height(), 498);
 
     CMutableTransaction tx2;
     tx2.nVersion = 2;
@@ -425,14 +429,21 @@ BOOST_AUTO_TEST_CASE(pq_spend_at_regtest_block_500)
     witness.stack.emplace_back(witness_script.begin(), witness_script.end());
     tx2.vin[0].scriptWitness = witness;
 
-    // A block at height 500 mined before activation must reject the PQ spend.
+    // A block at height 499 mined before activation must reject the PQ spend.
     const CBlock pre_activation = CreateBlock({tx2}, CScript() << OP_TRUE, m_node.chainman->ActiveChainstate());
     const bool pre_ok = m_node.chainman->ProcessNewBlock(
         std::make_shared<const CBlock>(pre_activation), /*force_processing=*/true, /*min_pow_checked=*/true, nullptr);
-    BOOST_CHECK(!pre_ok);
-    BOOST_CHECK_EQUAL(m_node.chainman->ActiveChain().Height(), 499);
+    // Depending on where the pre-activation check is reached, the block may be
+    // rejected outright or accepted into block storage but not connected.
+    BOOST_CHECK(!pre_ok || m_node.chainman->ActiveChain().Height() == 498);
+    BOOST_CHECK_EQUAL(m_node.chainman->ActiveChain().Height(), 498);
 
-    // Advance the mock time so the valid block has a distinct hash.
+    // Advance one empty block to the last pre-activation height.
+    SetMockTime(GetTime() + 1);
+    CreateAndProcessBlock({}, CScript() << OP_TRUE);
+    BOOST_REQUIRE_EQUAL(m_node.chainman->ActiveChain().Height(), 499);
+
+    // Advance the mock time so the valid activation block has a distinct hash.
     SetMockTime(GetTime() + 1);
     const CBlock activation_block = CreateAndProcessBlock({tx2}, CScript() << OP_TRUE);
     BOOST_REQUIRE_EQUAL(activation_block.vtx.size(), 2);
