@@ -2929,12 +2929,16 @@ OutputType CWallet::TransactionChangeType(const std::optional<OutputType>& chang
     bool any_wsh{false};
     bool any_sh{false};
     bool any_pkh{false};
+    bool any_raw_script{false};
 
     // A ConfidentialKeyHash recipient deliberately sets no flag here:
     // confidential change is gated on the wallet-wide has_conf_utxo check
     // below (a blinded change output needs a blinded input to balance
     // against), not on the recipient type.
     for (const auto& recipient : vecSend) {
+        if (recipient.scriptPubKey) {
+            any_raw_script = true;
+        }
         if (std::get_if<WitnessV1Taproot>(&recipient.dest)) {
             any_tr = true;
         } else if (std::get_if<WitnessV0KeyHash>(&recipient.dest)) {
@@ -2968,7 +2972,7 @@ OutputType CWallet::TransactionChangeType(const std::optional<OutputType>& chang
         return OutputType::BECH32M;
     }
     const bool has_bech32_spkman(GetScriptPubKeyMan(OutputType::BECH32, /*internal=*/true));
-    if (has_bech32_spkman && (any_wpkh || any_wsh)) {
+    if (has_bech32_spkman && (any_wpkh || any_wsh || any_raw_script)) {
         // Currently wpkh is the only type supported by the BECH32 spkman
         return OutputType::BECH32;
     }

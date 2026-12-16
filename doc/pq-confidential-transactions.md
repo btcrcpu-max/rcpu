@@ -590,10 +590,11 @@ transaction path (`getpqctbalance`, `listpqctunspent`, and wallet credit/history
 decryption), and `sendpqct` builds, proves, signs and broadcasts v4
 transactions using wallet-owned v4 UTXOs. `depositpqct` creates the public
 bootstrap deposit; `sendpqct` can spend both confidential v4 outputs and those
-public deposit inputs. Still missing: functional send/receive network tests,
-wallet backup/restore workflow, HD derivation, address/key discovery, compact
-production address encoding, scanning performance, the nonce lifecycle, and an
-internal security review of the note and address formats. The note encryption is bound to the output commitment, not directly to
+public deposit inputs. The regtest functional test covers public deposit,
+v4 send/receive, and a wallet-backup/restore round trip. Still missing: HD
+derivation, address/key discovery, compact production address encoding,
+scanning performance, the nonce lifecycle, RPC destination/change semantics,
+and an internal security review of the note and address formats. The note encryption is bound to the output commitment, not directly to
 a chain ID or transaction context. ML-KEM-768 and the note format are not
 production-audited; PQ CT remains a prototype.
 
@@ -733,8 +734,9 @@ integration, and v4 UTXO insertion. The affected legacy transaction, CT,
 coinbase and blind suites pass 90 test cases; `wallet_tests` passes 23 cases
 including v2-record encryption, DB reload, receive note scanning, v4
 transaction construction, public-deposit creation, and an end-to-end
-public-deposit bootstrap spend broadcast; the ML-DSA PQ spend/activation
-suites pass 10 cases. A full
+public-deposit bootstrap spend broadcast; the regtest functional test
+`wallet_pqct_spend.py` passes for deposit, v4 send/receive and backup/restore;
+the ML-DSA PQ spend/activation suites pass 10 cases. A full
 MSYS2/MinGW RCPU build succeeded; the full `make check`
 suite has pre-existing failures also present on `origin/main` (see
 `doc/pqct-build-verification.md`), and was not used as a clean gate for this

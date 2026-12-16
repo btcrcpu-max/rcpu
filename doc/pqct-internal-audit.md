@@ -98,11 +98,11 @@ code.
    this as an internal residual risk on 2026-12-16; this is not a production
    DoS/economic review and does not cover the other open findings.
 3. **Medium — Wallet transaction/scanning coverage is incomplete.** Basic
-   receive note scanning/balance and `sendpqct` build/sign/broadcast are
-   implemented and an end-to-end mempool broadcast test now passes. A full
-   network functional test, HD derivation, backup/restore, compact
-   address/key-directory work, and RPC destination/change semantics remain
-   open.
+   receive note scanning/balance, `depositpqct`, and `sendpqct` build/sign/
+   broadcast are implemented. An end-to-end C++ mempool test and a regtest
+   functional test (deposit, v4 send/receive, wallet backup/restore) now pass.
+   HD derivation, compact address/key-directory work, RPC destination/change
+   semantics, and the note/address-format security review remain open.
 4. **Medium — Wallet v2 records are forward-only.** Older wallet binaries
    reject the v2 `PQKeyRecord`. Backups and downgrade policy need an explicit
    operational decision.

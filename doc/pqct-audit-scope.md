@@ -177,6 +177,8 @@ The current tree has:
 - 10 ML-DSA PQ spend/activation tests passing (two existing test issues were
   corrected);
 - 90 affected legacy transaction/CT/coinbase/blind tests passing;
+- a regtest functional test (`wallet_pqct_spend.py`) passing for public
+  deposit, v4 send/receive, and wallet backup/restore;
 - a successful full MSYS2/MinGW build.
 
 Build/test records are in [pqct-build-verification.md](pqct-build-verification.md).

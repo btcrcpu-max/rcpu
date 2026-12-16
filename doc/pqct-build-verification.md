@@ -192,3 +192,16 @@ Logs:
 - `build-msys2/build-pqct-p2p-budget.log` - rebuild after the budget fix
 - `build-msys2/src/pqct-proof-budget-tests.log` - 16 STARK/FRI tests
 - `build-msys2/src/wallet-pqct-budget-test.log` - v4 mempool broadcast test
+
+## Follow-up: wallet functional test
+
+A regtest functional test (`wallet_pqct_spend.py`) now covers the public-deposit
+bootstrap, v4 send/receive, and wallet backup/restore. It passed after fixing
+the wallet change type for raw-script recipients: the default P2TR change was
+rejected after PQ activation, so raw-script recipients now force a bech32
+(P2WPKH) change output.
+
+Logs:
+
+- `build-msys2/build-deposit-change.log` - rebuild after the change-type fix
+- `wallet-pqct-functional-direct4.log` - passing functional test
