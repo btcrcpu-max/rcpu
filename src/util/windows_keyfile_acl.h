@@ -10,13 +10,14 @@
 #include <aclapi.h>
 
 #include <array>
+#include <cstddef>
 #include <string>
 #include <vector>
 
 namespace util {
 namespace detail {
 
-inline bool GetCurrentUserSid(std::vector<unsigned char>& token_user,
+inline bool GetCurrentUserSid(std::vector<std::max_align_t>& token_user,
                               PSID& sid,
                               std::string& error)
 {
@@ -32,8 +33,12 @@ inline bool GetCurrentUserSid(std::vector<unsigned char>& token_user,
         error = "cannot query process token user";
         return false;
     }
-    token_user.resize(needed);
-    if (!GetTokenInformation(token, TokenUser, token_user.data(), needed, &needed)) {
+    const size_t words =
+        (static_cast<size_t>(needed) + sizeof(std::max_align_t) - 1) /
+        sizeof(std::max_align_t);
+    token_user.resize(words);
+    const DWORD capacity = static_cast<DWORD>(token_user.size() * sizeof(std::max_align_t));
+    if (!GetTokenInformation(token, TokenUser, token_user.data(), capacity, &needed)) {
         CloseHandle(token);
         error = "cannot query process token user";
         return false;
@@ -71,7 +76,7 @@ inline bool IsOneOf(PSID sid, PSID a, PSID b, PSID c, PSID d)
  */
 inline bool SetWindowsPrivateAcl(const std::string& path, std::string& error)
 {
-    std::vector<unsigned char> token_user;
+    std::vector<std::max_align_t> token_user;
     PSID user_sid = nullptr;
     if (!detail::GetCurrentUserSid(token_user, user_sid, error)) {
         return false;
@@ -133,7 +138,7 @@ inline bool CheckWindowsPrivateAcl(const std::string& path, std::string& error)
         return false;
     }
 
-    std::vector<unsigned char> token_user;
+    std::vector<std::max_align_t> token_user;
     PSID user_sid = nullptr;
     bool private_ok = true;
     if (!detail::GetCurrentUserSid(token_user, user_sid, error)) {

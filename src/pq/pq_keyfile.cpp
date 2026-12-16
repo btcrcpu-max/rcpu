@@ -323,6 +323,10 @@ bool WriteAtomic(const std::string& path, const std::string& content, std::strin
         return false;
     }
     _close(fd);
+    if (!util::SetWindowsPrivateAcl(temp, error)) {
+        _unlink(temp.c_str());
+        return false;
+    }
     if (!MoveFileExA(temp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
         _unlink(temp.c_str());
         error = "cannot replace PQ key file";
@@ -449,12 +453,7 @@ bool WriteInternal(const std::string& path, const PQKeyFile& key, const SecureSt
     obj.pushKV("ciphertext", HexStr(ciphertext));
     obj.pushKV("mac", HexStr(Span<const unsigned char>{mac, MAC_SIZE}));
 
-    if (!WriteAtomic(path, obj.write() + "\n", error)) return false;
-#ifdef _WIN32
-    return util::SetWindowsPrivateAcl(path, error);
-#else
-    return true;
-#endif
+    return WriteAtomic(path, obj.write() + "\n", error);
 }
 
 bool WritePQKeyFile(const std::string& path, const PQKeyFile& key, const SecureString& password, std::string& error)

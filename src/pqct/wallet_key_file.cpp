@@ -206,6 +206,10 @@ bool WriteAtomic(const std::string& path,
         return false;
     }
     _close(fd);
+    if (!util::SetWindowsPrivateAcl(temp, error)) {
+        _unlink(temp.c_str());
+        return false;
+    }
     if (!MoveFileExA(temp.c_str(), path.c_str(),
                      MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
         _unlink(temp.c_str());
@@ -380,14 +384,7 @@ bool WritePqctWalletKeyFile(const std::string& path,
     }
     std::string local_error;
     std::string& write_error = (error != nullptr) ? *error : local_error;
-    if (!WriteAtomic(path, body, write_error)) {
-        return false;
-    }
-#ifdef _WIN32
-    return util::SetWindowsPrivateAcl(path, write_error);
-#else
-    return true;
-#endif
+    return WriteAtomic(path, body, write_error);
 }
 
 bool ReadPqctWalletKeyFile(const std::string& path,
