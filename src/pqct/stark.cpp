@@ -56,6 +56,14 @@ static_assert(STARK_FRI_QUERIES * 5 >= 128,
 static_assert(STARK_MASK_DEGREE > 2 * STARK_FRI_QUERIES,
               "mask degree must cover both opened trace rows per query");
 
+// Exact-value fences: a retune must deliberately update these together with
+// the soundness/ZK review. They do not replace the formal analysis.
+static_assert(STARK_EXTENSION_FACTOR == 512, "review required before changing extension factor");
+static_assert(STARK_FRI_DEGREE_FACTOR == 16, "review required before changing FRI degree factor");
+static_assert(STARK_FRI_QUERIES == 26, "review required before changing FRI query count");
+static_assert(STARK_MIN_TRACE_LENGTH == 128, "review required before changing minimum trace length");
+static_assert(STARK_MASK_DEGREE == 128, "review required before changing mask degree");
+
 static constexpr uint64_t STARK_TRACE_LEAF_DOMAIN = 0x53545201ULL;
 static constexpr uint64_t STARK_QUOTIENT_LEAF_DOMAIN = 0x53545202ULL;
 static constexpr const char* STARK_TRANSCRIPT_DOMAIN = "pqct-stark-v1";

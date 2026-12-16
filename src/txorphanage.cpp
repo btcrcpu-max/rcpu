@@ -15,6 +15,14 @@
 static constexpr int64_t ORPHAN_TX_EXPIRE_TIME = 20 * 60;
 /** Minimum time between orphan transactions expire time checks in seconds */
 static constexpr int64_t ORPHAN_TX_EXPIRE_INTERVAL = 5 * 60;
+/** Bounded number of oversized PQ CT v4 orphans (each one can be large). */
+static constexpr unsigned int MAX_PQCT_ORPHANS{4};
+
+static bool IsLargePqctOrphan(const CTransaction& tx)
+{
+    return tx.nVersion == PQCT_VERSION &&
+           GetTransactionWeight(tx) > MAX_STANDARD_TX_WEIGHT;
+}
 
 
 bool TxOrphanage::AddTx(const CTransactionRef& tx, NodeId peer)
@@ -27,21 +35,28 @@ bool TxOrphanage::AddTx(const CTransactionRef& tx, NodeId peer)
         return false;
 
     // Ignore big transactions, to avoid a
-    // send-big-orphans memory exhaustion attack. If a peer has a legitimate
-    // large transaction with a missing parent then we assume
-    // it will rebroadcast it later, after the parent transaction(s)
-    // have been mined or received.
+    // send-big-orphans memory exhaustion attack. PQ CT v4 has its own larger
+    // standard weight limit; admit only a small bounded number of oversized v4
+    // orphans so a parent delay does not drop legitimate transactions while
+    // keeping the memory bound tight.
     // 100 orphans, each of which is at most 100,000 bytes big is
     // at most 10 megabytes of orphans and somewhat more byprev index (in the worst case):
     unsigned int sz = GetTransactionWeight(*tx);
-    if (sz > MAX_STANDARD_TX_WEIGHT)
-    {
+    const bool large_pqct = IsLargePqctOrphan(*tx);
+    if (large_pqct) {
+        if (sz > MAX_STANDARD_PQCT_TX_WEIGHT || m_pqct_orphans >= MAX_PQCT_ORPHANS) {
+            LogPrint(BCLog::TXPACKAGES, "ignoring large PQ CT orphan tx (size: %u, count: %u, txid: %s, wtxid: %s)\n",
+                     sz, m_pqct_orphans, hash.ToString(), wtxid.ToString());
+            return false;
+        }
+    } else if (sz > MAX_STANDARD_TX_WEIGHT) {
         LogPrint(BCLog::TXPACKAGES, "ignoring large orphan tx (size: %u, txid: %s, wtxid: %s)\n", sz, hash.ToString(), wtxid.ToString());
         return false;
     }
 
     auto ret = m_orphans.emplace(hash, OrphanTx{tx, peer, GetTime() + ORPHAN_TX_EXPIRE_TIME, m_orphan_list.size()});
     assert(ret.second);
+    if (large_pqct) ++m_pqct_orphans;
     m_orphan_list.push_back(ret.first);
     // Allow for lookups in the orphan pool by wtxid, as well as txid
     m_wtxid_to_orphan_it.emplace(tx->GetWitnessHash(), ret.first);
@@ -90,6 +105,9 @@ int TxOrphanage::EraseTxNoLock(const Txid& txid)
     m_orphan_list.pop_back();
     m_wtxid_to_orphan_it.erase(it->second.tx->GetWitnessHash());
 
+    if (IsLargePqctOrphan(*it->second.tx) && m_pqct_orphans > 0) {
+        --m_pqct_orphans;
+    }
     m_orphans.erase(it);
     return 1;
 }

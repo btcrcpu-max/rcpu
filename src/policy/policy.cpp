@@ -13,8 +13,10 @@
 #include <consensus/consensus.h>
 #include <consensus/validation.h>
 #include <policy/feerate.h>
+#include <pq/mldsa65/mldsa65.h>
 #include <pqct/address.h>
 #include <pqct/note.h>
+#include <pqct/params.h>
 #include <primitives/transaction.h>
 #include <script/interpreter.h>
 #include <script/script.h>
@@ -124,17 +126,35 @@ bool IsStandardTx(const CTransaction& tx, const std::optional<unsigned>& max_dat
     }
 
     if (tx.nVersion == PQCT_VERSION) {
-        // PQ CT v4 carries a large STARK proof and note-bearing outputs. Its
-        // structure is checked by CheckTransaction; here we enforce the
-        // version-4 relay weight and the PQCT output-script/value shape.
+        // PQ CT v4 has its own self-contained standardness shape. Ordinary
+        // dust, data-carrier and sigop rules do not apply to its commitment
+        // outputs and ML-DSA witness, but the relay policy must still check
+        // the complete v4 envelope rather than returning true after only the
+        // output-script loop.
+        if (tx.vin.empty() || tx.vout.empty() ||
+            tx.vin.size() > pqct::PQCT_MAX_INPUTS ||
+            tx.vout.size() > pqct::PQCT_MAX_OUTPUTS) {
+            reason = "pqct-shape";
+            return false;
+        }
         const unsigned int pqct_sz = GetTransactionWeight(tx);
         if (pqct_sz > MAX_STANDARD_PQCT_TX_WEIGHT) {
             reason = "tx-size";
             return false;
         }
+        if (tx.vchPqctProof.empty() || tx.vchPqctProof.size() > MAX_PQCT_PROOF_BYTES) {
+            reason = "pqct-proof";
+            return false;
+        }
         for (const CTxIn& txin : tx.vin) {
             if (!txin.scriptSig.empty()) {
                 reason = "scriptsig-not-empty";
+                return false;
+            }
+            if (txin.scriptWitness.stack.size() != 2 ||
+                txin.scriptWitness.stack[0].size() != pq::MLDSA65_SIGNATURE_SIZE ||
+                txin.scriptWitness.stack[1].size() != pq::MLDSA65_PUBKEY_SIZE) {
+                reason = "pqct-witness";
                 return false;
             }
         }

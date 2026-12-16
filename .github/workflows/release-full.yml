@@ -305,14 +305,15 @@ jobs:
             exit 1
           }
           set -o pipefail
+          SUITES="coinbase_confidential_tests,confidential_validation_tests,tx_verify_tests,randomx_tests,pow_tests,dualalgo_tests,pq_keyfile_tests,pqct_tests,pqct_stark_tests,pqct_air_tests,pqct_context_tests,pqct_stark_proof_tests,pq_mlkem_tests,pqct_note_tests,pqct_wallet_tests,pqct_address_tests,pqct_builder_tests,pqct_tx_validation_tests,pqct_primitives_tests,pqct_transaction_tests"
           ./src/test/test_bitcoin --log_level=test_suite \
-            --run_test=coinbase_confidential_tests,confidential_validation_tests,tx_verify_tests,randomx_tests,pow_tests,dualalgo_tests \
+            --run_test="$SUITES" \
             2>&1 | tee /tmp/rcpu-consensus.log
           # Fail closed if a suite name is typo'd or silently skipped. Match the
           # "Entering test suite" line only: a plain substring match also hits
           # "Test suite \"X\" is skipped because disabled", which is how the
           # ci.yml gate stayed green while running almost nothing.
-          for suite in coinbase_confidential_tests confidential_validation_tests tx_verify_tests randomx_tests pow_tests dualalgo_tests; do
+          for suite in ${SUITES//,/ }; do
             grep -q "Entering test suite \"$suite\"" /tmp/rcpu-consensus.log || {
               echo "suite not executed: $suite"
               exit 1

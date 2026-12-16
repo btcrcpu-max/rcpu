@@ -72,6 +72,8 @@ protected:
     /** Map from txid to orphan transaction record. Limited by
      *  -maxorphantx/DEFAULT_MAX_ORPHAN_TRANSACTIONS */
     std::map<Txid, OrphanTx> m_orphans GUARDED_BY(m_mutex);
+    /** Number of oversized PQ CT v4 orphans currently in m_orphans. */
+    unsigned int m_pqct_orphans GUARDED_BY(m_mutex){0};
 
     /** Which peer provided the orphans that need to be reconsidered */
     std::map<NodeId, std::set<Txid>> m_peer_work_set GUARDED_BY(m_mutex);

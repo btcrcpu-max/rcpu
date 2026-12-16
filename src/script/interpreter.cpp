@@ -11,6 +11,7 @@
 #include <crypto/sha1.h>
 #include <crypto/sha256.h>
 #include <pq/mldsa65/mldsa65.h>
+#include <pq/pq_script.h>
 #include <pubkey.h>
 #include <script/script.h>
 #include <uint256.h>
@@ -1239,10 +1240,10 @@ bool EvalScript(std::vector<std::vector<unsigned char> >& stack, const CScript& 
                     if (!(flags & SCRIPT_VERIFY_PQ)) {
                         return set_error(serror, SCRIPT_ERR_BAD_OPCODE);
                     }
-                    if (stack.size() != 68) {
+                    if (stack.size() != pq::PQ_CHECKPQCSIG_STACK_ITEMS) {
                         return set_error(serror, SCRIPT_ERR_INVALID_STACK_OPERATION);
                     }
-                    const size_t first = stack.size() - 68;
+                    const size_t first = stack.size() - pq::PQ_CHECKPQCSIG_STACK_ITEMS;
                     const valtype& pk_hash = stack.back();
                     if (pk_hash.size() != 32) {
                         return set_error(serror, SCRIPT_ERR_PUSH_SIZE);
@@ -1252,14 +1253,15 @@ bool EvalScript(std::vector<std::vector<unsigned char> >& stack, const CScript& 
                     valtype signature;
                     pubkey.reserve(pq::MLDSA65_PUBKEY_SIZE);
                     signature.reserve(pq::MLDSA65_SIGNATURE_SIZE);
-                    for (size_t i = 0; i < 25; ++i) {
+                    for (size_t i = 0; i < pq::PQ_PUBKEY_SHARDS; ++i) {
                         const valtype& shard = stack[first + i];
-                        if (shard.size() > 80) return set_error(serror, SCRIPT_ERR_PUSH_SIZE);
+                        if (shard.size() > pq::PQ_SHARD_SIZE) return set_error(serror, SCRIPT_ERR_PUSH_SIZE);
                         pubkey.insert(pubkey.end(), shard.begin(), shard.end());
                     }
-                    for (size_t i = 25; i < 67; ++i) {
+                    for (size_t i = pq::PQ_PUBKEY_SHARDS;
+                         i < pq::PQ_PUBKEY_SHARDS + pq::PQ_SIGNATURE_SHARDS; ++i) {
                         const valtype& shard = stack[first + i];
-                        if (shard.size() > 80) return set_error(serror, SCRIPT_ERR_PUSH_SIZE);
+                        if (shard.size() > pq::PQ_SHARD_SIZE) return set_error(serror, SCRIPT_ERR_PUSH_SIZE);
                         signature.insert(signature.end(), shard.begin(), shard.end());
                     }
                     if (pubkey.size() != pq::MLDSA65_PUBKEY_SIZE ||

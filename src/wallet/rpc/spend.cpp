@@ -32,6 +32,8 @@
 #ifdef DOMAIN
 #undef DOMAIN
 #endif
+#include <algorithm>
+#include <limits>
 #include <string>
 #include <util/vector.h>
 #include <wallet/coincontrol.h>
@@ -1983,6 +1985,7 @@ RPCHelpMan sweepct()
                 {RPCResult::Type::STR_HEX, "hex", "raw transaction"},
                 {RPCResult::Type::STR_AMOUNT, "fee", "fee paid"},
                 {RPCResult::Type::BOOL, "broadcast", "whether broadcast"},
+                {RPCResult::Type::NUM, "blocks_remaining", "Blocks until the consensus CT sunset, or -1 when no sunset is configured"},
             }},
         RPCExamples{HelpExampleCli("sweepct", "\"rcpu1...\" 5 false")},
         [&](const RPCHelpMan& self, const JSONRPCRequest& request) -> UniValue {
@@ -2019,14 +2022,17 @@ RPCHelpMan sweepct()
 
             const bool dry_run = request.params.size() > 2 && request.params[2].get_bool();
             const bool force = request.params.size() > 3 && request.params[3].get_bool();
+            const int spend_height = pwallet->GetLastBlockHeightOrZero() + 1;
+            const auto& consensus = Params().GetConsensus();
+            const int blocks_remaining = consensus.nCTSunsetHeight == std::numeric_limits<int>::max()
+                ? -1
+                : std::max(0, consensus.nCTSunsetHeight - spend_height);
             if (force) {
-                const int spend_height = pwallet->GetLastBlockHeightOrZero() + 1;
-                const auto& consensus = Params().GetConsensus();
-                if (consensus.nCTSunsetHeight != std::numeric_limits<int>::max() &&
-                    spend_height >= consensus.nCTSunsetHeight) {
+                if (blocks_remaining == 0) {
                     throw JSONRPCError(RPC_WALLET_ERROR, "CT is frozen at the consensus sunset; force cannot override it");
                 }
-                pwallet->WalletLogPrintf("WARNING: sweepct force=true used at height %d; consensus sunset is %d\n", spend_height, consensus.nCTSunsetHeight);
+                pwallet->WalletLogPrintf("WARNING: sweepct force=true used at height %d; consensus sunset is %d; %d blocks remaining\n",
+                                         spend_height, consensus.nCTSunsetHeight, blocks_remaining);
             }
             coin_control.m_force_ct_sunset = force;
 
@@ -2046,6 +2052,7 @@ RPCHelpMan sweepct()
             result.pushKV("hex", EncodeHexTx(*created->tx));
             result.pushKV("fee", ValueFromAmount(fee));
             result.pushKV("broadcast", !dry_run);
+            result.pushKV("blocks_remaining", blocks_remaining);
             return result;
         }};
 }
