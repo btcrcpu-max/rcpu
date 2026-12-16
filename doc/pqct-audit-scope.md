@@ -157,8 +157,9 @@ The current tree has:
 - 73 PQ CT unit tests passing, including proof generation/verification,
   `PQCTSTK3` round trips and canonicality, v4 consensus/UTXO integration,
   wallet key files, notes, addresses, and the builder;
-- 19 wallet tests passing, including v2 key generation/encryption, v1 record
-  upgrade, and encrypted DB reload;
+- 21 wallet tests passing, including v2 key generation/encryption, v1 record
+  upgrade, encrypted DB reload, v4 receive note scanning/balance, and v4
+  transaction construction;
 - 2 wallet-load, 3 wallet-crypto, and 10 DB tests passing;
 - 10 ML-DSA PQ spend/activation tests passing (two existing test issues were
   corrected);

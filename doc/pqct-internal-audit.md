@@ -39,6 +39,9 @@ The following behavior was checked and is covered by passing tests:
 - wallet v1 records load, v2 adds the ML-KEM note key and PQCT address,
   secrets are encrypted with the wallet master key, cleared on lock, restored
   on unlock, and survive encrypted DB reload;
+- wallet v4 outputs are recognized as owned, notes are decrypted for balance
+  and history, and `sendpqct` constructs a v4 transaction using wallet-owned
+  v4 UTXOs;
 - existing transparent, legacy-CT, blind, wallet, DB and ML-DSA tests were run
   as listed in [pqct-build-verification.md](pqct-build-verification.md).
 
@@ -57,10 +60,11 @@ initial review. This is not a cryptographic proof of safety.
    The current `PQCTSTK3` proof is 320,916 bytes. Standardness, block weight,
    mempool policy, and P2P budgets are prototype limits and need a DoS/economic
    review.
-3. **High — Wallet transaction/scanning integration is incomplete.** The wallet
-   DB stores the note key and address, but normal wallet send/receive and note
-   scanning are not wired. HD derivation, backup/restore and compact
-   address/key-directory work remain open.
+3. **Medium — Wallet transaction/scanning coverage is incomplete.** Basic
+   receive note scanning/balance and `sendpqct` build/sign/broadcast are
+   implemented, but there is no end-to-end functional network test yet. HD
+   derivation, backup/restore, compact address/key-directory work, and a
+   dedicated PQ CT UTXO listing RPC remain open.
 4. **Medium — Wallet v2 records are forward-only.** Older wallet binaries
    reject the v2 `PQKeyRecord`. Backups and downgrade policy need an explicit
    operational decision.

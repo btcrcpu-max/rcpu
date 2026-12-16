@@ -14,9 +14,10 @@ scanning. Version 4 is wired into `CheckTransaction`, `CheckTxInputs`,
 activation heights, coinbase fees, UTXO insertion, mempool policy, script-skip
 and P2P proof budgeting. The RCPU wallet database now stores the ML-DSA spend
 key record v2 with a wallet-custodied ML-KEM note key and PQ CT v2 address,
-with v1-record loading/upgrade and wallet-master-key encryption. Wallet-side
-transaction building/spending and note scanning through the normal wallet
-path, backup/restore, and HD derivation are still pending; the proof, wallet
+with v1-record loading/upgrade and wallet-master-key encryption. Wallet receive
+note scanning/balance and a `sendpqct` build/sign/broadcast path are now
+implemented; functional network tests, backup/restore, HD derivation, and
+compact address/key-directory work are still pending. The proof, wallet
 formats, and parameter set remain unaudited and no production privacy is
 claimed.
 
@@ -416,9 +417,10 @@ shape and `CheckTxInputs` gates and validates it at
 standalone prototype validator in `src/pqct/tx_validation.{h,cpp}` calls the
 proof and ML-DSA helpers; it is described below. Output scripts have a v2
 PQ CT address format; note ciphertexts have a v1 ML-KEM/AEAD format described
-in section 6. The RCPU wallet DB now stores the ML-DSA spend key, ML-KEM note
-key, and PQ CT address; wallet-side transaction building/scanning remains
-pending.
+in section 6. The RCPU wallet DB stores the ML-DSA spend key, ML-KEM note key,
+and PQ CT address; wallet receive scanning, balance, and `sendpqct` are
+implemented, with functional coverage and remaining wallet UX work listed in
+section 7.
 
 In `primitives/transaction.h`, v4 serializes as a normal witness transaction:
 `nVersion(4) || [witness marker/flag] || vin || vout || [witness] ||
@@ -581,11 +583,13 @@ activation status. Version-2 records are forward-only: pre-PQCT wallet binaries
 reject the new version, so back up the wallet before enabling PQ CT and do not
 downgrade after the note key has been written.
 
-Still missing: wallet-side transaction building/spending and note scanning
-through the normal wallet path, wallet backup/restore workflow, HD derivation,
-address/key discovery, compact production address encoding, scanning
-performance, the nonce lifecycle, and an internal security review of the note
-and address formats. The note encryption is bound to the output commitment, not directly to
+Wallet receive scanning and balance are implemented through the normal wallet
+transaction path (`getpqctbalance` and wallet credit/history decryption), and
+`sendpqct` builds, proves, signs and broadcasts v4 transactions using
+wallet-owned v4 UTXOs. Still missing: functional send/receive network tests,
+wallet backup/restore workflow, HD derivation, address/key discovery, compact
+production address encoding, scanning performance, the nonce lifecycle, and an
+internal security review of the note and address formats. The note encryption is bound to the output commitment, not directly to
 a chain ID or transaction context. ML-KEM-768 and the note format are not
 production-audited; PQ CT remains a prototype.
 
@@ -703,10 +707,9 @@ Not yet implemented:
   performance work;
 - functional tests across activation boundaries, reorgs, and network upgrade
   paths, plus a clean release-level `make check` baseline;
-- wallet-side transaction building/spending and note scanning through the
-  normal wallet path, wallet backup/restore, HD/address discovery, compact
-  address encoding, scanning with large key sets, nonce lifecycle, and
-  note/address-format security review;
+- functional send/receive network tests, wallet backup/restore, HD/address
+  discovery, compact address encoding, scanning with large key sets, nonce
+  lifecycle, and note/address-format security review;
 - external paid audit (not required by the project decision; the internal
   audit is the acceptance gate).
 
@@ -716,8 +719,9 @@ tree passes 73 PQ CT test cases, including full proof generation/verification,
 wallet key-file encryption, field-level CTransaction v4 conversion/validation,
 consensus `CheckTransaction`/`CheckTxInputs` integration, and v4 UTXO
 insertion. The affected legacy transaction, CT, coinbase and blind suites pass
-90 test cases; `wallet_tests` passes 19 cases including v2-record encryption
-and DB reload; the ML-DSA PQ spend/activation suites pass 10 cases. A full
+90 test cases; `wallet_tests` passes 21 cases including v2-record encryption,
+DB reload, receive note scanning, and v4 transaction construction; the ML-DSA
+PQ spend/activation suites pass 10 cases. A full
 MSYS2/MinGW RCPU build succeeded; the full `make check`
 suite has pre-existing failures also present on `origin/main` (see
 `doc/pqct-build-verification.md`), and was not used as a clean gate for this
@@ -730,9 +734,8 @@ The next milestone should:
    320,916-byte `PQCTSTK3` proof;
 2. add functional activation/reorg coverage and run the release-level
    `make check` baseline;
-3. wire the wallet key material into wallet transaction building/spending and
-   note scanning, backup/restore, HD derivation, and a compact
-   address/key-directory representation.
+3. add functional send/receive network tests, wallet backup/restore, HD
+   derivation, and a compact address/key-directory representation.
 
 ## 9. References
 

@@ -22,6 +22,8 @@ extern "C" {
 #include <vector>
 
 #include <addresstype.h>
+#include <consensus/tx_check.h>
+#include <consensus/validation.h>
 #include <interfaces/chain.h>
 #include <key_io.h>
 #include <node/blockstorage.h>
@@ -1156,6 +1158,7 @@ BOOST_AUTO_TEST_CASE(pqct_wallet_receive_note_scan_and_lock)
     {
         LOCK(m_wallet.cs_wallet);
         BOOST_CHECK_EQUAL(CachedTxGetAvailableCredit(m_wallet, *wtx, ISMINE_SPENDABLE), 12345);
+        BOOST_CHECK_EQUAL(GetPqctBalance(m_wallet), 12345);
         const CTOutputInfo info = GetCTOutputInfo(m_wallet, *wtx, 0);
         BOOST_CHECK(info.status == CTAmountStatus::Known);
         BOOST_REQUIRE(info.amount.has_value());
@@ -1176,16 +1179,76 @@ BOOST_AUTO_TEST_CASE(pqct_wallet_receive_note_scan_and_lock)
         BOOST_CHECK(info.status == CTAmountStatus::Locked);
         BOOST_CHECK(!info.amount.has_value());
         BOOST_CHECK_EQUAL(CachedTxGetAvailableCredit(m_wallet, *wtx, ISMINE_SPENDABLE), 0);
+        BOOST_CHECK_EQUAL(GetPqctBalance(m_wallet), 0);
     }
 
     BOOST_REQUIRE(m_wallet.Unlock("passphrase"));
     {
         LOCK(m_wallet.cs_wallet);
+        BOOST_CHECK_EQUAL(GetPqctBalance(m_wallet), 12345);
         const CTOutputInfo info = GetCTOutputInfo(m_wallet, *wtx, 0);
         BOOST_CHECK(info.status == CTAmountStatus::Known);
         BOOST_REQUIRE(info.amount.has_value());
         BOOST_CHECK_EQUAL(*info.amount, 12345);
     }
+}
+
+BOOST_AUTO_TEST_CASE(pqct_wallet_send_builds_v4_transaction)
+{
+    BOOST_REQUIRE(m_wallet.GeneratePQKey());
+    const CScript pqct_script = m_wallet.GetPQCTScript();
+    BOOST_REQUIRE(!pqct_script.empty());
+
+    std::vector<unsigned char> note_pubkey;
+    BOOST_REQUIRE(m_wallet.GetPQCTNotePublicKey(note_pubkey));
+    using pqct::CommitAmount;
+    using pqct::Goldilocks;
+    const pqct::Commitment commitment = CommitAmount(
+        Goldilocks::FromU64(12345), Goldilocks::FromU64(77));
+    pqct::PqctNote note;
+    note.amount = Goldilocks::FromU64(12345);
+    note.blinding = Goldilocks::FromU64(77);
+    const std::vector<unsigned char> nonce(12, 0x42);
+    std::vector<unsigned char> ciphertext;
+    BOOST_REQUIRE(pqct::EncryptPqctNote(
+        Span<const unsigned char>{note_pubkey.data(), note_pubkey.size()},
+        commitment, note,
+        Span<const unsigned char>{nonce.data(), nonce.size()},
+        ciphertext));
+
+    CMutableTransaction fund;
+    fund.nVersion = PQCT_VERSION;
+    fund.nPqctFee = 0;
+    CTxOut output;
+    const auto commitment_bytes = commitment.Serialize();
+    BOOST_REQUIRE(output.nValue.SetToPqctCommitment(
+        commitment_bytes.data(), commitment_bytes.size()));
+    output.nNonce.SetNull();
+    output.vchRangeproof = ciphertext;
+    output.scriptPubKey = pqct_script;
+    fund.vout.push_back(output);
+    BOOST_REQUIRE(m_wallet.AddToWallet(
+        MakeTransactionRef(fund), TxStateInMempool{}) != nullptr);
+
+    CTransactionRef spend;
+    CAmount change = 0;
+    std::string error;
+    BOOST_REQUIRE(m_wallet.CreatePqctTransaction(
+        m_wallet.GetPQCTAddress(), 1000, 5, spend, change, error));
+    BOOST_CHECK(error.empty());
+    BOOST_REQUIRE(spend != nullptr);
+    BOOST_CHECK_EQUAL(spend->nVersion, PQCT_VERSION);
+    BOOST_CHECK_EQUAL(spend->vin.size(), 1U);
+    BOOST_CHECK_EQUAL(spend->vout.size(), 2U);
+    BOOST_CHECK_EQUAL(spend->nPqctFee, 5);
+    BOOST_CHECK_EQUAL(change, 11340);
+    BOOST_CHECK(spend->vin[0].nValue.IsNull());
+    BOOST_CHECK(spend->vout[0].nValue.IsPqctCommitment());
+    BOOST_CHECK(spend->vout[1].nValue.IsPqctCommitment());
+    BOOST_CHECK(!spend->vchPqctProof.empty());
+
+    TxValidationState state;
+    BOOST_CHECK(CheckTransaction(*spend, state));
 }
 
 BOOST_AUTO_TEST_CASE(pqct_wallet_v2_record_db_reload)

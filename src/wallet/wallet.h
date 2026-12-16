@@ -561,6 +561,12 @@ public:
     bool GetPQPublicKey(std::vector<unsigned char>& pubkey) const;
     bool GetPQCTNoteSecret(std::vector<unsigned char>& secret) const;
     bool GetPQCTNotePublicKey(std::vector<unsigned char>& pubkey) const;
+    bool CreatePqctTransaction(const std::string& recipient,
+                               CAmount amount,
+                               CAmount fee,
+                               CTransactionRef& tx,
+                               CAmount& change,
+                               std::string& error);
 
     /**
      * RCPU P2-4: while the wallet is unlocked, cache the plaintext value of

@@ -10,7 +10,10 @@
 #include <pq/mldsa65/mldsa65.h>
 #include <pq/mlkem768/mlkem768.h>
 #include <pqct/address.h>
+#include <pqct/ctransaction_adapter.h>
+#include <pqct/note.h>
 #include <pqct/note_key.h>
+#include <pqct/tx_builder.h>
 
 extern "C" {
 #include <pq/mldsa65/api.h>
@@ -25,6 +28,7 @@ extern "C" {
 #include <addresstype.h>
 #include <blockfilter.h>
 #include <chain.h>
+#include <chainparams.h>
 #include <coins.h>
 #include <common/args.h>
 #include <common/settings.h>
@@ -87,6 +91,7 @@ extern "C" {
 #include <wallet/walletutil.h>
 
 #include <algorithm>
+#include <array>
 #include <cassert>
 #include <condition_variable>
 #include <exception>
@@ -1135,6 +1140,189 @@ bool CWallet::GetPQCTNotePublicKey(std::vector<unsigned char>& pubkey) const
     LOCK(cs_wallet);
     if (!HasPQCTKey()) return false;
     pubkey = m_pq_key_record->note_pubkey;
+    return true;
+}
+
+bool CWallet::CreatePqctTransaction(const std::string& recipient,
+                                    CAmount amount,
+                                    CAmount fee,
+                                    CTransactionRef& tx,
+                                    CAmount& change,
+                                    std::string& error)
+{
+    LOCK(cs_wallet);
+    error.clear();
+    tx.reset();
+    change = 0;
+
+    if (!HasPQCTKey()) {
+        error = "wallet has no PQ CT note key";
+        return false;
+    }
+    if (IsCrypted() && IsLocked()) {
+        error = "wallet is locked";
+        return false;
+    }
+    if (amount <= 0 ||
+        static_cast<uint64_t>(amount) >= pqct::PQCT_MAX_AMOUNT) {
+        error = "PQ CT amount is out of range";
+        return false;
+    }
+    if (fee < 0 || static_cast<uint64_t>(fee) >= pqct::PQCT_MAX_FEE) {
+        error = "PQ CT fee is out of range";
+        return false;
+    }
+
+    pqct::PqctAddress recipient_address;
+    if (!pqct::DecodePqctAddressString(recipient, recipient_address)) {
+        error = "invalid PQ CT recipient address";
+        return false;
+    }
+
+    std::vector<unsigned char> note_secret;
+    if (!GetPQCTNoteSecret(note_secret)) {
+        error = "PQ CT note secret is unavailable";
+        return false;
+    }
+    std::vector<unsigned char> spend_public_key;
+    std::vector<unsigned char> spend_secret_key;
+    if (!GetPQPublicKey(spend_public_key) || !GetPQSecret(spend_secret_key)) {
+        error = "PQ CT spend key is unavailable";
+        return false;
+    }
+
+    struct Candidate {
+        pqct::PqctSpendInput input;
+        CAmount amount;
+    };
+    std::vector<Candidate> candidates;
+    for (const auto& entry : mapWallet) {
+        const CWalletTx& wtx = entry.second;
+        if (wtx.tx->nVersion != PQCT_VERSION) continue;
+        if (GetTxDepthInMainChain(wtx) < 0) continue;
+
+        for (uint32_t i = 0; i < wtx.tx->vout.size(); ++i) {
+            const CTxOut& output = wtx.tx->vout[i];
+            if (!output.nValue.IsPqctCommitment()) continue;
+            if ((IsMine(output) & ISMINE_SPENDABLE) == 0) continue;
+
+            const COutPoint outpoint(Txid::FromUint256(entry.first), i);
+            if (IsSpent(outpoint) || IsLockedCoin(outpoint)) continue;
+
+            CAmount input_amount = 0;
+            uint256 blind;
+            if (!UnblindConfidentialOutput(*this, output, input_amount, blind)) continue;
+            if (input_amount <= 0 ||
+                static_cast<uint64_t>(input_amount) >= pqct::PQCT_MAX_AMOUNT) {
+                continue;
+            }
+
+            unsigned char commitment_bytes[32] = {};
+            pqct::Commitment commitment;
+            if (!output.nValue.GetPqctCommitment(commitment_bytes) ||
+                !pqct::Commitment::Deserialize(
+                    commitment_bytes, sizeof(commitment_bytes), commitment)) {
+                continue;
+            }
+
+            Candidate candidate;
+            std::copy(entry.first.begin(), entry.first.end(),
+                      candidate.input.outpoint.txid.begin());
+            candidate.input.outpoint.vout = i;
+            candidate.input.sequence = 0xFFFFFFFFU;
+            candidate.input.coin.commitment = commitment;
+            candidate.input.coin.script_pubkey.assign(
+                output.scriptPubKey.begin(), output.scriptPubKey.end());
+            candidate.input.amount = pqct::Goldilocks::FromU64(
+                static_cast<uint64_t>(input_amount));
+            uint64_t blind_value = 0;
+            for (size_t j = 0; j < 8; ++j) {
+                blind_value |= static_cast<uint64_t>(blind.begin()[j]) << (8 * j);
+            }
+            candidate.input.blinding = pqct::Goldilocks::FromU64(blind_value);
+            candidate.input.public_key = spend_public_key;
+            candidate.input.secret_key = spend_secret_key;
+            candidate.amount = input_amount;
+            candidates.push_back(std::move(candidate));
+        }
+    }
+
+    if (candidates.empty()) {
+        error = "no spendable PQ CT coins";
+        return false;
+    }
+    std::sort(candidates.begin(), candidates.end(),
+              [](const Candidate& a, const Candidate& b) {
+                  return a.amount > b.amount;
+              });
+
+    const CAmount target = amount + fee;
+    CAmount selected_total = 0;
+    std::vector<pqct::PqctSpendInput> inputs;
+    for (Candidate& candidate : candidates) {
+        if (inputs.size() >= pqct::PQCT_MAX_INPUTS) break;
+        selected_total += candidate.amount;
+        inputs.push_back(std::move(candidate.input));
+        if (selected_total >= target) break;
+    }
+    if (selected_total < target) {
+        error = "insufficient PQ CT funds";
+        return false;
+    }
+    change = selected_total - target;
+    if (static_cast<uint64_t>(change) >= pqct::PQCT_MAX_AMOUNT) {
+        error = "PQ CT change is out of range";
+        return false;
+    }
+
+    const auto random_u64 = []() {
+        std::array<unsigned char, 8> bytes{};
+        GetStrongRandBytes(Span<unsigned char>{bytes.data(), bytes.size()});
+        uint64_t value = 0;
+        for (size_t i = 0; i < bytes.size(); ++i) {
+            value |= static_cast<uint64_t>(bytes[i]) << (8 * i);
+        }
+        return value;
+    };
+    const auto make_recipient = [&](const pqct::PqctAddress& address,
+                                    CAmount value) {
+        pqct::PqctRecipient result;
+        result.address = address;
+        result.amount = pqct::Goldilocks::FromU64(static_cast<uint64_t>(value));
+        result.blinding = pqct::Goldilocks::FromU64(random_u64());
+        result.nonce.resize(pqct::PQCT_NOTE_NONCE_SIZE);
+        GetStrongRandBytes(Span<unsigned char>{result.nonce.data(), result.nonce.size()});
+        return result;
+    };
+
+    std::vector<pqct::PqctRecipient> recipients;
+    recipients.push_back(make_recipient(recipient_address, amount));
+    if (change > 0) {
+        pqct::PqctAddress own_address;
+        if (!pqct::DecodePqctAddressString(GetPQCTAddress(), own_address)) {
+            error = "wallet PQ CT address is invalid";
+            return false;
+        }
+        recipients.push_back(make_recipient(own_address, change));
+    }
+
+    pqct::Hash256 proof_seed{};
+    GetStrongRandBytes(Span<unsigned char>{proof_seed.data(), proof_seed.size()});
+    pqct::Hash256 chain_id{};
+    const uint256& genesis = Params().GetConsensus().hashGenesisBlock;
+    std::copy(genesis.begin(), genesis.end(), chain_id.begin());
+
+    pqct::PqctTransaction inner;
+    if (!pqct::BuildPqctTransaction(
+            inputs, recipients, static_cast<uint64_t>(fee), chain_id,
+            /*lock_time=*/0, proof_seed, inner, &error)) {
+        return false;
+    }
+    CMutableTransaction mutable_tx;
+    if (!pqct::ConvertPqctTransaction(inner, mutable_tx, &error)) {
+        return false;
+    }
+    tx = MakeTransactionRef(mutable_tx);
     return true;
 }
 

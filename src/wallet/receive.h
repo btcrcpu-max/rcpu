@@ -119,6 +119,9 @@ Balance GetBalance(const CWallet& wallet, int min_depth = 0, bool avoid_reuse = 
 //! RCPU: sum of known, unspent confidential outputs owned by the wallet.
 CAmount GetConfidentialBalance(const CWallet& wallet);
 
+//! RCPU: sum of known, unspent PQ CT v4 outputs owned by the wallet.
+CAmount GetPqctBalance(const CWallet& wallet);
+
 std::map<CTxDestination, CAmount> GetAddressBalances(const CWallet& wallet);
 std::set<std::set<CTxDestination>> GetAddressGroupings(const CWallet& wallet) EXCLUSIVE_LOCKS_REQUIRED(wallet.cs_wallet);
 } // namespace wallet

@@ -240,9 +240,10 @@ The standalone `PqctWalletKey`/key-file prototype remains for tools and tests;
 the wallet stores the same logical material through its own record version.
 Version 2 `PQKeyRecord` storage, v1 loading/upgrade, master-key encryption,
 lock clearing, DB reload, and the `getpqctaddress`/`getpqinfo` RPCs are
-implemented. Wallet transaction building/spending and note scanning through
-the normal wallet path, HD derivation, and a compact key-directory/address
-representation remain open for a later phase.
+implemented. Wallet receive note scanning/balance and `sendpqct` build/sign/
+broadcast are now implemented; functional network tests, HD derivation, a
+dedicated PQ CT UTXO listing RPC, and a compact key-directory/address
+representation remain open.
 
 ## 8. Proof compression and internal audit
 

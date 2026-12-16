@@ -2,9 +2,11 @@
 // Distributed under the MIT software license.
 
 #include <chainparams.h>
+#include <core_io.h>
 #include <rpc/util.h>
 #include <univalue.h>
 #include <util/chaintype.h>
+#include <wallet/receive.h>
 #include <wallet/rpc/util.h>
 #include <wallet/wallet.h>
 
@@ -75,6 +77,64 @@ RPCHelpMan getpqctaddress()
                 throw JSONRPCError(RPC_WALLET_ERROR, "Unable to generate PQ CT note key; unlock the wallet and retry");
             }
             return wallet->GetPQCTAddress();
+        },
+    };
+}
+
+RPCHelpMan getpqctbalance()
+{
+    return RPCHelpMan{
+        "getpqctbalance",
+        "Returns the total known, unspent PQ CT v4 balance held by this wallet.\n",
+        {},
+        RPCResult{RPCResult::Type::STR_AMOUNT, "amount", "The total PQ CT balance"},
+        RPCExamples{HelpExampleCli("getpqctbalance", "") + HelpExampleRpc("getpqctbalance", "")},
+        [&](const RPCHelpMan& self, const JSONRPCRequest& request) -> UniValue {
+            const std::shared_ptr<CWallet> wallet = GetWalletForJSONRPCRequest(request);
+            if (!wallet) return UniValue::VNULL;
+            LOCK(wallet->cs_wallet);
+            return ValueFromAmount(GetPqctBalance(*wallet));
+        },
+    };
+}
+
+RPCHelpMan sendpqct()
+{
+    return RPCHelpMan{
+        "sendpqct",
+        "Builds, proves, signs and broadcasts a PQ CT v4 transaction spending wallet-owned v4 outputs.\n",
+        {
+            {"address", RPCArg::Type::STR, RPCArg::Optional::NO, "The PQ CT v2 destination address."},
+            {"amount", RPCArg::Type::AMOUNT, RPCArg::Optional::NO, "The amount to send."},
+            {"fee", RPCArg::Type::AMOUNT, RPCArg::Optional::NO, "The public PQ CT fee."},
+        },
+        RPCResult{RPCResult::Type::STR, "txid", "The transaction id"},
+        RPCExamples{HelpExampleCli("sendpqct", "\"pqct1...\" 1.0 0.00001") + HelpExampleRpc("sendpqct", "\"pqct1...\", 1.0, 0.00001")},
+        [&](const RPCHelpMan& self, const JSONRPCRequest& request) -> UniValue {
+            const std::shared_ptr<CWallet> wallet = GetWalletForJSONRPCRequest(request);
+            if (!wallet) return UniValue::VNULL;
+            const std::string address = request.params[0].get_str();
+            const CAmount amount = AmountFromValue(request.params[1]);
+            const CAmount fee = AmountFromValue(request.params[2]);
+
+            LOCK(wallet->cs_wallet);
+            const int height = wallet->GetLastBlockHeight();
+            const int activation = Params().GetConsensus().nPQCTActivationHeight;
+            if (height + 1 < activation) {
+                throw JSONRPCError(RPC_WALLET_ERROR,
+                    strprintf("PQ CT is not active until block %d (current height %d)", activation, height));
+            }
+
+            CTransactionRef tx;
+            CAmount change{0};
+            std::string error;
+            if (!wallet->CreatePqctTransaction(address, amount, fee, tx, change, error)) {
+                throw JSONRPCError(RPC_WALLET_ERROR, error);
+            }
+            if (auto commit_error = wallet->CommitTransaction(tx, {}, {}); commit_error) {
+                throw JSONRPCError(RPC_WALLET_ERROR, "Broadcast failed: " + commit_error->original);
+            }
+            return tx->GetHash().ToString();
         },
     };
 }
