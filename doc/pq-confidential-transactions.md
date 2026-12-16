@@ -758,4 +758,5 @@ The next milestone should:
 - RCPU PQ CT audit scope: [pqct-audit-scope.md](pqct-audit-scope.md)
 - RCPU PQ CT initial internal audit: [pqct-internal-audit.md](pqct-internal-audit.md)
 - RCPU PQ CT STARK/FRI internal review: [pqct-stark-soundness-review.md](pqct-stark-soundness-review.md)
+- RCPU PQ CT proof-size/DoS internal review: [pqct-proof-size-dos-review.md](pqct-proof-size-dos-review.md)
 - RCPU legacy CT behavior: `doc/confidential-transactions.md`

@@ -111,7 +111,9 @@ formal FRI low-degree soundness proof and must be reviewed.
   which the project owner accepted as an internal residual risk on 2026-12-16.
 - The proof is too large for production block/transaction use at 320,916 bytes;
   proof aggregation, batching, parameter changes, or a different commitment
-  layout may be required.
+  layout may be required. The internal review is
+  [pqct-proof-size-dos-review.md](pqct-proof-size-dos-review.md); it records the
+  P2P budget fix and the remaining economic/orphan/verification-cost work.
 - The masking PRG and seed lifecycle are prototype-level; seed reuse destroys
   privacy. The wallet/prover seed lifecycle must be reviewed.
 - STARK verification cost and relay policy need a DoS/economic review. The v4

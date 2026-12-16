@@ -3,6 +3,7 @@
 
 #include <pqct/stark.h>
 #include <pqct/stark_serialize.h>
+#include <primitives/transaction.h>
 
 #include <boost/test/unit_test.hpp>
 
@@ -96,6 +97,7 @@ BOOST_AUTO_TEST_CASE(stark_proof_accepts_valid_statement)
 
     const std::vector<unsigned char> bytes = pqct::SerializePqctStarkProof(proof);
     BOOST_CHECK(!bytes.empty());
+    BOOST_CHECK_LE(bytes.size(), MAX_PQCT_PROOF_BYTES);
     BOOST_TEST_MESSAGE("serialized PQ CT STARK proof bytes: " << bytes.size());
 
     pqct::PqctStarkProof parsed;

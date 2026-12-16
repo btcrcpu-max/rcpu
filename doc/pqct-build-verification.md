@@ -176,3 +176,19 @@ height 500 (the activation height) as pre-activation. The KAT split and the
 pre-activation block-height assertions were corrected. All 10 ML-DSA PQ
 spend/activation tests now pass (`build-msys2/src/pq-mldsa-regression3.log`).
 No PQ CT code affected the original failures.
+
+## Follow-up: STARK/FRI review and P2P proof budget
+
+After the STARK/FRI internal review and parameter fences, the
+`pqct_stark_tests` and `pqct_stark_proof_tests` suites passed 16 cases. The
+proof-size assertion now checks the serialized proof against
+`MAX_PQCT_PROOF_BYTES`. The P2P peer proof budget was raised from 256 KiB to
+`MAX_PQCT_PROOF_BYTES` (1,000,000 bytes) so a full v4 proof can be received;
+the refill remains 32 KiB/s. The v4 end-to-end mempool broadcast test still
+passes.
+
+Logs:
+
+- `build-msys2/build-pqct-p2p-budget.log` - rebuild after the budget fix
+- `build-msys2/src/pqct-proof-budget-tests.log` - 16 STARK/FRI tests
+- `build-msys2/src/wallet-pqct-budget-test.log` - v4 mempool broadcast test
