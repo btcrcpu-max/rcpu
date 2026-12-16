@@ -857,6 +857,12 @@ bool CWallet::IsPQScript(const CScript& script) const
     return !pq_script.empty() && script == pq_script;
 }
 
+bool CWallet::IsPQCTScript(const CScript& script) const
+{
+    const CScript pqct_script = GetPQCTScript();
+    return !pqct_script.empty() && script == pqct_script;
+}
+
 bool CWallet::HasPQInput(const CMutableTransaction& tx) const
 {
     LOCK(cs_wallet);
@@ -877,6 +883,22 @@ CScript CWallet::GetPQScript() const
     uint256 witness_hash;
     CSHA256().Write(witness_script.data(), witness_script.size()).Finalize(witness_hash.begin());
     return CScript() << OP_0 << ToByteVector(witness_hash);
+}
+
+CScript CWallet::GetPQCTScript() const
+{
+    LOCK(cs_wallet);
+    if (!HasPQCTKey()) return CScript{};
+    pqct::PqctAddress address;
+    if (!pqct::MakePqctAddress(
+            Span<const unsigned char>{m_pq_key_record->pubkey.data(), m_pq_key_record->pubkey.size()},
+            Span<const unsigned char>{m_pq_key_record->note_pubkey.data(), m_pq_key_record->note_pubkey.size()},
+            address)) {
+        return CScript{};
+    }
+    const std::vector<unsigned char> script = pqct::SerializePqctScriptPubKey(address);
+    if (script.empty()) return CScript{};
+    return CScript(script.begin(), script.end());
 }
 
 bool CWallet::LoadPQKeyRecord(const PQKeyRecord& record)
@@ -1959,6 +1981,10 @@ isminetype CWallet::IsMine(const CScript& script) const
     if (m_pq_key_record) {
         const CScript pq_script = GetPQScript();
         if (!pq_script.empty() && script == pq_script) return ISMINE_SPENDABLE;
+    }
+    if (HasPQCTKey()) {
+        const CScript pqct_script = GetPQCTScript();
+        if (!pqct_script.empty() && script == pqct_script) return ISMINE_SPENDABLE;
     }
 
     // Search the cache so that IsMine is called only on the relevant SPKMs instead of on everything in m_spk_managers

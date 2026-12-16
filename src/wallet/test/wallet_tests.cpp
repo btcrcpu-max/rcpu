@@ -8,6 +8,8 @@
 #include <pq/mlkem768/mlkem768.h>
 #include <pq/pq_keyfile.h>
 #include <pqct/address.h>
+#include <pqct/commitment.h>
+#include <pqct/note.h>
 #include <pqct/note_key.h>
 
 extern "C" {
@@ -1101,6 +1103,89 @@ BOOST_AUTO_TEST_CASE(pqct_wallet_v1_record_upgrade)
     BOOST_REQUIRE(m_wallet.GetPQCTNotePublicKey(note_pubkey));
     BOOST_CHECK_EQUAL(note_secret.size(), pq::MLKEM768_SECRETKEY_SIZE);
     BOOST_CHECK_EQUAL(note_pubkey.size(), pq::MLKEM768_PUBKEY_SIZE);
+}
+
+BOOST_AUTO_TEST_CASE(pqct_wallet_receive_note_scan_and_lock)
+{
+    BOOST_REQUIRE(m_wallet.GeneratePQKey());
+    const CScript pqct_script = m_wallet.GetPQCTScript();
+    BOOST_REQUIRE(!pqct_script.empty());
+
+    std::vector<unsigned char> note_pubkey;
+    BOOST_REQUIRE(m_wallet.GetPQCTNotePublicKey(note_pubkey));
+
+    using pqct::CommitAmount;
+    using pqct::Goldilocks;
+    const pqct::Commitment commitment = CommitAmount(
+        Goldilocks::FromU64(12345), Goldilocks::FromU64(77));
+    pqct::PqctNote note;
+    note.amount = Goldilocks::FromU64(12345);
+    note.blinding = Goldilocks::FromU64(77);
+    const std::vector<unsigned char> nonce(12, 0x42);
+    std::vector<unsigned char> ciphertext;
+    BOOST_REQUIRE(pqct::EncryptPqctNote(
+        Span<const unsigned char>{note_pubkey.data(), note_pubkey.size()},
+        commitment, note,
+        Span<const unsigned char>{nonce.data(), nonce.size()},
+        ciphertext));
+
+    CMutableTransaction mtx;
+    mtx.nVersion = PQCT_VERSION;
+    mtx.nLockTime = 0;
+    mtx.nPqctFee = 5;
+    mtx.vchPqctProof = {0x01};
+    CTxOut output;
+    const auto commitment_bytes = commitment.Serialize();
+    BOOST_REQUIRE(output.nValue.SetToPqctCommitment(
+        commitment_bytes.data(), commitment_bytes.size()));
+    output.nNonce.SetNull();
+    output.vchRangeproof = ciphertext;
+    output.scriptPubKey = pqct_script;
+    mtx.vout.push_back(output);
+
+    const CTransaction tx(mtx);
+    BOOST_CHECK(m_wallet.IsMine(tx));
+    CWalletTx* wtx = m_wallet.AddToWallet(MakeTransactionRef(tx), TxStateInMempool{});
+    BOOST_REQUIRE(wtx != nullptr);
+
+    CAmount value = 0;
+    uint256 blind;
+    BOOST_CHECK(UnblindConfidentialOutput(m_wallet, output, value, blind));
+    BOOST_CHECK_EQUAL(value, 12345);
+
+    {
+        LOCK(m_wallet.cs_wallet);
+        BOOST_CHECK_EQUAL(CachedTxGetAvailableCredit(m_wallet, *wtx, ISMINE_SPENDABLE), 12345);
+        const CTOutputInfo info = GetCTOutputInfo(m_wallet, *wtx, 0);
+        BOOST_CHECK(info.status == CTAmountStatus::Known);
+        BOOST_REQUIRE(info.amount.has_value());
+        BOOST_CHECK_EQUAL(*info.amount, 12345);
+
+        // Generic transparent/legacy-CT coin selection must not select v4.
+        const CoinsResult coins = AvailableCoins(m_wallet);
+        for (const COutput& coin : coins.All()) {
+            BOOST_CHECK(coin.outpoint != COutPoint(tx.GetHash(), 0));
+        }
+    }
+
+    BOOST_REQUIRE(m_wallet.EncryptWallet("passphrase"));
+    BOOST_CHECK(m_wallet.IsLocked());
+    {
+        LOCK(m_wallet.cs_wallet);
+        const CTOutputInfo info = GetCTOutputInfo(m_wallet, *wtx, 0);
+        BOOST_CHECK(info.status == CTAmountStatus::Locked);
+        BOOST_CHECK(!info.amount.has_value());
+        BOOST_CHECK_EQUAL(CachedTxGetAvailableCredit(m_wallet, *wtx, ISMINE_SPENDABLE), 0);
+    }
+
+    BOOST_REQUIRE(m_wallet.Unlock("passphrase"));
+    {
+        LOCK(m_wallet.cs_wallet);
+        const CTOutputInfo info = GetCTOutputInfo(m_wallet, *wtx, 0);
+        BOOST_CHECK(info.status == CTAmountStatus::Known);
+        BOOST_REQUIRE(info.amount.has_value());
+        BOOST_CHECK_EQUAL(*info.amount, 12345);
+    }
 }
 
 BOOST_AUTO_TEST_CASE(pqct_wallet_v2_record_db_reload)

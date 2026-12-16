@@ -547,7 +547,9 @@ public:
     std::string GetPQCTAddress() const;
     int32_t GetPQKeyCreatedHeight() const;
     CScript GetPQScript() const;
+    CScript GetPQCTScript() const;
     bool IsPQScript(const CScript& script) const;
+    bool IsPQCTScript(const CScript& script) const;
     bool HasPQInput(const CMutableTransaction& tx) const;
     bool GeneratePQKey();
     bool GeneratePQCTNoteKey();
