@@ -1253,6 +1253,58 @@ BOOST_AUTO_TEST_CASE(pqct_wallet_send_builds_v4_transaction)
     BOOST_CHECK(CheckTransaction(*spend, state));
 }
 
+BOOST_FIXTURE_TEST_CASE(pqct_wallet_deposit_transaction, TestChain100Setup)
+{
+    WalletContext context;
+    context.args = &m_args;
+    context.chain = m_node.chain.get();
+    auto wallet = TestLoadWallet(context);
+    BOOST_REQUIRE(wallet != nullptr);
+    BOOST_REQUIRE(wallet->GeneratePQKey());
+    const CScript deposit_script = wallet->GetPQCTScript();
+    BOOST_REQUIRE(!deposit_script.empty());
+
+    CKey key = coinbaseKey;
+    AddKey(*wallet, key);
+    CMutableTransaction fund;
+    fund.nVersion = 2;
+    fund.vout.emplace_back(1000000, GetScriptForDestination(PKHash(key.GetPubKey())));
+    CTransactionRef fund_ref = MakeTransactionRef(fund);
+
+    const CBlockIndex* tip = m_node.chainman->ActiveChain().Tip();
+    BOOST_REQUIRE(tip != nullptr);
+    BOOST_REQUIRE(wallet->AddToWallet(
+        fund_ref, TxStateConfirmed{tip->GetBlockHash(), tip->nHeight, 0}) != nullptr);
+
+    const CRecipient recipient{CNoDestination{}, 100000, false, deposit_script};
+    CCoinControl coin_control;
+    coin_control.m_feerate = CFeeRate(1000);
+    auto created = CreateTransaction(
+        *wallet, {recipient}, std::nullopt, coin_control, /*sign=*/true);
+    if (!created) {
+        BOOST_TEST_MESSAGE("CreateTransaction failed: "
+                           << util::ErrorString(created).original);
+    }
+    BOOST_REQUIRE(created);
+
+    bool found = false;
+    for (const CTxOut& output : created->tx->vout) {
+        if (output.scriptPubKey != deposit_script) continue;
+        found = true;
+        BOOST_CHECK(output.nValue.IsExplicit());
+        BOOST_CHECK_EQUAL(output.nValue.GetAmount(), 100000);
+        BOOST_CHECK(output.nNonce.IsNull());
+        BOOST_CHECK(output.vchRangeproof.empty());
+    }
+    BOOST_CHECK(found);
+    std::string reason;
+    BOOST_CHECK(IsStandardTx(*created->tx, std::nullopt, false,
+                             CFeeRate(0), reason));
+    TxValidationState state;
+    BOOST_CHECK(CheckTransaction(*created->tx, state));
+    TestUnloadWallet(std::move(wallet));
+}
+
 BOOST_AUTO_TEST_CASE(pqct_wallet_v2_record_db_reload)
 {
     BOOST_REQUIRE(m_wallet.GeneratePQKey());
