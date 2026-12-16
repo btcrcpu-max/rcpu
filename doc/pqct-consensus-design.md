@@ -241,9 +241,9 @@ the wallet stores the same logical material through its own record version.
 Version 2 `PQKeyRecord` storage, v1 loading/upgrade, master-key encryption,
 lock clearing, DB reload, and the `getpqctaddress`/`getpqinfo` RPCs are
 implemented. Wallet receive note scanning/balance and `sendpqct` build/sign/
-broadcast are now implemented; functional network tests, HD derivation, a
-dedicated PQ CT UTXO listing RPC, and a compact key-directory/address
-representation remain open.
+broadcast are now implemented, along with `getpqctbalance` and
+`listpqctunspent`; functional network tests, HD derivation, and a compact
+key-directory/address representation remain open.
 
 ## 8. Proof compression and internal audit
 

@@ -15,9 +15,10 @@ activation heights, coinbase fees, UTXO insertion, mempool policy, script-skip
 and P2P proof budgeting. The RCPU wallet database now stores the ML-DSA spend
 key record v2 with a wallet-custodied ML-KEM note key and PQ CT v2 address,
 with v1-record loading/upgrade and wallet-master-key encryption. Wallet receive
-note scanning/balance and a `sendpqct` build/sign/broadcast path are now
-implemented; functional network tests, backup/restore, HD derivation, and
-compact address/key-directory work are still pending. The proof, wallet
+note scanning/balance, `getpqctbalance`, `listpqctunspent`, and a `sendpqct`
+build/sign/broadcast path are now implemented; functional network tests,
+backup/restore, HD derivation, and compact address/key-directory work are still
+pending. The proof, wallet
 formats, and parameter set remain unaudited and no production privacy is
 claimed.
 
@@ -584,9 +585,9 @@ reject the new version, so back up the wallet before enabling PQ CT and do not
 downgrade after the note key has been written.
 
 Wallet receive scanning and balance are implemented through the normal wallet
-transaction path (`getpqctbalance` and wallet credit/history decryption), and
-`sendpqct` builds, proves, signs and broadcasts v4 transactions using
-wallet-owned v4 UTXOs. Still missing: functional send/receive network tests,
+transaction path (`getpqctbalance`, `listpqctunspent`, and wallet credit/history
+decryption), and `sendpqct` builds, proves, signs and broadcasts v4
+transactions using wallet-owned v4 UTXOs. Still missing: functional send/receive network tests,
 wallet backup/restore workflow, HD derivation, address/key discovery, compact
 production address encoding, scanning performance, the nonce lifecycle, and an
 internal security review of the note and address formats. The note encryption is bound to the output commitment, not directly to

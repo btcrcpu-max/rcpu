@@ -98,6 +98,62 @@ RPCHelpMan getpqctbalance()
     };
 }
 
+RPCHelpMan listpqctunspent()
+{
+    return RPCHelpMan{
+        "listpqctunspent",
+        "Returns wallet-owned, unspent PQ CT v4 outputs with decrypted amounts.\n",
+        {},
+        RPCResult{
+            RPCResult::Type::ARR, "", "",
+            {
+                {RPCResult::Type::OBJ, "", "",
+                {
+                    {RPCResult::Type::STR_HEX, "txid", "the transaction id"},
+                    {RPCResult::Type::NUM, "vout", "the vout value"},
+                    {RPCResult::Type::STR_AMOUNT, "amount", "the transaction output amount"},
+                    {RPCResult::Type::NUM, "confirmations", "the number of confirmations"},
+                    {RPCResult::Type::BOOL, "spendable", "whether the wallet has the keys to spend this output"},
+                }},
+            }
+        },
+        RPCExamples{HelpExampleCli("listpqctunspent", "") + HelpExampleRpc("listpqctunspent", "")},
+        [&](const RPCHelpMan& self, const JSONRPCRequest& request) -> UniValue {
+            const std::shared_ptr<CWallet> wallet = GetWalletForJSONRPCRequest(request);
+            if (!wallet) return UniValue::VNULL;
+            LOCK(wallet->cs_wallet);
+            if (wallet->IsCrypted() && wallet->IsLocked()) {
+                throw JSONRPCError(RPC_WALLET_UNLOCK_NEEDED, "Wallet is locked.");
+            }
+
+            UniValue result(UniValue::VARR);
+            for (const auto& entry : wallet->mapWallet) {
+                const CWalletTx& wtx = entry.second;
+                const int confirmations = wallet->GetTxDepthInMainChain(wtx);
+                if (confirmations < 0) continue;
+                for (uint32_t i = 0; i < wtx.tx->vout.size(); ++i) {
+                    const CTxOut& output = wtx.tx->vout[i];
+                    if (!output.nValue.IsPqctCommitment()) continue;
+                    if (!(wallet->IsMine(output) & ISMINE_SPENDABLE)) continue;
+                    const COutPoint outpoint(Txid::FromUint256(entry.first), i);
+                    if (wallet->IsSpent(outpoint) || wallet->IsLockedCoin(outpoint)) continue;
+                    CAmount value = 0;
+                    uint256 blind;
+                    if (!UnblindConfidentialOutput(*wallet, output, value, blind)) continue;
+                    UniValue item(UniValue::VOBJ);
+                    item.pushKV("txid", wtx.GetHash().ToString());
+                    item.pushKV("vout", static_cast<uint64_t>(i));
+                    item.pushKV("amount", ValueFromAmount(value));
+                    item.pushKV("confirmations", confirmations);
+                    item.pushKV("spendable", true);
+                    result.push_back(std::move(item));
+                }
+            }
+            return result;
+        },
+    };
+}
+
 RPCHelpMan sendpqct()
 {
     return RPCHelpMan{
