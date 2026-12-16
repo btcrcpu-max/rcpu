@@ -136,7 +136,7 @@ rules) outside the proof. A proof must not be accepted with an unbounded number
 of inputs merely because the AIR could be built for that size.
 
 The STARK's hash/Merkle layer and the in-circuit commitment hash are separate
-assumptions and must be recorded separately in the audit scope. The prover and
+assumptions and must be recorded separately in the internal audit scope. The prover and
 verifier must use fixed test vectors and domain separation for every proof
 type.
 
@@ -231,7 +231,7 @@ The trace builder and deterministic checker are implemented in
 commitments, the boundary auxiliary polynomial, FRI root binding, and
 candidate zero-knowledge masking. Work still required for this layout:
 
-- independent zero-knowledge analysis and audit of the masking construction;
+- formal zero-knowledge analysis and internal audit of the masking construction;
 - production parameter selection and audit;
 - further performance and proof-size optimization of the wide-row layout (317
   private columns); the PQCTSTK3 serialization has reduced the proof from
@@ -245,8 +245,10 @@ changing the statement or the commitment format.
 
 `src/pqct/stark.{h,cpp}` implements a prototype proof for the AIR in section
 4.1. The prover applies candidate zero-knowledge masking as described below.
-The masking and parameter choices have **not** been independently audited and
-must not be treated as production privacy yet.
+The masking and parameter choices have **not** yet been reviewed by the
+project's internal audit and must not be treated as production privacy yet.
+The project decision is to rely on internal audit rather than a paid external
+audit; internal audit is not independent third-party assurance.
 
 The prover uses:
 
@@ -293,12 +295,12 @@ bound to the `L` root in the STARK transcript.
 The masking parameters are chosen so that the 317 columns are revealed at the
 26 FRI query points while each masked column carries 128 random coefficients,
 and the trace is padded to at least 128 rows. This is a candidate hiding
-construction; a formal zero-knowledge argument and independent audit are still
-required.
+construction; a formal zero-knowledge argument and the project's internal
+audit are still required.
 
 The current candidate constants (extension factor 512, degree factor 16, mask
 degree 128, minimum trace length 128, 26 FRI queries) are a prototype retune
-and have not been independently audited. Under the point-check heuristic, 26
+and have not yet been reviewed by the internal audit. Under the point-check heuristic, 26
 queries at a degree/domain ratio of 1/32 give roughly 130 bits for the
 constraint checks; this is not a formal FRI low-degree soundness argument.
 
@@ -582,8 +584,8 @@ downgrade after the note key has been written.
 Still missing: wallet-side transaction building/spending and note scanning
 through the normal wallet path, wallet backup/restore workflow, HD derivation,
 address/key discovery, compact production address encoding, scanning
-performance, the nonce lifecycle, and a security audit of the note and address
-formats. The note encryption is bound to the output commitment, not directly to
+performance, the nonce lifecycle, and an internal security review of the note
+and address formats. The note encryption is bound to the output commitment, not directly to
 a chain ID or transaction context. ML-KEM-768 and the note format are not
 production-audited; PQ CT remains a prototype.
 
@@ -597,9 +599,11 @@ production-audited; PQ CT remains a prototype.
   outputs from the legacy CT pool.
 - Start on regtest with deterministic vectors, then testnet, then mainnet.
   The current heights are the agreed schedule; move them forward if the
-  audit, wallet integration, or release upgrade is not complete.
+  internal audit, wallet integration, or release upgrade is not complete.
 - Do not claim "post-quantum privacy" for the wallet until both the STARK and
-  the note-delivery construction are independently audited.
+  the note-delivery construction pass the project's internal audit. This is
+  not an independent third-party audit claim; a paid external audit is not
+  required by the project decision.
 
 ## 8. Current implementation status
 
@@ -693,7 +697,7 @@ masked, candidate zero-knowledge STARK proof over the draft AIR:
 
 Not yet implemented:
 
-- formal zero-knowledge analysis and independent audit of the masking
+- formal zero-knowledge analysis and internal audit of the masking
   construction;
 - production parameter selection, proof-size reduction/aggregation, and
   performance work;
@@ -703,7 +707,8 @@ Not yet implemented:
   normal wallet path, wallet backup/restore, HD/address discovery, compact
   address encoding, scanning with large key sets, nonce lifecycle, and
   note/address-format security review;
-- independent audit.
+- external paid audit (not required by the project decision; the internal
+  audit is the acceptance gate).
 
 Version 4 is now on RCPU's active consensus and mempool path, gated by
 `nPQCTActivationHeight`; the wallet database is still isolated. The current
@@ -736,4 +741,5 @@ The next milestone should:
   <https://github.com/Plonky3/Plonky3/blob/main/goldilocks/src/poseidon2.rs>
 - RCPU ML-DSA audit scope: `doc/pq-mldsa-audit-scope.md`
 - RCPU PQ CT audit scope: [pqct-audit-scope.md](pqct-audit-scope.md)
+- RCPU PQ CT initial internal audit: [pqct-internal-audit.md](pqct-internal-audit.md)
 - RCPU legacy CT behavior: `doc/confidential-transactions.md`

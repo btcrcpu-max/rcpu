@@ -17,8 +17,8 @@ upgrade, not a production privacy claim.
   locktime/sequence checks, reorg undo) still apply to version-4 inputs.
 - The proof, context, and ML-DSA signature bindings remain those of the
   isolated prototype; the wire format changes, not the proof statement.
-- Before the audit is complete, mainnet and testnet activation heights must
-  be reviewed and moved forward if necessary.
+- Before the internal audit is complete, mainnet and testnet activation
+  heights must be reviewed and moved forward if necessary.
 
 ## 2. Version-4 wire format
 
@@ -217,9 +217,9 @@ Before activation, version 4 is structurally recognized but rejected by
 mempool acceptance and by `ConnectBlock`/`CheckTxInputs`; it never enters the
 active chain. Existing v1-v3 rules and heights are not changed.
 
-If the required audit is not complete, the activation heights must be moved
-forward before a release; the heights above are the planned schedule, not a
-claim that the proof is production-ready.
+If the required internal audit is not complete, the activation heights must be
+moved forward before a release; the heights above are the planned schedule,
+not a claim that the proof is production-ready.
 
 ## 7. Wallet integration plan (next phase)
 
@@ -244,24 +244,30 @@ implemented. Wallet transaction building/spending and note scanning through
 the normal wallet path, HD derivation, and a compact key-directory/address
 representation remain open for a later phase.
 
-## 8. Proof compression and independent audit
+## 8. Proof compression and internal audit
 
 Proof size and audit are follow-on work, not prerequisites for fixing this
 consensus format. The current PQCTSTK3 proof is 320,916 bytes (down from
-381,768 bytes in PQCTSTK2); the version-4
-wire format and standardness limit are designed so the proof can be replaced
-without changing transaction semantics. Before any production activation:
+381,768 bytes in PQCTSTK2); the version-4 wire format and standardness limit
+are designed so the proof can be replaced without changing transaction
+semantics. Before any production activation, the project's internal audit
+must review:
 
-- audit the Goldilocks/Poseidon2/STARK parameters, masking argument, FRI
-  soundness, and zero-knowledge claim;
-- audit ML-KEM-768, note encryption, context/signature binding, address, and
-  wallet key-file formats;
-- review proof verification DoS economics and the relay/standardness limits;
-- review whether storing the note ciphertext in the UTXO is acceptable or
-  should move to a separate commitment/note store.
+- the Goldilocks/Poseidon2/STARK parameters, masking argument, FRI soundness,
+  and zero-knowledge claim;
+- ML-KEM-768, note encryption, context/signature binding, address, and wallet
+  key-file formats;
+- proof verification DoS economics and the relay/standardness limits;
+- whether storing the note ciphertext in the UTXO is acceptable or should
+  move to a separate commitment/note store.
+
+The project decision is to rely on internal audit; a paid external audit is
+not required. Internal audit is not independent third-party assurance and
+must not be described as such.
 
 The reviewer's starting checklist and acceptance gates are in
-[pqct-audit-scope.md](pqct-audit-scope.md).
+[pqct-audit-scope.md](pqct-audit-scope.md); initial internal review findings
+are in [pqct-internal-audit.md](pqct-internal-audit.md).
 
 ## 9. Implementation order
 
@@ -275,4 +281,4 @@ The reviewer's starting checklist and acceptance gates are in
 5. wallet DB integration (landed for key storage/encryption/RPC; wallet
    transaction/scan integration remains);
 6. proof compression and audit preparation (PQCTSTK3 hash-table compression
-   landed; further compression and independent audit pending).
+   landed; further compression and internal audit pending).

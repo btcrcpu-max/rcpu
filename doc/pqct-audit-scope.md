@@ -1,8 +1,15 @@
-# PQ CT audit scope and activation gates
+# PQ CT internal audit scope and activation gates
 
-Status: audit-preparation document. No independent audit has been completed,
-no production privacy claim is made, and no mainnet activation is approved by
-this document.
+Status: internal-audit-preparation document. The project decision is to use an
+internal audit and not to require a paid external audit. Internal audit
+sign-off has not yet been completed, no production privacy claim is made, and
+no mainnet activation is approved by this document. Internal review is not an
+independent third-party audit and must not be described as one.
+
+External paid audit is optional and is not an activation gate for this
+project. If an external reviewer is engaged later, this document can serve as
+the starting scope. The initial internal review findings are in
+[pqct-internal-audit.md](pqct-internal-audit.md).
 
 ## 1. Scope of the review
 
@@ -90,8 +97,10 @@ formal FRI low-degree soundness proof and must be reviewed.
 
 ## 5. Known limitations and open questions
 
-- No independent audit of the Goldilocks/Poseidon2/STARK parameters, masking,
-  FRI soundness, or zero-knowledge claim has been performed.
+- No external independent audit of the Goldilocks/Poseidon2/STARK parameters,
+  masking, FRI soundness, or zero-knowledge claim has been performed. The
+  project gate is an internal audit; it must not be presented as independent
+  third-party assurance.
 - The proof is too large for production block/transaction use at 320,916 bytes;
   proof aggregation, batching, parameter changes, or a different commitment
   layout may be required.
@@ -162,17 +171,19 @@ the baseline branch; those failures are not a clean gate for this review.
 
 ## 8. Activation gates
 
-- Independent review of the items in sections 2-6 must be completed and
-  findings resolved.
+- Internal review of the items in sections 2-6 must be completed and findings
+  resolved. This is the project audit gate; a paid external audit is not
+  required.
 - The protocol must have a clean, reproducible full build and release-level
   test gate; pre-existing unrelated failures must be separated explicitly.
 - Mainnet/testnet activation heights are `40000`/`35000` (regtest `500`) as
-  currently parameterized. They must be moved forward if the audit, wallet
-  integration, or network upgrade is not ready.
+  currently parameterized. They must be moved forward if the internal audit,
+  wallet integration, or network upgrade is not ready.
 - The activation is a coordinated hard fork; old nodes cannot parse v4 and will
   reject v4 blocks. A release and upgrade plan is required before activation.
 - No claim of production privacy or investment safety is made before the
-  independent review signs off.
+  internal audit signs off. Internal audit sign-off is not a claim of
+  independent third-party validation.
 
 ## 9. Non-goals
 
