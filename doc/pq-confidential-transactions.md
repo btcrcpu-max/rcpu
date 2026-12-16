@@ -17,10 +17,11 @@ key record v2 with a wallet-custodied ML-KEM note key and PQ CT v2 address,
 with v1-record loading/upgrade and wallet-master-key encryption. Wallet receive
 note scanning/balance, `getpqctbalance`, `listpqctunspent`, a public
 `depositpqct` bootstrap path, and a `sendpqct` build/sign/broadcast path are
-now implemented; functional network tests,
-backup/restore, HD derivation, and compact address/key-directory work are still
-pending. The proof, wallet
-formats, and parameter set remain unaudited and no production privacy is
+implemented; a regtest functional test covers deposit, v4 send/receive and
+wallet backup/restore. HD derivation and compact address/key-directory work
+remain pending. The internal audit is complete with explicitly accepted
+residual risks (see [pqct-internal-audit.md](pqct-internal-audit.md)); it is
+not an independent audit, not a formal proof, and no production privacy is
 claimed.
 
 The final consensus-facing transaction, coinbase, UTXO and activation design
@@ -234,7 +235,8 @@ The trace builder and deterministic checker are implemented in
 commitments, the boundary auxiliary polynomial, FRI root binding, and
 candidate zero-knowledge masking. Work still required for this layout:
 
-- formal zero-knowledge analysis and internal audit of the masking construction;
+- a formal zero-knowledge/FRI soundness proof; the masking construction was
+  internally reviewed and the residual risk accepted on 2026-12-16;
 - production parameter selection and audit;
 - further performance and proof-size optimization of the wide-row layout (317
   private columns); the PQCTSTK3 serialization has reduced the proof from
@@ -248,9 +250,11 @@ changing the statement or the commitment format.
 
 `src/pqct/stark.{h,cpp}` implements a prototype proof for the AIR in section
 4.1. The prover applies candidate zero-knowledge masking as described below.
-The masking and parameter choices have **not** yet been reviewed by the
-project's internal audit and must not be treated as production privacy yet.
-The project decision is to rely on internal audit rather than a paid external
+The masking and parameter choices were internally reviewed in
+[pqct-stark-soundness-review.md](pqct-stark-soundness-review.md); the project
+owner accepted the remaining formal-proof risk on 2026-12-16. The construction
+must still not be treated as formally proven or independent assurance. The
+project decision is to rely on internal audit rather than a paid external
 audit; internal audit is not independent third-party assurance.
 
 The prover uses:
@@ -298,12 +302,14 @@ bound to the `L` root in the STARK transcript.
 The masking parameters are chosen so that the 317 columns are revealed at the
 26 FRI query points while each masked column carries 128 random coefficients,
 and the trace is padded to at least 128 rows. This is a candidate hiding
-construction; a formal zero-knowledge argument and the project's internal
-audit are still required.
+construction; a formal zero-knowledge argument is still required. The internal
+audit reviewed the construction and accepted the remaining formal-proof risk
+on 2026-12-16.
 
 The current candidate constants (extension factor 512, degree factor 16, mask
-degree 128, minimum trace length 128, 26 FRI queries) are a prototype retune
-and have not yet been reviewed by the internal audit. Under the point-check heuristic, 26
+degree 128, minimum trace length 128, 26 FRI queries) were reviewed in
+[pqct-stark-soundness-review.md](pqct-stark-soundness-review.md) and have
+compile-time parameter fences. Under the point-check heuristic, 26
 queries at a degree/domain ratio of 1/32 give roughly 130 bits for the
 constraint checks; this is not a formal FRI low-degree soundness argument.
 
@@ -608,16 +614,18 @@ production-audited; PQ CT remains a prototype.
   explicit output to a v4 PQ CT script (null nonce, empty note); v4 spends it
   as a public input with commitment `Commit(amount, 0)`. `depositpqct` creates
   the deposit, and `sendpqct` consumes it. The deposit amount is public; this
-  rule and its standardness exception still need internal review.
+  rule and its standardness exception were internally reviewed and accepted in
+  the 2026-12-16 audit completion.
 - Reject old `CT_VERSION == 3` outputs from the PQ CT pool and reject PQ CT
   outputs from the legacy CT pool.
 - Start on regtest with deterministic vectors, then testnet, then mainnet.
-  The current heights are the agreed schedule; move them forward if the
-  internal audit, wallet integration, or release upgrade is not complete.
-- Do not claim "post-quantum privacy" for the wallet until both the STARK and
-  the note-delivery construction pass the project's internal audit. This is
-  not an independent third-party audit claim; a paid external audit is not
-  required by the project decision.
+  The current heights are the agreed schedule. The internal audit gate is
+  complete with accepted risks; the release/upgrade plan must still be
+  executed, and heights may be moved if it is not ready.
+- The project's internal audit is complete with explicitly accepted residual
+  risks (2026-12-16), but it is not an independent third-party audit, not a
+  formal proof, and not a production-privacy claim. A paid external audit is
+  not required by the project decision.
 
 ## 8. Current implementation status
 
@@ -759,7 +767,7 @@ The next milestone should:
   <https://github.com/Plonky3/Plonky3/blob/main/goldilocks/src/poseidon2.rs>
 - RCPU ML-DSA audit scope: `doc/pq-mldsa-audit-scope.md`
 - RCPU PQ CT audit scope: [pqct-audit-scope.md](pqct-audit-scope.md)
-- RCPU PQ CT initial internal audit: [pqct-internal-audit.md](pqct-internal-audit.md)
+- RCPU PQ CT internal audit: [pqct-internal-audit.md](pqct-internal-audit.md)
 - RCPU PQ CT STARK/FRI internal review: [pqct-stark-soundness-review.md](pqct-stark-soundness-review.md)
 - RCPU PQ CT proof-size/DoS internal review: [pqct-proof-size-dos-review.md](pqct-proof-size-dos-review.md)
 - RCPU legacy CT behavior: `doc/confidential-transactions.md`

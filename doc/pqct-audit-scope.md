@@ -1,14 +1,16 @@
 # PQ CT internal audit scope and activation gates
 
-Status: internal-audit-preparation document. The project decision is to use an
-internal audit and not to require a paid external audit. Internal audit
-sign-off has not yet been completed, no production privacy claim is made, and
-no mainnet activation is approved by this document. Internal review is not an
-independent third-party audit and must not be described as one.
+Status: internal-audit scope document. The project decision is to use an
+internal audit and not to require a paid external audit. The internal audit
+was completed on 2026-12-16 with explicitly accepted residual risks; see
+[pqct-internal-audit.md](pqct-internal-audit.md). No production privacy claim
+is made, and this document does not by itself approve a mainnet release.
+Internal review is not an independent third-party audit and must not be
+described as one.
 
 External paid audit is optional and is not an activation gate for this
 project. If an external reviewer is engaged later, this document can serve as
-the starting scope. The initial internal review findings are in
+the starting scope. The internal audit findings are in
 [pqct-internal-audit.md](pqct-internal-audit.md).
 
 ## 1. Scope of the review
@@ -187,16 +189,19 @@ the baseline branch; those failures are not a clean gate for this review.
 
 ## 8. Activation gates
 
-- Internal review of the items in sections 2-6 must be completed and findings
-  resolved. This is the project audit gate; a paid external audit is not
-  required.
-- The public deposit bootstrap path must pass internal review, including the
-  standardness exception, public-amount semantics, and wallet selection.
-- The protocol must have a clean, reproducible full build and release-level
-  test gate; pre-existing unrelated failures must be separated explicitly.
+- Internal review of the items in sections 2-6 is complete as of 2026-12-16
+  with explicitly accepted residual risks (High and Medium findings in
+  [pqct-internal-audit.md](pqct-internal-audit.md)). This is the project audit
+  gate; a paid external audit is not required.
+- The public deposit bootstrap path passed internal review, including its
+  public-amount semantics, standardness exception, and wallet selection.
+- The protocol has a successful full build and targeted test suites. The full
+  `make check` baseline is not clean; its pre-existing failures are accepted as
+  a residual risk and must be separated explicitly in release evidence.
 - Mainnet/testnet activation heights are `40000`/`35000` (regtest `500`) as
-  currently parameterized. They must be moved forward if the internal audit,
-  wallet integration, or network upgrade is not ready.
+  currently parameterized. The internal audit gate is satisfied with accepted
+  risks; the release/upgrade plan must still be executed, and heights may be
+  moved if it is not ready.
 - The activation is a coordinated hard fork; old nodes cannot parse v4 and will
   reject v4 blocks. A release and upgrade plan is required before activation.
 - No claim of production privacy or investment safety is made before the

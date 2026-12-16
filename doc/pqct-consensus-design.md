@@ -17,8 +17,9 @@ upgrade, not a production privacy claim.
   locktime/sequence checks, reorg undo) still apply to version-4 inputs.
 - The proof, context, and ML-DSA signature bindings remain those of the
   isolated prototype; the wire format changes, not the proof statement.
-- Before the internal audit is complete, mainnet and testnet activation
-  heights must be reviewed and moved forward if necessary.
+- The internal audit is complete with explicitly accepted residual risks
+  (2026-12-16); mainnet and testnet activation heights remain a release
+  decision and must be reviewed/moved if the release plan is not ready.
 
 ## 2. Version-4 wire format
 
@@ -235,9 +236,10 @@ Before activation, version 4 is structurally recognized but rejected by
 mempool acceptance and by `ConnectBlock`/`CheckTxInputs`; it never enters the
 active chain. Existing v1-v3 rules and heights are not changed.
 
-If the required internal audit is not complete, the activation heights must be
-moved forward before a release; the heights above are the planned schedule,
-not a claim that the proof is production-ready.
+The internal audit gate is satisfied with explicitly accepted residual risks
+(2026-12-16), including the STARK/FRI and proof-size/economics findings. The
+heights above remain the planned schedule; they are not a claim that the proof
+is production-ready, and the release/upgrade plan must still be executed.
 
 ## 7. Wallet integration plan (next phase)
 
@@ -259,9 +261,10 @@ the wallet stores the same logical material through its own record version.
 Version 2 `PQKeyRecord` storage, v1 loading/upgrade, master-key encryption,
 lock clearing, DB reload, and the `getpqctaddress`/`getpqinfo` RPCs are
 implemented. Wallet receive note scanning/balance and `sendpqct` build/sign/
-broadcast are now implemented, along with `getpqctbalance` and
-`listpqctunspent`; functional network tests, HD derivation, and a compact
-key-directory/address representation remain open.
+broadcast are implemented, along with `getpqctbalance`, `listpqctunspent`, and
+a regtest deposit/send/receive/backup functional test. HD derivation and a
+compact key-directory/address representation remain open; the internal audit
+accepted these as residual prototype limitations.
 
 ## 8. Proof compression and internal audit
 
@@ -269,8 +272,7 @@ Proof size and audit are follow-on work, not prerequisites for fixing this
 consensus format. The current PQCTSTK3 proof is 320,916 bytes (down from
 381,768 bytes in PQCTSTK2); the version-4 wire format and standardness limit
 are designed so the proof can be replaced without changing transaction
-semantics. Before any production activation, the project's internal audit
-must review:
+semantics. The project's internal audit reviewed:
 
 - the Goldilocks/Poseidon2/STARK parameters, masking argument, FRI soundness,
   and zero-knowledge claim;
@@ -282,7 +284,10 @@ must review:
 
 The project decision is to rely on internal audit; a paid external audit is
 not required. Internal audit is not independent third-party assurance and
-must not be described as such.
+must not be described as such. The internal audit completed on 2026-12-16 with
+explicitly accepted residual risks for the STARK/FRI formal-proof gap,
+proof-size/economics, and remaining prototype limitations; see
+[pqct-internal-audit.md](pqct-internal-audit.md).
 
 The reviewer's starting checklist and acceptance gates are in
 [pqct-audit-scope.md](pqct-audit-scope.md); initial internal review findings
@@ -296,8 +301,10 @@ are in [pqct-internal-audit.md](pqct-internal-audit.md).
 3. `CheckTxInputs`, activation, fee/coinbase, mempool/policy and script-skip
    integration (landed);
 4. regtest unit/functional coverage and baseline regression comparison (unit
-   coverage landed; functional/activation-boundary coverage pending);
-5. wallet DB integration (landed for key storage/encryption/RPC; wallet
-   transaction/scan integration remains);
+   and wallet functional coverage landed; activation-boundary/reorg functional
+   coverage remains);
+5. wallet DB integration and transaction path (key storage/encryption, note
+   scan/balance, deposit, send and backup/restore landed; HD/compact address
+   work remains);
 6. proof compression and audit preparation (PQCTSTK3 hash-table compression
-   landed; further compression and internal audit pending).
+   landed; internal audit completed with accepted residual risks).

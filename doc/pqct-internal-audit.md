@@ -1,13 +1,12 @@
-# PQ CT internal audit — initial review
+# PQ CT internal audit
 
-Status: **internal review only, not complete**. This is not an independent
-third-party audit. It does not authorize mainnet activation and does not
-establish production privacy.
+Status: **internal audit completed with explicitly accepted residual risks
+(2026-12-16)**. This is not an independent third-party audit, not a formal
+cryptographic proof, and not a production-privacy or investment-safety claim.
+It records the project decision to use internal audit and not require a paid
+external audit.
 
-The project decision is to use internal audit and not to require a paid
-external audit. This report records the initial code/test review and the
-remaining internal-audit items. The full checklist is in
-[pqct-audit-scope.md](pqct-audit-scope.md).
+The full checklist is in [pqct-audit-scope.md](pqct-audit-scope.md).
 
 ## Artifacts reviewed
 
@@ -54,9 +53,9 @@ initial review; a protocol bootstrap gap was identified and a public deposit
 mitigation is now implemented, subject to internal review below. This is not a
 cryptographic proof of safety.
 
-## Open findings
+## Findings and dispositions
 
-**Bootstrap status — public deposit path implemented, internal review pending.**
+**Bootstrap status — public deposit path implemented and internally reviewed.**
 The previously identified gap (v4 could not create its first UTXO) is now
 addressed by an explicit public deposit rule:
 
@@ -71,9 +70,9 @@ addressed by an explicit public deposit rule:
   result to the mempool at the regtest activation height.
 
 The deposit amount is public and the policy exception allows explicit v4
-script outputs in older transaction versions. These rules require internal
-security review before sign-off; they are no longer an activation blocker in
-code.
+script outputs in older transaction versions. These tradeoffs were reviewed
+and accepted as part of the project's public-deposit bootstrap design; the
+bootstrap blocker is closed in code, subject to the residual-risk scope above.
 
 1. **High — The STARK zero-knowledge and soundness argument is not formally
    established (accepted internal residual risk, 2026-12-16).** The masking,
@@ -97,22 +96,28 @@ code.
    proof aggregation is not implemented. The project owner explicitly accepted
    this as an internal residual risk on 2026-12-16; this is not a production
    DoS/economic review and does not cover the other open findings.
-3. **Medium — Wallet transaction/scanning coverage is incomplete.** Basic
-   receive note scanning/balance, `depositpqct`, and `sendpqct` build/sign/
-   broadcast are implemented. An end-to-end C++ mempool test and a regtest
-   functional test (deposit, v4 send/receive, wallet backup/restore) now pass.
-   HD derivation, compact address/key-directory work, RPC destination/change
-   semantics, and the note/address-format security review remain open.
-4. **Medium — Wallet v2 records are forward-only.** Older wallet binaries
-   reject the v2 `PQKeyRecord`. Backups and downgrade policy need an explicit
-   operational decision.
-5. **Medium — Full `make check` is not clean.** Pre-existing failures are
-   present on the baseline branch; they must be separated from PQ CT failures
-   in release evidence.
-6. **Medium — Activation readiness.** Mainnet/testnet heights are 40000/35000
-   with regtest 500. The coordinated hard fork needs a node upgrade/release
-   plan and a decision on whether the internal audit findings above are
-   acceptable before those heights.
+3. **Medium — Wallet transaction/scanning coverage is incomplete (accepted
+   internal residual risk, 2026-12-16).** Basic receive note scanning/balance,
+   `depositpqct`, and `sendpqct` build/sign/broadcast are implemented. An
+   end-to-end C++ mempool test and a regtest functional test (deposit, v4
+   send/receive, wallet backup/restore) pass. HD derivation, compact
+   address/key-directory work, RPC destination/change semantics, and the
+   note/address-format security review remain outside this audit and are
+   accepted as residual limitations for the prototype.
+4. **Medium — Wallet v2 records are forward-only (accepted internal residual
+   risk, 2026-12-16).** Older wallet binaries reject the v2 `PQKeyRecord`.
+   The operational policy is to back up the wallet before enabling PQ CT and
+   not to downgrade after the note key has been written; a downgrade-compatible
+   record format is not implemented.
+5. **Medium — Full `make check` is not clean (accepted internal residual risk,
+   2026-12-16).** Pre-existing failures are present on the baseline branch;
+   release evidence must separate them from PQ CT failures. They are not
+   attributed to PQ CT, and the targeted PQ CT and regression suites pass.
+6. **Medium — Activation readiness (accepted internal residual risk,
+   2026-12-16).** Mainnet/testnet heights are 40000/35000 with regtest 500.
+   The coordinated hard fork still requires the release/upgrade plan to be
+   executed before those heights; the internal audit acceptance does not itself
+   deploy or authorize a mainnet release.
 7. **Low — Existing ML-DSA test bugs (fixed).** The KAT signed-message split
    and the pre-activation block-height assertion were corrected; the ML-DSA
    PQ spend/activation suite now passes 10 cases.
@@ -122,7 +127,17 @@ code.
 
 ## Internal-audit sign-off
 
-Not signed off. The open High and Medium findings above must be reviewed and
-either resolved or explicitly accepted by the project before activation. A
-paid external audit is not required by the current project decision, but an
-internal sign-off must not be described as an independent audit.
+Internally signed off on 2026-12-16 against the internal audit gate. The
+project owner explicitly accepted the High and Medium residual risks recorded
+above, including the STARK/FRI formal-proof gap, the current 320,916-byte
+proof and economic/DoS review gap, the remaining wallet feature gaps, the
+forward-only v2 wallet record, the pre-existing `make check` baseline, and the
+activation release-readiness work. The bootstrap/conversion gap is closed in
+code via the public deposit path.
+
+This sign-off is an internal project decision. It is not an independent
+third-party audit, not a formal cryptographic proof, and not a claim of
+production privacy or investment safety. A paid external audit is not required
+by the current project decision. Activation still requires the release and
+node-upgrade plan to be executed; the internal sign-off does not by itself
+deploy a mainnet or testnet release.
