@@ -242,6 +242,7 @@ jobs:
       - name: Install deps
         run: |
           sudo rm -f /etc/apt/sources.list.d/google-chrome.list || true
+          sudo rm -f /etc/apt/sources.list.d/microsoft*.list /etc/apt/sources.list.d/azure*.list || true
           sudo apt-get update -qq
           sudo apt-get install -y build-essential libtool autotools-dev \
             automake pkg-config bsdmainutils python3 cmake curl
@@ -364,6 +365,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - name: Install deps
         run: |
+          sudo rm -f /etc/apt/sources.list.d/microsoft*.list /etc/apt/sources.list.d/azure*.list || true
           sudo apt-get update -qq
           sudo apt-get install -y build-essential libtool autotools-dev \
             automake pkg-config bsdmainutils python3 cmake curl \
@@ -530,6 +532,7 @@ jobs:
         # environment, so a compromised apt mirror/PATH cannot read the PFX or
         # its passphrase.
         run: |
+          sudo rm -f /etc/apt/sources.list.d/microsoft*.list /etc/apt/sources.list.d/azure*.list || true
           sudo apt-get update -qq
           sudo apt-get install -y -qq osslsigncode unzip
           osslsigncode --version
