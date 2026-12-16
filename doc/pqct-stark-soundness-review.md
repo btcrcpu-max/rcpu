@@ -45,6 +45,10 @@ folded value with `proof.final_value`.
   count and domain parameters, the boundary relation, the masked constraint
   identity, the quotient relation, and the linear combination against the FRI
   first-layer value.
+- v2.0.1 adds explicit `Z_T(x) != 0` guards in both the prover and verifier and
+  a regression test for the current `T=128`, `shift=7` coset. The guards reject
+  a malformed/future-parameter proof instead of relying on an implicit
+  non-zero assumption.
 - The verifier does not establish zero-knowledge by itself; the masking and the
   fresh randomness seed are part of the argument.
 - `PQCTSTK3` serialization canonicality and duplicates are separate review

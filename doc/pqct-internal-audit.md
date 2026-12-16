@@ -8,6 +8,12 @@ external audit.
 
 The full checklist is in [pqct-audit-scope.md](pqct-audit-scope.md).
 
+v2.0.1 follow-up (2026-12-16): an external-style review raised the quotient
+`Z_T(x)` zero boundary. The current `T=128`, `shift=7` parameters were checked
+to be non-zero on every coset point, and explicit prover/verifier guards plus a
+regression test were added. No accepted residual risk or consensus rule
+changed in v2.0.1.
+
 ## Artifacts reviewed
 
 - `src/pqct/` proof system, commitment, transaction, address, note and wallet

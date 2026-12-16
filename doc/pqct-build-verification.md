@@ -205,3 +205,12 @@ Logs:
 
 - `build-msys2/build-deposit-change.log` - rebuild after the change-type fix
 - `wallet-pqct-functional-direct4.log` - passing functional test
+
+## Follow-up: v2.0.1 STARK quotient guard
+
+v2.0.1 adds explicit `Z_T(x) != 0` checks to both the STARK prover and verifier
+and a regression test for the current `T=128`, `shift=7` coset. The full PQ CT
+suite passed 74 cases after the change (`build-msys2/src/pqct-v201.log`), and
+the full MSYS2 build succeeded (`build-msys2/build-v201.log`). This is a
+security follow-up only: no transaction, proof, consensus, or activation
+format changed.
