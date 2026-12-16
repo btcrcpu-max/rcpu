@@ -152,12 +152,16 @@ BOOST_AUTO_TEST_CASE(pqct_large_orphan_cap)
         return MakeTransactionRef(tx);
     };
 
-    for (unsigned char i = 0; i < 4; ++i) {
-        BOOST_CHECK(orphanage.AddTx(make_tx(i), 0));
+    BOOST_CHECK(orphanage.AddTx(make_tx(0), 0));
+    // A single peer may occupy only one oversized-v4 slot.
+    BOOST_CHECK(!orphanage.AddTx(make_tx(1), 0));
+    for (NodeId peer = 1; peer < 4; ++peer) {
+        BOOST_CHECK(orphanage.AddTx(make_tx(static_cast<unsigned char>(peer)), peer));
     }
-    BOOST_CHECK(!orphanage.AddTx(make_tx(4), 0));
+    // The global cap is now full; another peer is rejected until one frees.
+    BOOST_CHECK(!orphanage.AddTx(make_tx(4), 4));
     orphanage.EraseForPeer(0);
-    BOOST_CHECK(orphanage.AddTx(make_tx(4), 0));
+    BOOST_CHECK(orphanage.AddTx(make_tx(4), 4));
 }
 
 BOOST_AUTO_TEST_SUITE_END()

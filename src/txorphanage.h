@@ -74,6 +74,8 @@ protected:
     std::map<Txid, OrphanTx> m_orphans GUARDED_BY(m_mutex);
     /** Number of oversized PQ CT v4 orphans currently in m_orphans. */
     unsigned int m_pqct_orphans GUARDED_BY(m_mutex){0};
+    /** Per-peer counts of oversized PQ CT v4 orphans. */
+    std::map<NodeId, unsigned int> m_pqct_orphans_by_peer GUARDED_BY(m_mutex);
 
     /** Which peer provided the orphans that need to be reconsidered */
     std::map<NodeId, std::set<Txid>> m_peer_work_set GUARDED_BY(m_mutex);

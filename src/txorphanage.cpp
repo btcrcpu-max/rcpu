@@ -17,6 +17,8 @@ static constexpr int64_t ORPHAN_TX_EXPIRE_TIME = 20 * 60;
 static constexpr int64_t ORPHAN_TX_EXPIRE_INTERVAL = 5 * 60;
 /** Bounded number of oversized PQ CT v4 orphans (each one can be large). */
 static constexpr unsigned int MAX_PQCT_ORPHANS{4};
+/** A single peer may occupy at most one oversized v4 orphan slot. */
+static constexpr unsigned int MAX_PQCT_ORPHANS_PER_PEER{1};
 
 static bool IsLargePqctOrphan(const CTransaction& tx)
 {
@@ -44,9 +46,13 @@ bool TxOrphanage::AddTx(const CTransactionRef& tx, NodeId peer)
     unsigned int sz = GetTransactionWeight(*tx);
     const bool large_pqct = IsLargePqctOrphan(*tx);
     if (large_pqct) {
-        if (sz > MAX_STANDARD_PQCT_TX_WEIGHT || m_pqct_orphans >= MAX_PQCT_ORPHANS) {
-            LogPrint(BCLog::TXPACKAGES, "ignoring large PQ CT orphan tx (size: %u, count: %u, txid: %s, wtxid: %s)\n",
-                     sz, m_pqct_orphans, hash.ToString(), wtxid.ToString());
+        const auto peer_it = m_pqct_orphans_by_peer.find(peer);
+        const unsigned int peer_count = peer_it == m_pqct_orphans_by_peer.end() ? 0 : peer_it->second;
+        if (sz > MAX_STANDARD_PQCT_TX_WEIGHT ||
+            m_pqct_orphans >= MAX_PQCT_ORPHANS ||
+            peer_count >= MAX_PQCT_ORPHANS_PER_PEER) {
+            LogPrint(BCLog::TXPACKAGES, "ignoring large PQ CT orphan tx (size: %u, count: %u, peer_count: %u, txid: %s, wtxid: %s)\n",
+                     sz, m_pqct_orphans, peer_count, hash.ToString(), wtxid.ToString());
             return false;
         }
     } else if (sz > MAX_STANDARD_TX_WEIGHT) {
@@ -56,7 +62,10 @@ bool TxOrphanage::AddTx(const CTransactionRef& tx, NodeId peer)
 
     auto ret = m_orphans.emplace(hash, OrphanTx{tx, peer, GetTime() + ORPHAN_TX_EXPIRE_TIME, m_orphan_list.size()});
     assert(ret.second);
-    if (large_pqct) ++m_pqct_orphans;
+    if (large_pqct) {
+        ++m_pqct_orphans;
+        ++m_pqct_orphans_by_peer[peer];
+    }
     m_orphan_list.push_back(ret.first);
     // Allow for lookups in the orphan pool by wtxid, as well as txid
     m_wtxid_to_orphan_it.emplace(tx->GetWitnessHash(), ret.first);
@@ -107,6 +116,14 @@ int TxOrphanage::EraseTxNoLock(const Txid& txid)
 
     if (IsLargePqctOrphan(*it->second.tx) && m_pqct_orphans > 0) {
         --m_pqct_orphans;
+        const auto peer_it = m_pqct_orphans_by_peer.find(it->second.fromPeer);
+        if (peer_it != m_pqct_orphans_by_peer.end()) {
+            if (peer_it->second <= 1) {
+                m_pqct_orphans_by_peer.erase(peer_it);
+            } else {
+                --peer_it->second;
+            }
+        }
     }
     m_orphans.erase(it);
     return 1;

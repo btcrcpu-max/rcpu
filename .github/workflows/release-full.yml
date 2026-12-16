@@ -306,7 +306,7 @@ jobs:
             exit 1
           }
           set -o pipefail
-          SUITES="coinbase_confidential_tests,confidential_validation_tests,tx_verify_tests,randomx_tests,pow_tests,dualalgo_tests,pq_keyfile_tests,pqct_tests,pqct_stark_tests,pqct_air_tests,pqct_context_tests,pqct_stark_proof_tests,pq_mlkem_tests,pqct_note_tests,pqct_wallet_tests,pqct_address_tests,pqct_builder_tests,pqct_tx_validation_tests,pqct_primitives_tests,pqct_transaction_tests"
+          SUITES="coinbase_confidential_tests,confidential_validation_tests,tx_verify_tests,randomx_tests,pow_tests,dualalgo_tests,orphanage_tests,pq_keyfile_tests,pqct_tests,pqct_stark_tests,pqct_air_tests,pqct_context_tests,pqct_stark_proof_tests,pq_mlkem_tests,pqct_note_tests,pqct_wallet_tests,pqct_address_tests,pqct_builder_tests,pqct_tx_validation_tests,pqct_primitives_tests,pqct_transaction_tests"
           ./src/test/test_bitcoin --log_level=test_suite \
             --run_test="$SUITES" \
             2>&1 | tee /tmp/rcpu-consensus.log
