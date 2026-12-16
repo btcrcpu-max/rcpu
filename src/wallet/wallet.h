@@ -310,6 +310,9 @@ struct CRecipient
     CTxDestination dest;
     CAmount nAmount;
     bool fSubtractFeeFromAmount;
+    // Optional raw output script. Used for outputs that do not have a
+    // CTxDestination representation, such as a PQ CT deposit script.
+    std::optional<CScript> scriptPubKey;
 };
 
 class WalletRescanReserver; //forward declarations for ScanForWalletTransactions/RescanFromTime

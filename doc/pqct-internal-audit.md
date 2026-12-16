@@ -42,35 +42,38 @@ The following behavior was checked and is covered by passing tests:
 - wallet v4 outputs are recognized as owned, notes are decrypted for balance
   and history, and `sendpqct` constructs a v4 transaction using wallet-owned
   v4 UTXOs;
+- a v1-v3 explicit output to a v4 script is accepted as a public deposit, a
+  v4 transaction spends it as `Commit(amount, 0)`, and the wallet deposit/
+  spend path reaches the mempool in the end-to-end test;
 - existing transparent, legacy-CT, blind, wallet, DB and ML-DSA tests were run
   as listed in [pqct-build-verification.md](pqct-build-verification.md).
 
 No direct implementation defect was found in the reviewed consensus gating,
 proof-serialization canonicality, or wallet key-record paths during this
-initial review, but a critical protocol bootstrap gap was identified below.
-This is not a cryptographic proof of safety.
+initial review; a protocol bootstrap gap was identified and a public deposit
+mitigation is now implemented, subject to internal review below. This is not a
+cryptographic proof of safety.
 
 ## Open findings
 
-**Critical — There is no v4 bootstrap/conversion path.** Version 4 requires at
-least one input, and every spent output must be a PQCT UTXO. Version 4 cannot
-be a coinbase, and v1/v2/v3 transactions reject PQCT commitment outputs and
-v4 scripts. Consequently, at activation there can be no first v4 UTXO, so no
-v4 transaction can ever be created. This must be solved before activation.
+**Bootstrap status — public deposit path implemented, internal review pending.**
+The previously identified gap (v4 could not create its first UTXO) is now
+addressed by an explicit public deposit rule:
 
-The project needs an explicit bootstrap rule. Candidate designs:
+- a v1/v2/v3 transaction may create an explicit output to a v4 PQ CT script
+  with a null nonce and an empty note; standardness permits this relay;
+- a v4 transaction may spend that explicit output as a public input. The
+  validator binds it with commitment `Commit(amount, 0)`; the STARK proof then
+  proves the value relationship to confidential outputs;
+- wallet `depositpqct` creates such deposits, wallet selection consumes them,
+  and `getpqctbalance`/`listpqctunspent` report them;
+- an end-to-end wallet test builds a deposit, spends it in v4, and commits the
+  result to the mempool at the regtest activation height.
 
-1. Add a shield/deposit path that lets a v4-family transaction consume
-   transparent or specially designated deposit outputs with public amounts and
-   create PQCT outputs. This requires extending the statement/validation and
-   script-authorization rules and is the recommended user-facing option.
-2. Allow a special v4 coinbase/bootstrap allocation. This raises issuance and
-   user-acquisition concerns and does not provide an on-chain conversion path
-   for existing holders.
-3. Defer activation until a bootstrap mechanism is designed, implemented and
-   internally reviewed.
-
-None of these is implemented in the current tree.
+The deposit amount is public and the policy exception allows explicit v4
+script outputs in older transaction versions. These rules require internal
+security review before sign-off; they are no longer an activation blocker in
+code.
 
 1. **High — The STARK zero-knowledge and soundness argument is not formally
    established.** The masking, quotient randomizer, FRI parameters, and

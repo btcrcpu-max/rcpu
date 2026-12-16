@@ -97,10 +97,11 @@ formal FRI low-degree soundness proof and must be reviewed.
 
 ## 5. Known limitations and open questions
 
-- **Bootstrap blocker:** v4 requires a PQCT input, v4 coinbase is forbidden,
-  and v1-v3 reject PQCT outputs, so no first v4 UTXO can exist at activation.
-  A shield/deposit or other reviewed conversion path must be designed,
-  implemented and reviewed before activation.
+- **Bootstrap path:** v1-v3 explicit outputs to a v4 script are public
+  deposits; v4 spends them as public inputs with commitment
+  `Commit(amount, 0)`. Wallet support and an end-to-end mempool test exist.
+  The deposit amount is public, and the standardness exception needs internal
+  review before sign-off.
 - No external independent audit of the Goldilocks/Poseidon2/STARK parameters,
   masking, FRI soundness, or zero-knowledge claim has been performed. The
   project gate is an internal audit; it must not be presented as independent
@@ -163,7 +164,8 @@ The current tree has:
   wallet key files, notes, addresses, and the builder;
 - 22 wallet tests passing, including v2 key generation/encryption, v1 record
   upgrade, encrypted DB reload, v4 receive note scanning/balance, v4
-  transaction construction, and end-to-end v4 mempool broadcast;
+  transaction construction, and an end-to-end public-deposit bootstrap spend
+  broadcast;
 - 2 wallet-load, 3 wallet-crypto, and 10 DB tests passing;
 - 10 ML-DSA PQ spend/activation tests passing (two existing test issues were
   corrected);
@@ -179,8 +181,8 @@ the baseline branch; those failures are not a clean gate for this review.
 - Internal review of the items in sections 2-6 must be completed and findings
   resolved. This is the project audit gate; a paid external audit is not
   required.
-- The bootstrap/conversion path must be implemented and reviewed; v4 cannot
-  be activated while no first v4 output can exist.
+- The public deposit bootstrap path must pass internal review, including the
+  standardness exception, public-amount semantics, and wallet selection.
 - The protocol must have a clean, reproducible full build and release-level
   test gate; pre-existing unrelated failures must be separated explicitly.
 - Mainnet/testnet activation heights are `40000`/`35000` (regtest `500`) as

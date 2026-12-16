@@ -129,19 +129,24 @@ loading/upgrade, master-key encryption, lock clearing, and DB reload) was
 built successfully. The full `wallet_tests` suite passed 22 cases, including
 new PQ CT generation/encryption, v1 record upgrade, encrypted DB reload,
 receive note scanning/balance, v4 transaction construction, and an end-to-end
-v4 mempool broadcast test.
-`walletload_tests` (2), `wallet_crypto_tests` (3), and `db_tests` (10) also
-passed. The full `make check` suite was not rerun; its pre-existing failures
-are recorded above.
+public-deposit spend broadcast test. `walletload_tests` (2),
+`wallet_crypto_tests` (3), and `db_tests` (10) also passed. The full `make
+check` suite was not rerun; its pre-existing failures are recorded above.
 
 Wallet logs:
 
 - `build-msys2/build-wallet-v4b.log` - wallet integration build
 - `build-msys2/build-wallet-send3.log` - send/balance RPC build
-- `build-msys2/src/wallet-tests-broadcast-all.log` - 22 wallet tests
+- `build-msys2/build-pqct-deposit.log` - deposit bootstrap build
+- `build-msys2/src/wallet-tests-deposit-all.log` - 22 wallet tests
 - `build-msys2/src/wallet-load.log` - 2 wallet-load tests
 - `build-msys2/src/wallet-crypto.log` - 3 wallet-crypto tests
 - `build-msys2/src/wallet-db.log` - 10 DB tests
+
+After the public-deposit bootstrap change, the PQ CT suites (`pqct-v9-deposit.log`)
+passed 73 cases, the affected legacy suites (`regress-v9-deposit.log`) passed
+90 cases, and the ML-DSA suites (`pq-mldsa-v9-deposit.log`) passed 10 cases.
+The full `wallet_tests` suite (`wallet-tests-deposit-all.log`) passed 22 cases.
 
 ## Follow-up: PQCTSTK3 proof compression
 

@@ -809,7 +809,11 @@ CAmount GetPqctBalance(const CWallet& wallet)
         if (wallet.IsTxImmatureCoinBase(wtx)) continue;
         for (unsigned int i = 0; i < wtx.tx->vout.size(); ++i) {
             const CTxOut& txout = wtx.tx->vout[i];
-            if (!txout.nValue.IsPqctCommitment()) continue;
+            const bool is_confidential = txout.nValue.IsPqctCommitment();
+            const bool is_deposit = txout.nValue.IsExplicit() &&
+                txout.vchRangeproof.empty() && txout.nNonce.IsNull() &&
+                wallet.IsPQCTScript(txout.scriptPubKey);
+            if (!is_confidential && !is_deposit) continue;
             if (!wallet.IsMine(txout)) continue;
             if (wallet.IsSpent(COutPoint(wtx.GetHash(), i))) continue;
             const CTOutputInfo info = GetCTOutputInfo(wallet, wtx, i);

@@ -191,6 +191,22 @@ bool IsStandardTx(const CTransaction& tx, const std::optional<unsigned>& max_dat
             // the exemption to the confidential transaction version.
             continue;
         }
+        if (tx.nVersion != PQCT_VERSION && txout.nValue.IsExplicit() &&
+            txout.vchRangeproof.empty() && txout.nNonce.IsNull()) {
+            // RCPU PQ CT bootstrap: an explicit v1-v3 output to a v4 PQ CT
+            // script is a public deposit. Version 4 can spend it as a public
+            // input and create confidential outputs; allow relay for it.
+            pqct::PqctAddress deposit_address;
+            if (pqct::ParsePqctScriptPubKey(txout.scriptPubKey.data(),
+                                            txout.scriptPubKey.size(),
+                                            deposit_address)) {
+                if (IsDust(txout, dust_relay_fee)) {
+                    reason = "dust";
+                    return false;
+                }
+                continue;
+            }
+        }
         if (!::IsStandard(txout.scriptPubKey, max_datacarrier_bytes, whichType)) {
             reason = "scriptpubkey";
             return false;

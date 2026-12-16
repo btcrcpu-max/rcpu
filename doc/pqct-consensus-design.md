@@ -195,11 +195,23 @@ transaction and must not bypass the existing per-peer budget.
   before its fee can contribute to the block reward.
 - v4 cannot be a coinbase and cannot be used as a transparent/legacy input.
 
-**Bootstrap requirement:** because v4 requires a PQCT input, cannot be a
-coinbase, and v1-v3 reject PQCT outputs, no first v4 output can exist at
-activation. A shield/deposit conversion path (or another explicitly reviewed
-bootstrap rule) must be designed and implemented before activation; otherwise
-the v4 family is unusable. This is currently an open internal-audit blocker.
+**Bootstrap — public deposits:** v4 alone cannot create its first output
+because it requires a PQCT input, cannot be a coinbase, and v1-v3 reject PQCT
+commitment outputs. The implemented rule is:
+
+- A v1/v2/v3 transaction may create an explicit output to a v4 PQ CT script
+  with a null nonce and an empty note. The output amount is public. Standardness
+  allows this explicit v4-script output so it can be relayed.
+- A v4 transaction may spend such an explicit output as a public input. The
+  validator sets that input's commitment to `Commit(amount, 0)`, and the STARK
+  proof binds it to the confidential outputs.
+- The deposit can be created by a normal transparent transaction; the wallet's
+  `depositpqct`, `getpqctbalance`, `listpqctunspent`, and `sendpqct` support the
+  full path. The first conversion reveals its amount; later v4 outputs remain
+  confidential.
+
+This removes the bootstrap blocker, but the public deposit rule still requires
+internal review before activation.
 
 ## 6. Activation
 

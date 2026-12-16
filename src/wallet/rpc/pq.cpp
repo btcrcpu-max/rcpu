@@ -3,11 +3,14 @@
 
 #include <chainparams.h>
 #include <core_io.h>
+#include <pqct/address.h>
 #include <rpc/util.h>
 #include <univalue.h>
 #include <util/chaintype.h>
+#include <wallet/coincontrol.h>
 #include <wallet/receive.h>
 #include <wallet/rpc/util.h>
+#include <wallet/spend.h>
 #include <wallet/wallet.h>
 
 namespace wallet {
@@ -133,7 +136,11 @@ RPCHelpMan listpqctunspent()
                 if (confirmations < 0) continue;
                 for (uint32_t i = 0; i < wtx.tx->vout.size(); ++i) {
                     const CTxOut& output = wtx.tx->vout[i];
-                    if (!output.nValue.IsPqctCommitment()) continue;
+                    const bool is_confidential = output.nValue.IsPqctCommitment();
+                    const bool is_deposit = output.nValue.IsExplicit() &&
+                        output.vchRangeproof.empty() && output.nNonce.IsNull() &&
+                        wallet->IsPQCTScript(output.scriptPubKey);
+                    if (!is_confidential && !is_deposit) continue;
                     if (!(wallet->IsMine(output) & ISMINE_SPENDABLE)) continue;
                     const COutPoint outpoint(Txid::FromUint256(entry.first), i);
                     if (wallet->IsSpent(outpoint) || wallet->IsLockedCoin(outpoint)) continue;
@@ -150,6 +157,56 @@ RPCHelpMan listpqctunspent()
                 }
             }
             return result;
+        },
+    };
+}
+
+RPCHelpMan depositpqct()
+{
+    return RPCHelpMan{
+        "depositpqct",
+        "Converts transparent wallet funds into an explicit public deposit output for a PQ CT v4 address. A later v4 transaction can consume the deposit as a public input and create confidential outputs.\n",
+        {
+            {"amount", RPCArg::Type::AMOUNT, RPCArg::Optional::NO, "The public deposit amount."},
+            {"address", RPCArg::Type::STR, RPCArg::Default{""}, "The destination PQ CT address; defaults to this wallet's address."},
+        },
+        RPCResult{RPCResult::Type::STR_HEX, "txid", "The transaction id"},
+        RPCExamples{HelpExampleCli("depositpqct", "1.0") + HelpExampleRpc("depositpqct", "1.0")},
+        [&](const RPCHelpMan& self, const JSONRPCRequest& request) -> UniValue {
+            const std::shared_ptr<CWallet> wallet = GetWalletForJSONRPCRequest(request);
+            if (!wallet) return UniValue::VNULL;
+            const CAmount amount = AmountFromValue(request.params[0]);
+            if (amount <= 0) {
+                throw JSONRPCError(RPC_INVALID_PARAMETER, "Deposit amount must be positive");
+            }
+
+            std::string address;
+            if (request.params.size() > 1 && !request.params[1].isNull()) {
+                address = request.params[1].get_str();
+            } else {
+                address = wallet->GetPQCTAddress();
+            }
+            pqct::PqctAddress pqct_address;
+            if (!pqct::DecodePqctAddressString(address, pqct_address)) {
+                throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, "Invalid PQ CT address");
+            }
+            const std::vector<unsigned char> script_bytes =
+                pqct::SerializePqctScriptPubKey(pqct_address);
+            const CScript script(script_bytes.begin(), script_bytes.end());
+
+            LOCK(wallet->cs_wallet);
+            CCoinControl coin_control;
+            const CRecipient recipient{CNoDestination{}, amount, false, script};
+            auto created = CreateTransaction(*wallet, {recipient}, std::nullopt,
+                                             coin_control, /*sign=*/true);
+            if (!created) {
+                throw JSONRPCError(RPC_WALLET_ERROR, util::ErrorString(created).original);
+            }
+            if (auto error = wallet->CommitTransaction(created->tx, {}, {}); error) {
+                throw JSONRPCError(RPC_WALLET_ERROR,
+                                   "Broadcast failed: " + error->original);
+            }
+            return created->tx->GetHash().ToString();
         },
     };
 }

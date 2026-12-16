@@ -202,7 +202,22 @@ bool ValidatePqctCTransaction(const CTransaction& tx,
     for (size_t i = 0; i < spent_outputs.size(); ++i) {
         PqctSpentOutput converted;
         converted.outpoint = inner.inputs[i].outpoint;
-        if (!ReadCommitment(spent_outputs[i].nValue, converted.commitment, error)) {
+        if (spent_outputs[i].nValue.IsExplicit()) {
+            // Public deposit output: a v1-v3 transaction may create an explicit
+            // output to a v4 PQ CT script. The v4 proof consumes it as a public
+            // input with zero blinding; value is bound to the explicit amount.
+            if (!spent_outputs[i].vchRangeproof.empty()) {
+                return SetError(error, "public PQ CT deposit carries a note");
+            }
+            const CAmount amount = spent_outputs[i].nValue.GetAmount();
+            if (amount <= 0 ||
+                static_cast<uint64_t>(amount) >= PQCT_MAX_AMOUNT) {
+                return SetError(error, "public PQ CT deposit amount is out of range");
+            }
+            converted.commitment = CommitAmount(
+                Goldilocks::FromU64(static_cast<uint64_t>(amount)),
+                Goldilocks::FromU64(0));
+        } else if (!ReadCommitment(spent_outputs[i].nValue, converted.commitment, error)) {
             return false;
         }
         if (!spent_outputs[i].nNonce.IsNull()) {

@@ -15,8 +15,9 @@ activation heights, coinbase fees, UTXO insertion, mempool policy, script-skip
 and P2P proof budgeting. The RCPU wallet database now stores the ML-DSA spend
 key record v2 with a wallet-custodied ML-KEM note key and PQ CT v2 address,
 with v1-record loading/upgrade and wallet-master-key encryption. Wallet receive
-note scanning/balance, `getpqctbalance`, `listpqctunspent`, and a `sendpqct`
-build/sign/broadcast path are now implemented; functional network tests,
+note scanning/balance, `getpqctbalance`, `listpqctunspent`, a public
+`depositpqct` bootstrap path, and a `sendpqct` build/sign/broadcast path are
+now implemented; functional network tests,
 backup/restore, HD derivation, and compact address/key-directory work are still
 pending. The proof, wallet
 formats, and parameter set remain unaudited and no production privacy is
@@ -587,7 +588,9 @@ downgrade after the note key has been written.
 Wallet receive scanning and balance are implemented through the normal wallet
 transaction path (`getpqctbalance`, `listpqctunspent`, and wallet credit/history
 decryption), and `sendpqct` builds, proves, signs and broadcasts v4
-transactions using wallet-owned v4 UTXOs. Still missing: functional send/receive network tests,
+transactions using wallet-owned v4 UTXOs. `depositpqct` creates the public
+bootstrap deposit; `sendpqct` can spend both confidential v4 outputs and those
+public deposit inputs. Still missing: functional send/receive network tests,
 wallet backup/restore workflow, HD derivation, address/key discovery, compact
 production address encoding, scanning performance, the nonce lifecycle, and an
 internal security review of the note and address formats. The note encryption is bound to the output commitment, not directly to
@@ -600,10 +603,11 @@ production-audited; PQ CT remains a prototype.
 - Activate as a new optional transaction family at the existing PQ/CT-sunset
   heights: mainnet 40000, testnet 35000, regtest 500. This is a coordinated
   hard fork; all nodes must upgrade for those heights.
-- Before activation, add a bootstrap/conversion path (for example a
-  shield/deposit operation) so that a first v4 output can exist. The current v4
-  family cannot self-bootstrap: it requires a v4 input, forbids v4 coinbase,
-  and v1-v3 reject PQCT outputs.
+- Bootstrap is via a public deposit: a v1/v2/v3 transaction may create an
+  explicit output to a v4 PQ CT script (null nonce, empty note); v4 spends it
+  as a public input with commitment `Commit(amount, 0)`. `depositpqct` creates
+  the deposit, and `sendpqct` consumes it. The deposit amount is public; this
+  rule and its standardness exception still need internal review.
 - Reject old `CT_VERSION == 3` outputs from the PQ CT pool and reject PQ CT
   outputs from the legacy CT pool.
 - Start on regtest with deterministic vectors, then testnet, then mainnet.
@@ -706,8 +710,6 @@ masked, candidate zero-knowledge STARK proof over the draft AIR:
 
 Not yet implemented:
 
-- a bootstrap/conversion path to create the first v4 UTXO (required before
-  activation; v4 cannot be coinbase and v1-v3 reject PQCT outputs);
 - formal zero-knowledge analysis and internal audit of the masking
   construction;
 - production parameter selection, proof-size reduction/aggregation, and
@@ -721,15 +723,15 @@ Not yet implemented:
   audit is the acceptance gate).
 
 Version 4 is now on RCPU's active consensus and mempool path, gated by
-`nPQCTActivationHeight`; the wallet database is still isolated. The current
-tree passes 73 PQ CT test cases, including full proof generation/verification,
-wallet key-file encryption, field-level CTransaction v4 conversion/validation,
-consensus `CheckTransaction`/`CheckTxInputs` integration, and v4 UTXO
-insertion. The affected legacy transaction, CT, coinbase and blind suites pass
-90 test cases; `wallet_tests` passes 22 cases including v2-record encryption,
-DB reload, receive note scanning, v4 transaction construction, and an
-end-to-end v4 mempool broadcast; the ML-DSA PQ spend/activation suites pass 10
-cases. A full
+`nPQCTActivationHeight`, and the wallet database/scan/send/deposit path is
+integrated. The current tree passes 73 PQ CT test cases, including full proof
+generation/verification, wallet key-file encryption, field-level CTransaction
+v4 conversion/validation, consensus `CheckTransaction`/`CheckTxInputs`
+integration, and v4 UTXO insertion. The affected legacy transaction, CT,
+coinbase and blind suites pass 90 test cases; `wallet_tests` passes 22 cases
+including v2-record encryption, DB reload, receive note scanning, v4
+transaction construction, and an end-to-end public-deposit bootstrap spend
+broadcast; the ML-DSA PQ spend/activation suites pass 10 cases. A full
 MSYS2/MinGW RCPU build succeeded; the full `make check`
 suite has pre-existing failures also present on `origin/main` (see
 `doc/pqct-build-verification.md`), and was not used as a clean gate for this

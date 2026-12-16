@@ -26,6 +26,7 @@ extern "C" {
 #include <consensus/tx_check.h>
 #include <consensus/validation.h>
 #include <interfaces/chain.h>
+#include <policy/policy.h>
 #include <key_io.h>
 #include <node/blockstorage.h>
 #include <policy/policy.h>
@@ -1289,37 +1290,29 @@ BOOST_FIXTURE_TEST_CASE(pqct_wallet_send_broadcasts_to_mempool, TestChain100Setu
 
     const CScript pqct_script = wallet->GetPQCTScript();
     BOOST_REQUIRE(!pqct_script.empty());
-    std::vector<unsigned char> note_pubkey;
-    BOOST_REQUIRE(wallet->GetPQCTNotePublicKey(note_pubkey));
 
-    using pqct::CommitAmount;
-    using pqct::Goldilocks;
-    const pqct::Commitment commitment = CommitAmount(
-        Goldilocks::FromU64(2000000), Goldilocks::FromU64(77));
-    pqct::PqctNote note;
-    note.amount = Goldilocks::FromU64(2000000);
-    note.blinding = Goldilocks::FromU64(77);
-    const std::vector<unsigned char> nonce(12, 0x42);
-    std::vector<unsigned char> ciphertext;
-    BOOST_REQUIRE(pqct::EncryptPqctNote(
-        Span<const unsigned char>{note_pubkey.data(), note_pubkey.size()},
-        commitment, note,
-        Span<const unsigned char>{nonce.data(), nonce.size()},
-        ciphertext));
-
+    // Bootstrap path: a v1-v3 transaction creates an explicit public deposit
+    // output to the v4 PQ CT script. Version 4 consumes it as a public input.
     CMutableTransaction fund;
-    fund.nVersion = PQCT_VERSION;
+    fund.nVersion = 2;
     CTxOut output;
-    const auto commitment_bytes = commitment.Serialize();
-    BOOST_REQUIRE(output.nValue.SetToPqctCommitment(
-        commitment_bytes.data(), commitment_bytes.size()));
+    output.nValue.SetToAmount(2000000);
     output.nNonce.SetNull();
-    output.vchRangeproof = ciphertext;
     output.scriptPubKey = pqct_script;
     fund.vout.push_back(output);
 
+    {
+        std::string reason;
+        BOOST_CHECK(IsStandardTx(CTransaction(fund), std::nullopt, false,
+                                 CFeeRate(0), reason));
+    }
+
     CTransactionRef fund_ref = MakeTransactionRef(fund);
     BOOST_REQUIRE(wallet->AddToWallet(fund_ref, TxStateInMempool{}) != nullptr);
+    {
+        LOCK(wallet->cs_wallet);
+        BOOST_CHECK_EQUAL(GetPqctBalance(*wallet), 2000000);
+    }
     {
         LOCK(::cs_main);
         AddCoins(m_node.chainman->ActiveChainstate().CoinsTip(), *fund_ref, 499);

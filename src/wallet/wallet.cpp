@@ -1198,30 +1198,45 @@ bool CWallet::CreatePqctTransaction(const std::string& recipient,
     std::vector<Candidate> candidates;
     for (const auto& entry : mapWallet) {
         const CWalletTx& wtx = entry.second;
-        if (wtx.tx->nVersion != PQCT_VERSION) continue;
         if (GetTxDepthInMainChain(wtx) < 0) continue;
 
         for (uint32_t i = 0; i < wtx.tx->vout.size(); ++i) {
             const CTxOut& output = wtx.tx->vout[i];
-            if (!output.nValue.IsPqctCommitment()) continue;
+            const bool is_confidential = output.nValue.IsPqctCommitment();
+            const bool is_deposit = !is_confidential &&
+                output.nValue.IsExplicit() && output.vchRangeproof.empty() &&
+                output.nNonce.IsNull() && IsPQCTScript(output.scriptPubKey);
+            if (!is_confidential && !is_deposit) continue;
             if ((IsMine(output) & ISMINE_SPENDABLE) == 0) continue;
 
             const COutPoint outpoint(Txid::FromUint256(entry.first), i);
             if (IsSpent(outpoint) || IsLockedCoin(outpoint)) continue;
 
             CAmount input_amount = 0;
-            uint256 blind;
-            if (!UnblindConfidentialOutput(*this, output, input_amount, blind)) continue;
+            pqct::Commitment commitment;
+            pqct::Goldilocks blinding = pqct::Goldilocks::FromU64(0);
+            if (is_confidential) {
+                uint256 blind;
+                if (!UnblindConfidentialOutput(*this, output, input_amount, blind)) continue;
+                unsigned char commitment_bytes[32] = {};
+                if (!output.nValue.GetPqctCommitment(commitment_bytes) ||
+                    !pqct::Commitment::Deserialize(
+                        commitment_bytes, sizeof(commitment_bytes), commitment)) {
+                    continue;
+                }
+                uint64_t blind_value = 0;
+                for (size_t j = 0; j < 8; ++j) {
+                    blind_value |= static_cast<uint64_t>(blind.begin()[j]) << (8 * j);
+                }
+                blinding = pqct::Goldilocks::FromU64(blind_value);
+            } else {
+                input_amount = output.nValue.GetAmount();
+                commitment = pqct::CommitAmount(
+                    pqct::Goldilocks::FromU64(static_cast<uint64_t>(input_amount)),
+                    pqct::Goldilocks::FromU64(0));
+            }
             if (input_amount <= 0 ||
                 static_cast<uint64_t>(input_amount) >= pqct::PQCT_MAX_AMOUNT) {
-                continue;
-            }
-
-            unsigned char commitment_bytes[32] = {};
-            pqct::Commitment commitment;
-            if (!output.nValue.GetPqctCommitment(commitment_bytes) ||
-                !pqct::Commitment::Deserialize(
-                    commitment_bytes, sizeof(commitment_bytes), commitment)) {
                 continue;
             }
 
@@ -1235,11 +1250,7 @@ bool CWallet::CreatePqctTransaction(const std::string& recipient,
                 output.scriptPubKey.begin(), output.scriptPubKey.end());
             candidate.input.amount = pqct::Goldilocks::FromU64(
                 static_cast<uint64_t>(input_amount));
-            uint64_t blind_value = 0;
-            for (size_t j = 0; j < 8; ++j) {
-                blind_value |= static_cast<uint64_t>(blind.begin()[j]) << (8 * j);
-            }
-            candidate.input.blinding = pqct::Goldilocks::FromU64(blind_value);
+            candidate.input.blinding = blinding;
             candidate.input.public_key = spend_public_key;
             candidate.input.secret_key = spend_secret_key;
             candidate.amount = input_amount;

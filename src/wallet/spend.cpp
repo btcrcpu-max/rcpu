@@ -456,7 +456,9 @@ CoinsResult AvailableCoins(const CWallet& wallet,
             if (params.skip_confidential && !output.nValue.IsExplicit()) {
                 continue;
             }
-            if (params.skip_pqct && output.nValue.IsPqctCommitment()) {
+            if (params.skip_pqct &&
+                (output.nValue.IsPqctCommitment() ||
+                 (output.nValue.IsExplicit() && wallet.IsPQCTScript(output.scriptPubKey)))) {
                 continue;
             }
 
@@ -1340,7 +1342,9 @@ CHECK_NONFATAL(IsValidDestination(dest) != scriptChange.empty());
     // vouts to the payees
     for (const auto& recipient : vecSend)
     {
-CTxOut txout(recipient.nAmount, GetScriptForDestination(recipient.dest));
+        CTxOut txout(recipient.nAmount,
+                     recipient.scriptPubKey ? *recipient.scriptPubKey
+                                            : GetScriptForDestination(recipient.dest));
 
         // Include the fee cost for outputs.
         {
