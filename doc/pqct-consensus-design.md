@@ -269,7 +269,7 @@ accepted these as residual prototype limitations.
 ## 8. Proof compression and internal audit
 
 Proof size and audit are follow-on work, not prerequisites for fixing this
-consensus format. The current PQCTSTK3 proof is 320,916 bytes (down from
+consensus format. The current PQCTSTK4 proof is 314,012 bytes (down from
 381,768 bytes in PQCTSTK2); the version-4 wire format and standardness limit
 are designed so the proof can be replaced without changing transaction
 semantics. The project's internal audit reviewed:
@@ -306,5 +306,5 @@ are in [pqct-internal-audit.md](pqct-internal-audit.md).
 5. wallet DB integration and transaction path (key storage/encryption, note
    scan/balance, deposit, send and backup/restore landed; HD/compact address
    work remains);
-6. proof compression and audit preparation (PQCTSTK3 hash-table compression
+6. proof compression and audit preparation (PQCTSTK4 hash-table compression
    landed; internal audit completed with accepted residual risks).

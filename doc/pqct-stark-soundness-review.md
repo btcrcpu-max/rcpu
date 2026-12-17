@@ -30,10 +30,13 @@ Reviewed:
 
 The STARK binds `proof.fri.roots[0]` to `proof.l_root` and requires the exact
 trace length, domain size, degree bound and query count. The FRI transcript
-absorbs every layer root and the final value; query indices are derived from
-that transcript. Each FRI query opens both `x` and `-x` at every layer, checks
-both Merkle paths, checks the folding challenge chain, and compares the final
-folded value with `proof.final_value`.
+absorbs every layer root, the final-layer commitment root, and the final
+value; query indices are derived from that transcript. The terminal layer is
+committed and every value is checked against `proof.final_value`, so the
+old "32 terminal positions with only 26 queried" gap is closed. Each FRI query
+opens both `x` and `-x` at every layer, checks both Merkle paths, checks the
+folding challenge chain, and compares the final folded value with
+`proof.final_value`.
 
 ## Code review observations
 
@@ -51,7 +54,7 @@ folded value with `proof.final_value`.
   non-zero assumption.
 - The verifier does not establish zero-knowledge by itself; the masking and the
   fresh randomness seed are part of the argument.
-- `PQCTSTK3` serialization canonicality and duplicates are separate review
+- `PQCTSTK4` serialization canonicality and duplicates are separate review
   items and are covered by the existing proof-serialization tests.
 
 No direct implementation defect was found in the reviewed FRI/STARK verification
@@ -61,24 +64,27 @@ zero-knowledge.
 ## Soundness argument under the point-check heuristic
 
 The current design is a FRI-based STARK with rate `1/32` and 26 queries. Under
-the heuristic used by the implementation:
+the conditional query heuristic used by the implementation:
 
 ```
 per-query failure probability ~= rate = 2^-5
 26-query failure probability ~= (2^-5)^26 = 2^-130
 ```
 
-The field-size term is on the order of `2^-64` (the field has about 64 bits),
-and the query sampling is over a power-of-two domain, so those terms are
-negligible compared with `2^-130` at this scale. The code now contains
-compile-time parameter fences that keep the rate at 1/32, retain at least the
-26-query/130-bit heuristic budget, and keep the mask degree above the number of
-opened trace rows per query.
+However, that is only a conditional term. Constraint batching uses 318 weights
+from a single Goldilocks transcript squeeze; Goldilocks has about 64 bits, so
+the algebraic batching term alone is bounded by about `2^-64` regardless of the
+query count. The current accepted security target is therefore approximately
+64 bits, not 128 bits. The earlier "about 130 bits" description was an
+overstatement.
 
-This is still a heuristic, not a formal FRI low-degree soundness proof. A formal
-review must account for the folding-layer soundness terms, the exact distance
-parameter, the composition of constraint checks with the quotient/linear
-combination, and the fact that the verifier opens two trace rows per query.
+With the terminal layer now committed and checked constant, the FRI terminal
+position gap is removed. The remaining FRI argument is still based on the
+point-check heuristic/Johnson-style estimates and has not been established by
+a formal low-degree soundness proof. A formal review must account for the
+folding-layer soundness terms, the exact distance parameter, the composition of
+constraint checks with the quotient/linear combination, and the fact that the
+verifier opens two trace rows per query.
 
 ## Zero-knowledge observations
 
@@ -104,14 +110,14 @@ formally analysed.
 
 1. The high finding "STARK zero-knowledge and soundness argument not formally
    established" remains open.
-2. An internal acceptance could be based on the `~2^-130` point-check heuristic,
-   but it must be recorded explicitly as a risk acceptance rather than as a
-   formal proof.
+2. The accepted target is approximately 64-bit security, capped by the
+   Goldilocks field and the single batching/lincomb challenge. This is a risk
+   acceptance, not a formal proof, and not a 128-bit claim.
 3. If a higher assurance target is required, options are to increase the query
    count (for a larger heuristic margin at the cost of proof size), reduce the
    rate, or obtain a formal/external FRI analysis. A full replacement with a
    previously reviewed FRI/STARK implementation would be a larger change.
-4. The current `PQCTSTK3` proof is 320,916 bytes; changing query counts or the
+4. The current `PQCTSTK4` proof is 314,012 bytes; changing query counts or the
    rate directly increases that size and must be evaluated together with the
    proof-size/DoS finding.
 5. Seed lifecycle remains an operational requirement: every proof must use a
@@ -121,12 +127,19 @@ This review closes no high finding by itself. It provides the internal evidence
 needed for an explicit accept/reject decision on the remaining soundness and
 zero-knowledge risk.
 
-Project decision (2026-12-16): the project owner accepted the current ~130-bit
-point-check heuristic and the absence of a formal FRI soundness/ZK proof as an
-internal residual risk. This acceptance is not a formal proof or an independent
-audit and does not cover the remaining open audit findings.
+Project decision (2026-12-16): the project owner accepted the current
+approximately 64-bit security target and the absence of a formal FRI
+soundness/ZK proof as an internal residual risk. This acceptance is not a
+formal proof or an independent audit and does not cover the remaining open
+audit findings.
 
 v2.0.5 follow-up (2026-12-16): exact-value static assertions now pin the
 extension factor, FRI degree factor, query count, minimum trace length and mask
 degree. A retune must update those assertions and this review deliberately; the
 formal FRI soundness/ZK proof (H-2) remains open.
+
+v2.0.7 follow-up (2026-12-17): the FRI terminal layer is now committed in
+`FriProof` and every terminal value is checked constant. The proof serialization
+is `PQCTSTK4` (314,012 bytes in the current test fixture). H-2 remains open as
+a formal soundness/ZK analysis gap; the accepted security target is
+approximately 64 bits.

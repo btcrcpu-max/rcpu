@@ -43,11 +43,17 @@ v2.0.6 follow-up (2026-12-16): oversized v4 orphan slots are now capped at one
 per peer as well as four globally, and `orphanage_tests` is part of the CI and
 release-gate suite lists. H-1/H-2 remain open.
 
+v2.0.7 follow-up (2026-12-17): the FRI terminal layer is committed in the proof
+and all terminal values are checked constant (`PQCTSTK4`); the old 26-of-32
+terminal-position gap is closed. The accepted security target is explicitly
+about 64-bit, capped by the single Goldilocks batching challenge. H-1 and the
+formal H-2 soundness/ZK proof remain open.
+
 ## Artifacts reviewed
 
 - `src/pqct/` proof system, commitment, transaction, address, note and wallet
   key modules;
-- `src/pqct/stark_serialize.{h,cpp}` (`PQCTSTK3`);
+- `src/pqct/stark_serialize.{h,cpp}` (`PQCTSTK4`);
 - `src/primitives/confidential.h`, `src/primitives/transaction.{h,cpp}`;
 - `src/consensus/tx_check.cpp`, `src/consensus/tx_verify.{h,cpp}`;
 - `src/coins.cpp`, `src/policy/policy.{h,cpp}`, `src/validation.cpp`,
@@ -69,7 +75,7 @@ The following behavior was checked and is covered by passing tests:
   witness checks; the P2P proof budget includes the v4 proof bytes;
 - legacy CT/transparent paths reject PQCT commitments, and v4 spends cannot
   fall through to legacy accounting;
-- `PQCTSTK3` rejects duplicate, out-of-order and unused hash-table entries;
+- `PQCTSTK4` rejects duplicate, out-of-order and unused hash-table entries;
 - wallet v1 records load, v2 adds the ML-KEM note key and PQCT address,
   secrets are encrypted with the wallet master key, cleared on lock, restored
   on unlock, and survive encrypted DB reload;
@@ -114,18 +120,18 @@ bootstrap blocker is closed in code, subject to the residual-risk scope above.
    quotient randomizer, FRI parameters, and security level remain candidate
    choices. The internal review in
    [pqct-stark-soundness-review.md](pqct-stark-soundness-review.md) found no
-   direct implementation defect and documents the current ~130-bit point-check
+   direct implementation defect and documents the current ~64-bit point-check
    heuristic, the 1/32 rate, 26 queries, fresh-seed requirement and parameter
    fences. A formal FRI low-degree soundness proof and a formal ZK argument are
    still absent. The project owner explicitly accepted this as an internal
    residual risk on 2026-12-16; this is not a formal proof or an independent
    audit, and the acceptance does not cover the other open findings.
 2. **High — Proof size and verification economics are not production-ready
-   (accepted internal residual risk, 2026-12-16).** The current `PQCTSTK3`
-   proof is 320,916 bytes. The internal review in
+   (accepted internal residual risk, 2026-12-16).** The current `PQCTSTK4`
+   proof is 314,012 bytes. The internal review in
    [pqct-proof-size-dos-review.md](pqct-proof-size-dos-review.md) found and
    fixed a P2P proof-budget defect that rejected every full v4 proof (the
-   256 KiB burst was below the 320,916-byte proof; the burst is now
+   256 KiB burst was below the 314,012-byte proof; the burst is now
    `MAX_PQCT_PROOF_BYTES`). Standardness, block weight, mempool policy, orphan
    handling, verification cost and fee economics remain prototype choices;
    proof aggregation is not implemented. The project owner explicitly accepted
@@ -156,7 +162,7 @@ bootstrap blocker is closed in code, subject to the residual-risk scope above.
 7. **Low — Existing ML-DSA test bugs (fixed).** The KAT signed-message split
    and the pre-activation block-height assertion were corrected; the ML-DSA
    PQ spend/activation suite now passes 10 cases.
-8. **Low — Proof hash-table canonicality (covered).** The `PQCTSTK3` decoder
+8. **Low — Proof hash-table canonicality (covered).** The `PQCTSTK4` decoder
    rejects duplicate, out-of-order, and unused table entries; tests exercise
    these cases.
 
@@ -164,7 +170,7 @@ bootstrap blocker is closed in code, subject to the residual-risk scope above.
 
 Internally signed off on 2026-12-16 against the internal audit gate. The
 project owner explicitly accepted the High and Medium residual risks recorded
-above, including the STARK/FRI formal-proof gap, the current 320,916-byte
+above, including the STARK/FRI formal-proof gap, the current 314,012-byte
 proof and economic/DoS review gap, the remaining wallet feature gaps, the
 forward-only v2 wallet record, the pre-existing `make check` baseline, and the
 activation release-readiness work. The bootstrap/conversion gap is closed in

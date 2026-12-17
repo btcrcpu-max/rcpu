@@ -282,3 +282,16 @@ and adds `orphanage_tests` to the CI and release consensus-gate suite lists.
 `orphanage_tests`, `pq_keyfile_tests` and the PQCT suites passed 78 cases
 (`build-msys2/src/pqct-v206.log`). The full MSYS2 build succeeded
 (`build-msys2/build-v206.log`). H-1/H-2 remain open.
+
+## Follow-up: v2.0.7 FRI terminal-layer commitment
+
+v2.0.7 commits the FRI terminal layer, verifies that every terminal value is
+constant, and moves the proof serialization to `PQCTSTK4`. The current test
+fixture proof is 314,012 bytes.
+
+The FRI/STARK tests passed 17 cases (including the final-layer and terminal-root
+tamper checks), the full PQCT/orphanage/keyfile suite passed 78 cases
+(`build-msys2/src/pqct-v207-final.log`), and `tx_verify_tests`/
+`txvalidation_tests`/`validation_tests` passed 26 cases
+(`build-msys2/src/tx-validation-v207.log`). The MSYS2 build succeeded
+(`build-msys2/build-v207d.log`). H-1 and the formal H-2 proof remain open.

@@ -8,7 +8,7 @@ and fixed, and the remaining residual risk.
 
 Reviewed:
 
-- `src/pqct/stark_serialize.cpp` - `PQCTSTK3` size and canonical encoding;
+- `src/pqct/stark_serialize.cpp` - `PQCTSTK4` size and canonical encoding;
 - `src/policy/policy.{h,cpp}` - v4 standardness and weight limit;
 - `src/net_processing.cpp` - peer proof budget and v4 proof charging;
 - `src/validation.cpp`, `src/txmempool.cpp`, `src/txorphanage.cpp` - relay,
@@ -19,7 +19,7 @@ Reviewed:
 
 | Item | Value |
 |---|---:|
-| `PQCTSTK3` proof (current test instance) | 320,916 bytes |
+| `PQCTSTK4` proof (current test instance) | 314,012 bytes |
 | Protocol proof limit | 1,000,000 bytes |
 | v4 standard transaction weight | 3,000,000 |
 | Ordinary standard transaction weight | 400,000 |
@@ -27,7 +27,7 @@ Reviewed:
 | P2P proof-budget burst | 1,000,000 bytes (changed in this review) |
 | P2P proof-budget refill | 32 KiB/s |
 
-The v4 proof is non-witness data, so 320,916 proof bytes alone contribute
+The v4 proof is non-witness data, so 314,012 proof bytes alone contribute
 1,283,664 weight. The additional inputs, outputs, notes and signatures put a
 normal one-input/two-output v4 transaction above the ordinary 400,000-weight
 standard limit; v4 therefore uses its own 3,000,000-weight standardness limit.
@@ -38,7 +38,7 @@ standard limit; v4 therefore uses its own 3,000,000-weight standardness limit.
 
 `CTProofBytes()` charged a v4 transaction's entire `vchPqctProof` against the
 per-peer `CT_PROOF_BUDGET_MAX`. That budget was 256 KiB (262,144 bytes), smaller
-than the current 320,916-byte proof and much smaller than the protocol maximum.
+than the current 314,012-byte proof and much smaller than the protocol maximum.
 A peer receiving a normal v4 transaction could therefore have it dropped before
 mempool validation because the burst allowance could never hold a whole proof.
 
@@ -49,7 +49,7 @@ the current proof to stay within the protocol limit.
 
 ### Remaining proof-size/DoS concerns
 
-- The proof remains 320,916 bytes; there is no aggregation, batching or recursive
+- The proof remains 314,012 bytes; there is no aggregation, batching or recursive
   composition. A single v4 transaction can consume a large fraction of a block
   and of peer validation work.
 - The 3,000,000-weight v4 standardness limit is a prototype policy choice, not a
@@ -68,7 +68,7 @@ the current proof to stay within the protocol limit.
 
 ## Economic note
 
-At 1 sat/vB, a 320,916-byte proof plus overhead is roughly a 350,000-vbyte
+At 1 sat/vB, a 314,012-byte proof plus overhead is roughly a 350,000-vbyte
 transaction, so a relayed v4 transaction needs a substantial absolute fee even
 at the minimum feerate. That is a cost, not a security bound: an attacker who is
 willing to pay fees can still consume block and peer validation capacity. The
@@ -80,7 +80,7 @@ economics, not just a constant fee.
 1. Measure v4 proof generation/verification cost per transaction and align the
    P2P refill and mempool policy with that measurement.
 2. Consider proof aggregation/batching or a smaller proof system before
-   production activation; a 320,916-byte per-transaction proof is not a
+   production activation; a 314,012-byte per-transaction proof is not a
    production-scale privacy design.
 3. Decide whether large v4 orphans should be accepted, dropped, or handled with
    a separate bounded v4 orphan budget.
@@ -92,7 +92,7 @@ defect is fixed and covered by the protocol-limit assertion; the economic and
 aggregation risk remains explicitly open.
 
 Project decision (2026-12-16): the project owner accepted the current
-320,916-byte proof, the absence of aggregation, and the remaining economic/
+314,012-byte proof, the absence of aggregation, and the remaining economic/
 DoS review gap as an internal residual risk. This acceptance is not a
 production DoS/economic review and does not cover the other open audit
 findings.
@@ -105,3 +105,7 @@ hardware measurement and a proof-size/aggregation decision.
 v2.0.6 follow-up (2026-12-16): the global oversized-v4 orphan budget is now
 paired with a per-peer cap of one, so a single peer cannot occupy all four
 slots. H-1 remains open.
+
+v2.0.7 follow-up (2026-12-17): proof format is `PQCTSTK4` with a committed FRI
+terminal layer; the current test proof is 314,012 bytes. H-1 (measurement and
+economic/DoS review) remains open.

@@ -22,7 +22,7 @@ version-4 family:
 - the commitment construction and 2^56 amount/fee bounds;
 - the candidate zero-knowledge STARK proof (trace AIR, quotient/boundary
   polynomials, transcript, masking, Merkle commitments and FRI);
-- the `PQCTSTK3` proof serialization and canonical hash-table decoding;
+- the `PQCTSTK4` proof serialization and canonical hash-table decoding;
 - ML-KEM-768 note keys, note encryption/decryption, note scanning and the v2
   address/output-script format;
 - per-input ML-DSA-65 signatures and transaction-context/proof binding;
@@ -68,9 +68,9 @@ consensus rules are not intended to change.
   queries, mask degree 128, SHA-256 Merkle/Fiat-Shamir.
 - The prover requires a fresh, unpredictable 32-byte randomness seed. Reusing
   a seed reuses masks.
-- `PQCTSTK3` deduplicates all 32-byte Merkle/FRI hashes into a canonical
+- `PQCTSTK4` deduplicates all 32-byte Merkle/FRI hashes into a canonical
   first-occurrence table. The current serialized proof for the standard test
-  instance is 320,916 bytes, down from 381,768 bytes in `PQCTSTK2` and 575,320
+  instance is 314,012 bytes, down from 381,768 bytes in `PQCTSTK2` and 575,320
   bytes in the earlier parameter setting.
 
 The masking construction is a candidate. The current 26-query setting has a
@@ -109,9 +109,9 @@ formal FRI low-degree soundness proof and must be reviewed.
   project gate is an internal audit; it must not be presented as independent
   third-party assurance. The current internal review is
   [pqct-stark-soundness-review.md](pqct-stark-soundness-review.md); it records
-  a ~130-bit point-check heuristic and the remaining formal soundness/ZK gaps,
+  a ~64-bit point-check heuristic and the remaining formal soundness/ZK gaps,
   which the project owner accepted as an internal residual risk on 2026-12-16.
-- The proof is too large for production block/transaction use at 320,916 bytes;
+- The proof is too large for production block/transaction use at 314,012 bytes;
   proof aggregation, batching, parameter changes, or a different commitment
   layout may be required. The internal review is
   [pqct-proof-size-dos-review.md](pqct-proof-size-dos-review.md); it records the
@@ -147,7 +147,7 @@ formal FRI low-degree soundness proof and must be reviewed.
       hash, and all commitments in the intended order.
 - [ ] Verify FRI soundness parameters (extension factor, degree factor, query
       count), Merkle domain separation, and all verifier shape limits.
-- [ ] Verify `PQCTSTK3` hash-table canonicality: duplicate entries, reference
+- [ ] Verify `PQCTSTK4` hash-table canonicality: duplicate entries, reference
       order, all-table-entries-used, integer bounds, and trailing-byte checks.
 - [ ] Verify ML-KEM note KDF/AAD/commitment binding and decapsulation-failure
       behavior; verify the v2 address/script binding.
@@ -169,7 +169,7 @@ formal FRI low-degree soundness proof and must be reviewed.
 The current tree has:
 
 - 75 PQ CT unit tests passing, including proof generation/verification,
-  `PQCTSTK3` round trips and canonicality, v4 consensus/UTXO integration,
+  `PQCTSTK4` round trips and canonicality, v4 consensus/UTXO integration,
   wallet key files, notes, addresses, and the builder;
 - 23 wallet tests passing, including v2 key generation/encryption, v1 record
   upgrade, encrypted DB reload, v4 receive note scanning/balance, v4

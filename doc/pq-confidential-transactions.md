@@ -239,8 +239,8 @@ candidate zero-knowledge masking. Work still required for this layout:
   internally reviewed and the residual risk accepted on 2026-12-16;
 - production parameter selection and audit;
 - further performance and proof-size optimization of the wide-row layout (317
-  private columns); the PQCTSTK3 serialization has reduced the proof from
-  381,768 to 320,916 bytes but more reduction/aggregation is still required.
+  private columns); the PQCTSTK4 serialization has reduced the proof from
+  381,768 to 314,012 bytes but more reduction/aggregation is still required.
 
 The wide-row width is a prototype choice. If proving time or proof size become
 the bottleneck, the hash states can be split across rows later without
@@ -313,10 +313,10 @@ compile-time parameter fences. Under the point-check heuristic, 26
 queries at a degree/domain ratio of 1/32 give roughly 130 bits for the
 constraint checks; this is not a formal FRI low-degree soundness argument.
 
-The proof uses the `PQCTSTK3` serialization format, which deduplicates all
+The proof uses the `PQCTSTK4` serialization format, which deduplicates all
 32-byte Merkle/FRI hashes into a canonical first-occurrence table. At `T = 128`
 with the candidate parameters above, the serialized proof measured
-**320,916 bytes** in the unit test, down from 381,768 bytes in `PQCTSTK2` and
+**314,012 bytes** in the unit test, down from 381,768 bytes in `PQCTSTK2` and
 575,320 bytes in the earlier parameter setting. That is still large for
 production transaction/block use; further proof-size reduction, batching, or
 aggregation is required. The proof bytes are now carried by the consensus v4
@@ -389,7 +389,7 @@ The prototype implementation of this boundary is in
   bytes, and the explicit fee;
 - `ComputePqctContextDigest` hashes that context with a domain-separated
   SHA-256 encoding, and the STARK transcript absorbs this digest;
-- `ComputePqctProofHash` hashes the serialized `PQCTSTK3` proof;
+- `ComputePqctProofHash` hashes the serialized `PQCTSTK4` proof;
 - `ComputePqctSignatureHash` hashes the context digest, proof hash, and input
   index, domain-separated for PQ CT;
 - `PQCT_MLDSA_CONTEXT` is `RCPU-PQCT-TX-v1`, used as the ML-DSA context
@@ -412,7 +412,7 @@ wire format contains:
 - inputs with outpoint, sequence, optional 3309-byte ML-DSA signature, and
   optional 1952-byte ML-DSA spending public key;
 - outputs with commitment, v2 recipient script, and v1 note bytes;
-- explicit fee and the serialized `PQCTSTK3` proof.
+- explicit fee and the serialized `PQCTSTK4` proof.
 
 The transaction codec enforces the 50-input/50-output limits, signature
 lengths of 0 or 3309 bytes, public-key lengths of 0 or 1952 bytes,
@@ -653,7 +653,7 @@ masked, candidate zero-knowledge STARK proof over the draft AIR:
   prototype over the draft AIR, including coset evaluation,
   quotient/boundary commitments, FRI-query-aligned consistency checks, and FRI
   integration.
-- `src/pqct/stark_serialize.{h,cpp}`: `PQCTSTK3` proof encoding with a
+- `src/pqct/stark_serialize.{h,cpp}`: `PQCTSTK4` proof encoding with a
   canonical deduplicated hash table and bounded, canonical decoding.
 - `src/pqct/tx_context.{h,cpp}`: prototype v4 transaction context digest,
   proof hash, and per-input ML-DSA signature message binding.
@@ -719,11 +719,11 @@ masked, candidate zero-knowledge STARK proof over the draft AIR:
 
 Not yet implemented:
 
-- a formal zero-knowledge/FRI soundness proof; the current ~130-bit point-check
+- a formal zero-knowledge/FRI soundness proof; the current ~64-bit point-check
   heuristic and masking review were accepted internally as a residual risk on
   2026-12-16;
 - production parameter selection, proof-size reduction/aggregation, and
-  performance work; the current 320,916-byte proof and remaining DoS/economic
+  performance work; the current 314,012-byte proof and remaining DoS/economic
   review were accepted internally as a residual risk on 2026-12-16;
 - functional tests across activation boundaries, reorgs, and network upgrade
   paths, plus a clean release-level `make check` baseline;
@@ -754,7 +754,7 @@ construction is an audited private proof.
 The next milestone should:
 
 1. audit the Goldilocks/Poseidon2/STARK parameters and further reduce the
-   320,916-byte `PQCTSTK3` proof;
+   314,012-byte `PQCTSTK4` proof;
 2. add functional activation/reorg coverage and run the release-level
    `make check` baseline;
 3. add functional send/receive network tests, wallet backup/restore, HD
