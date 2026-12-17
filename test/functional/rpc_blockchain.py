@@ -146,6 +146,7 @@ class BlockchainTest(BitcoinTestFramework):
             'headers',
             'initialblockdownload',
             'mediantime',
+            'pqct_proof_format',
             'pruned',
             'size_on_disk',
             'time',
