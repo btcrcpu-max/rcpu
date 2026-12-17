@@ -45,6 +45,41 @@ using interfaces::FoundBlock;
 namespace wallet {
 static constexpr size_t OUTPUT_GROUP_MAX_ENTRIES{100};
 
+namespace {
+
+// RCPU N-12: after the ECDSA sunset, inputs must be PQ witness spends, so an
+// output whose key/script type is known to be ECDSA-only can never be spent.
+// P2WSH/P2SH are deliberately treated as ambiguous: their witness script may
+// be a PQ template and cannot be determined from the output script alone.
+bool IsEcdsaOnlyDestination(const CTxDestination& dest)
+{
+    return std::holds_alternative<PKHash>(dest) ||
+           std::holds_alternative<WitnessV0KeyHash>(dest) ||
+           std::holds_alternative<WitnessV1Taproot>(dest) ||
+           std::holds_alternative<WitnessUnknown>(dest) ||
+           std::holds_alternative<PubKeyDestination>(dest) ||
+           std::holds_alternative<ConfidentialKeyHash>(dest);
+}
+
+bool IsEcdsaOnlyScript(const CScript& script)
+{
+    std::vector<std::vector<unsigned char>> solutions;
+    switch (Solver(script, solutions)) {
+    case TxoutType::PUBKEY:
+    case TxoutType::PUBKEYHASH:
+    case TxoutType::MULTISIG:
+    case TxoutType::WITNESS_V0_KEYHASH:
+    case TxoutType::WITNESS_V1_TAPROOT:
+    case TxoutType::WITNESS_UNKNOWN:
+    case TxoutType::NONSTANDARD:
+        return true;
+    default:
+        return false;
+    }
+}
+
+} // namespace
+
 // !RCPU
 // Range-proof / blinded-output size model: EstimatedRangeProofSize() and
 // EstimatedBlindedOutputDelta() live in blind.h so the coin-selection estimate
@@ -460,6 +495,9 @@ CoinsResult AvailableCoins(const CWallet& wallet,
             if (params.skip_pqct &&
                 (output.nValue.IsPqctCommitment() ||
                  (output.nValue.IsExplicit() && wallet.IsPQCTScript(output.scriptPubKey)))) {
+                continue;
+            }
+            if (params.skip_ecdsa && !wallet.IsPQScript(output.scriptPubKey)) {
                 continue;
             }
 
@@ -1186,6 +1224,9 @@ static util::Result<CreatedTransactionResult> CreateTransactionInternal(
     const bool pq_active = consensus.nPQActivationHeight != std::numeric_limits<int>::max() &&
                            spend_height >= consensus.nPQActivationHeight;
     bool use_pq_change = false;
+    if (ecdsa_sunset && !custom_change && coin_control.m_change_type) {
+        return util::Error{strprintf(_("ECDSA sunset at block %d: ECDSA change types are disabled; use a PQ change address"), consensus.nECDSASunsetHeight)};
+    }
     if (!custom_change && change_type != OutputType::CONFIDENTIAL) {
         if (ecdsa_sunset) {
             if (pq_change_script.empty()) {
@@ -1208,6 +1249,19 @@ static util::Result<CreatedTransactionResult> CreateTransactionInternal(
         if (recipient.fSubtractFeeFromAmount) {
             outputs_to_subtract_fee_from++;
             coin_selection_params.m_subtract_fee_outputs = true;
+        }
+    }
+
+    if (ecdsa_sunset) {
+        if (custom_change && IsEcdsaOnlyDestination(coin_control.destChange)) {
+            return util::Error{strprintf(_("ECDSA sunset at block %d: the custom change destination is an ECDSA-only output; use a PQ address"), consensus.nECDSASunsetHeight)};
+        }
+        for (const CRecipient& recipient : vecSend) {
+            if (IsEcdsaOnlyDestination(recipient.dest) ||
+                (recipient.scriptPubKey && !recipient.scriptPubKey->empty() &&
+                 IsEcdsaOnlyScript(*recipient.scriptPubKey))) {
+                return util::Error{strprintf(_("ECDSA sunset at block %d: a recipient is an ECDSA-only output; use a PQ P2WSH address"), consensus.nECDSASunsetHeight)};
+            }
         }
     }
 
@@ -1440,6 +1494,7 @@ static util::Result<CreatedTransactionResult> CreateTransactionInternal(
         // confidential UTXOs out of auto-selection so explicit funds remain
         // spendable instead of failing later on a forced CONFIDENTIAL change.
         coins_filter.skip_confidential = !has_conf_spkman || ct_sunset_blocked;
+        coins_filter.skip_ecdsa = ecdsa_sunset;
         available_coins = AvailableCoins(wallet, &coin_control, coin_selection_params.m_effective_feerate, coins_filter);
     }
 

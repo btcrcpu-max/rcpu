@@ -440,8 +440,11 @@ if (g_con_elementsmode && fIsCT) {
 
         // CT mode: confidential value balance + range proof verification.
         // M-2 is a relaxation; only allow explicit zero from the scheduled
-        // strict-rules height onward.
-        if (!VerifyAmounts(prevouts, tx, txfee, nSpendHeight >= nCTStrictRulesHeight)) {
+        // strict-rules height onward. The rangeproof max-value rule is a
+        // separate height gate (N-14) and is passed independently.
+        const bool allow_zero_explicit = nSpendHeight >= nCTStrictRulesHeight;
+        const bool enforce_rangeproof_max = nSpendHeight >= nCTStrictRulesHeight;
+        if (!VerifyAmounts(prevouts, tx, txfee, allow_zero_explicit, enforce_rangeproof_max)) {
             return state.Invalid(TxValidationResult::TX_CONSENSUS, "bad-txns-ct-balance",
                 "confidential value balance or range proof failed");
         }

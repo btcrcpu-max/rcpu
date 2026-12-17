@@ -108,7 +108,7 @@ bool IsValidConfidentialNonce(const CConfidentialNonce& nonce)
 }
 
 bool VerifyAmounts(const std::vector<CTxOut>& inputs, const CTransaction& tx, CAmount& txfee_out,
-                   bool allow_zero_explicit)
+                   bool allow_zero_explicit, bool enforce_max_value)
 {
     assert(!tx.IsCoinBase());
     assert(inputs.size() == tx.vin.size());
@@ -186,7 +186,7 @@ bool VerifyAmounts(const std::vector<CTxOut>& inputs, const CTransaction& tx, CA
             if (secp256k1_pedersen_commitment_parse(ctx, &vDataOut[i], val.vchCommitment.data()) != 1) {
                 return false;
             }
-            if (!VerifyRangeProof(out, allow_zero_explicit)) {
+            if (!VerifyRangeProof(out, enforce_max_value)) {
                 return false;
             }
         } else {

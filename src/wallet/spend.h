@@ -92,6 +92,9 @@ struct CoinFilterParams {
     // PQ CT v4 outputs need the dedicated v4 builder, not the transparent/CT
     // coin-selection path. Keep them out of generic selection by default.
     bool skip_pqct{true};
+    // After the ECDSA sunset only PQ witness inputs are consensus-spendable.
+    // Skip wallet-owned transparent outputs that are not the wallet PQ script.
+    bool skip_ecdsa{false};
 };
 
 /**

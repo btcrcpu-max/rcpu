@@ -26,6 +26,44 @@
 #include <univalue.h>
 
 namespace wallet {
+
+namespace {
+
+int NextSpendHeight(const CWallet& wallet)
+{
+    return wallet.GetLastBlockHeightOrZero() + 1;
+}
+
+bool IsPQActiveAtHeight(int spend_height)
+{
+    const auto& consensus = Params().GetConsensus();
+    return spend_height >= consensus.nPQActivationHeight;
+}
+
+bool IsEcdsaSunsetAtHeight(int spend_height)
+{
+    const auto& consensus = Params().GetConsensus();
+    return consensus.nECDSASunsetHeight != std::numeric_limits<int>::max() &&
+           spend_height >= consensus.nECDSASunsetHeight;
+}
+
+bool TryGetOrCreatePQReceiveAddress(CWallet& wallet, std::string& address)
+{
+    if (!wallet.HasPQKey() && !wallet.GeneratePQKey()) return false;
+    address = wallet.GetPQAddress();
+    return !address.empty();
+}
+
+void LabelPQAddress(CWallet& wallet, const std::string& label)
+{
+    const CTxDestination dest = DecodeDestination(wallet.GetPQAddress());
+    if (IsValidDestination(dest)) {
+        wallet.SetAddressBook(dest, label, AddressPurpose::RECEIVE);
+    }
+}
+
+} // namespace
+
 RPCHelpMan getnewaddress()
 {
     return RPCHelpMan{"getnewaddress",
@@ -34,7 +72,7 @@ RPCHelpMan getnewaddress()
                 "so payments received with the address will be associated with 'label'.\n",
                 {
                     {"label", RPCArg::Type::STR, RPCArg::Default{""}, "The label name for the address to be linked to. It can also be set to the empty string \"\" to represent the default label. The label does not need to exist, it will be created if there is no label by the given name."},
-                    {"address_type", RPCArg::Type::STR, RPCArg::DefaultHint{"set by -addresstype"}, "The address type to use. Options are \"legacy\", \"p2sh-segwit\", \"bech32\", and \"bech32m\"."},
+                    {"address_type", RPCArg::Type::STR, RPCArg::DefaultHint{"set by -addresstype"}, "The address type to use. Options are \"legacy\", \"p2sh-segwit\", \"bech32\", \"bech32m\", and \"pq\". After PQ activation the default is the wallet PQ P2WSH address; after the ECDSA sunset non-PQ types are rejected."},
                 },
                 RPCResult{
                     RPCResult::Type::STR, "address", "The new bitcoin address"
@@ -57,9 +95,25 @@ RPCHelpMan getnewaddress()
     // Parse the label first so we don't generate a key if there's an error
     const std::string label{LabelFromValue(request.params[0])};
 
+    const auto& consensus = Params().GetConsensus();
+    const int spend_height = NextSpendHeight(*pwallet);
+    const bool pq_active = IsPQActiveAtHeight(spend_height);
+    const bool ecdsa_sunset = IsEcdsaSunsetAtHeight(spend_height);
+
     OutputType output_type = pwallet->m_default_address_type;
     const bool explicit_type = !request.params[1].isNull();
     if (explicit_type) {
+        if (request.params[1].get_str() == "pq") {
+            if (!pq_active) {
+                throw JSONRPCError(RPC_WALLET_ERROR, strprintf("PQ receive addresses are not active until block %d", consensus.nPQActivationHeight));
+            }
+            std::string pq_address;
+            if (!TryGetOrCreatePQReceiveAddress(*pwallet, pq_address)) {
+                throw JSONRPCError(RPC_WALLET_ERROR, "Unable to generate a PQ receive key; unlock the wallet and retry.");
+            }
+            LabelPQAddress(*pwallet, label);
+            return pq_address;
+        }
         std::optional<OutputType> parsed = ParseOutputType(request.params[1].get_str());
         if (!parsed) {
             throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, strprintf("Unknown address type '%s'", request.params[1].get_str()));
@@ -67,6 +121,22 @@ RPCHelpMan getnewaddress()
             throw JSONRPCError(RPC_INVALID_PARAMETER, "Legacy wallets cannot provide bech32m addresses");
         }
         output_type = parsed.value();
+    } else if (pq_active) {
+        // After PQ activation a fresh receive address should be PQ unless the
+        // wallet cannot generate its PQ key (for example, it is encrypted and
+        // locked). At the ECDSA sunset there is no ECDSA fallback.
+        std::string pq_address;
+        if (TryGetOrCreatePQReceiveAddress(*pwallet, pq_address)) {
+            LabelPQAddress(*pwallet, label);
+            return pq_address;
+        }
+        if (ecdsa_sunset) {
+            throw JSONRPCError(RPC_WALLET_ERROR, "Unable to generate a PQ receive key at the ECDSA sunset; unlock the wallet and retry.");
+        }
+    }
+
+    if (ecdsa_sunset) {
+        throw JSONRPCError(RPC_WALLET_ERROR, strprintf("ECDSA receive addresses are disabled at the ECDSA sunset (block %d); use the wallet PQ address", consensus.nECDSASunsetHeight));
     }
 
     // RCPU: Reject legacy (Base58) addresses on mainnet
@@ -74,8 +144,6 @@ RPCHelpMan getnewaddress()
         throw JSONRPCError(RPC_INVALID_PARAMETER, "Legacy (Base58) addresses are not supported on RCPU mainnet. Use Bech32 (rcpu1...) addresses.");
     }
     if (output_type == OutputType::CONFIDENTIAL) {
-        const auto& consensus = Params().GetConsensus();
-        const int spend_height = pwallet->GetLastBlockHeightOrZero() + 1;
         if (consensus.nCTSunsetHeight != std::numeric_limits<int>::max() &&
             spend_height >= CTStopHeight(consensus.nCTSunsetHeight)) {
             if (explicit_type) {
@@ -101,7 +169,7 @@ RPCHelpMan getrawchangeaddress()
                 "\nReturns a new Bitcoin address, for receiving change.\n"
                 "This is for use with raw transactions, NOT normal use.\n",
                 {
-                    {"address_type", RPCArg::Type::STR, RPCArg::DefaultHint{"set by -changetype"}, "The address type to use. Options are \"legacy\", \"p2sh-segwit\", \"bech32\", and \"bech32m\"."},
+                    {"address_type", RPCArg::Type::STR, RPCArg::DefaultHint{"set by -changetype"}, "The address type to use. Options are \"legacy\", \"p2sh-segwit\", \"bech32\", \"bech32m\", and \"pq\". After PQ activation the default is the wallet PQ address; after the ECDSA sunset non-PQ types are rejected."},
                 },
                 RPCResult{
                     RPCResult::Type::STR, "address", "The address"
@@ -123,11 +191,21 @@ RPCHelpMan getrawchangeaddress()
 
     const bool explicit_type = !request.params[0].isNull();
     const auto& consensus = Params().GetConsensus();
-    const int spend_height = pwallet->GetLastBlockHeightOrZero() + 1;
-    const bool ecdsa_sunset = consensus.nECDSASunsetHeight != std::numeric_limits<int>::max() &&
-                              spend_height >= consensus.nECDSASunsetHeight;
+    const int spend_height = NextSpendHeight(*pwallet);
+    const bool pq_active = IsPQActiveAtHeight(spend_height);
+    const bool ecdsa_sunset = IsEcdsaSunsetAtHeight(spend_height);
     OutputType output_type = pwallet->m_default_change_type.value_or(pwallet->m_default_address_type);
     if (explicit_type) {
+        if (request.params[0].get_str() == "pq") {
+            if (!pq_active) {
+                throw JSONRPCError(RPC_WALLET_ERROR, strprintf("PQ change addresses are not active until block %d", consensus.nPQActivationHeight));
+            }
+            std::string pq_address;
+            if (!TryGetOrCreatePQReceiveAddress(*pwallet, pq_address)) {
+                throw JSONRPCError(RPC_WALLET_ERROR, "Unable to generate a PQ change key; unlock the wallet and retry.");
+            }
+            return pq_address;
+        }
         std::optional<OutputType> parsed = ParseOutputType(request.params[0].get_str());
         if (!parsed) {
             throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, strprintf("Unknown address type '%s'", request.params[0].get_str()));
@@ -135,11 +213,16 @@ RPCHelpMan getrawchangeaddress()
             throw JSONRPCError(RPC_INVALID_PARAMETER, "Legacy wallets cannot provide bech32m addresses");
         }
         output_type = parsed.value();
+    } else if (pq_active && (ecdsa_sunset || !pwallet->m_default_change_type)) {
+        std::string pq_address;
+        if (TryGetOrCreatePQReceiveAddress(*pwallet, pq_address)) {
+            return pq_address;
+        }
+        if (ecdsa_sunset) {
+            throw JSONRPCError(RPC_WALLET_ERROR, "Unable to generate a PQ change key at the ECDSA sunset; unlock the wallet and retry.");
+        }
     }
 
-    if (!explicit_type && spend_height >= consensus.nPQActivationHeight && pwallet->HasPQKey()) {
-        return pwallet->GetPQAddress();
-    }
     if (ecdsa_sunset && output_type != OutputType::CONFIDENTIAL) {
         throw JSONRPCError(RPC_WALLET_ERROR, strprintf("ECDSA change addresses are disabled at the ECDSA sunset (block %d); use the wallet PQ address", consensus.nECDSASunsetHeight));
     }

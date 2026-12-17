@@ -31,10 +31,14 @@
  * @param allow_zero_explicit from nCTStrictRulesHeight onward, explicit zero
  *        inputs/outputs are accepted as the Pedersen identity (M-2). Before
  *        that height they keep the historical reject behavior.
+ * @param enforce_max_value from nCTStrictRulesHeight onward, a rangeproof's
+ *        claimed max_value must be at most MAX_MONEY. Kept separate from
+ *        allow_zero_explicit so the two height-gated rules can evolve
+ *        independently.
  * @return true if the value balance and all range proofs are valid
  */
 bool VerifyAmounts(const std::vector<CTxOut>& inputs, const CTransaction& tx, CAmount& txfee_out,
-                   bool allow_zero_explicit = false);
+                   bool allow_zero_explicit = false, bool enforce_max_value = false);
 
 /**
  * Validate the nonce commitment of a confidential output.
