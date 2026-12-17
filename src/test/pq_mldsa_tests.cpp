@@ -21,6 +21,8 @@ extern "C" {
 #include <util/time.h>
 #include <validation.h>
 
+#include <limits>
+
 #include <test/util/setup_common.h>
 
 #include <boost/test/unit_test.hpp>
@@ -335,6 +337,7 @@ BOOST_AUTO_TEST_CASE(mainnet_schedule_at_40000)
     BOOST_CHECK_EQUAL(consensus.nPQActivationHeight, 40000);
     BOOST_CHECK_EQUAL(consensus.nCTSunsetHeight, 40000);
     BOOST_CHECK_EQUAL(consensus.nECDSASunsetHeight, 145120);
+    BOOST_CHECK_EQUAL(consensus.nPQCTActivationHeight, std::numeric_limits<int>::max());
 
     const CBlockIndex* tip = m_node.chainman->ActiveChain().Tip();
     BOOST_REQUIRE(tip != nullptr);

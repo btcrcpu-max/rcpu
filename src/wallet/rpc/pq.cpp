@@ -13,6 +13,8 @@
 #include <wallet/spend.h>
 #include <wallet/wallet.h>
 
+#include <limits>
+
 namespace wallet {
 
 static bool PQActiveForWallet(const CWallet& wallet, int& height, int& activation)
@@ -27,6 +29,14 @@ static bool PQCTActiveForWallet(const CWallet& wallet, int& height, int& activat
     height = wallet.GetLastBlockHeight();
     activation = Params().GetConsensus().nPQCTActivationHeight;
     return Params().GetChainType() == ChainType::RCPUREGTEST || height >= activation;
+}
+
+static std::string PQCTNotActiveMessage(int activation, int height)
+{
+    if (activation == std::numeric_limits<int>::max()) {
+        return "PQ CT is not scheduled on this chain";
+    }
+    return strprintf("PQ CT is not active until block %d (current height %d)", activation, height);
 }
 
 RPCHelpMan getpqaddress()
@@ -70,8 +80,7 @@ RPCHelpMan getpqctaddress()
             int height{0};
             int activation{0};
             if (!PQCTActiveForWallet(*wallet, height, activation)) {
-                throw JSONRPCError(RPC_WALLET_ERROR,
-                    strprintf("PQ CT is not active until block %d (current height %d)", activation, height));
+                throw JSONRPCError(RPC_WALLET_ERROR, PQCTNotActiveMessage(activation, height));
             }
             if (!wallet->HasPQKey() && !wallet->GeneratePQKey()) {
                 throw JSONRPCError(RPC_WALLET_ERROR, "Unable to generate PQ key; unlock the wallet and retry");
@@ -180,6 +189,15 @@ RPCHelpMan depositpqct()
                 throw JSONRPCError(RPC_INVALID_PARAMETER, "Deposit amount must be positive");
             }
 
+            {
+                LOCK(wallet->cs_wallet);
+                int height{0};
+                int activation{0};
+                if (!PQCTActiveForWallet(*wallet, height, activation)) {
+                    throw JSONRPCError(RPC_WALLET_ERROR, PQCTNotActiveMessage(activation, height));
+                }
+            }
+
             std::string address;
             if (request.params.size() > 1 && !request.params[1].isNull()) {
                 address = request.params[1].get_str();
@@ -234,8 +252,7 @@ RPCHelpMan sendpqct()
             const int height = wallet->GetLastBlockHeight();
             const int activation = Params().GetConsensus().nPQCTActivationHeight;
             if (height + 1 < activation) {
-                throw JSONRPCError(RPC_WALLET_ERROR,
-                    strprintf("PQ CT is not active until block %d (current height %d)", activation, height));
+                throw JSONRPCError(RPC_WALLET_ERROR, PQCTNotActiveMessage(activation, height));
             }
 
             CTransactionRef tx;
@@ -269,7 +286,7 @@ RPCHelpMan getpqinfo()
                 {RPCResult::Type::BOOL, "encrypted", "whether the stored secret is encrypted"},
                 {RPCResult::Type::BOOL, "has_pqct_key", "whether an ML-KEM note key is stored"},
                 {RPCResult::Type::STR, "pqct_address", /*optional=*/true, "PQ CT v2 receive address, if a note key exists"},
-                {RPCResult::Type::NUM, "pqct_activation_height", "PQ CT activation height"},
+                {RPCResult::Type::NUM, "pqct_activation_height", "PQ CT activation height (INT_MAX means not scheduled)"},
                 {RPCResult::Type::BOOL, "pqct_activated", "whether PQ CT is active for this chain at the current height"},
             }},
         RPCExamples{HelpExampleCli("getpqinfo", "") + HelpExampleRpc("getpqinfo", "")},

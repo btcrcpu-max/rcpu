@@ -28,6 +28,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <limits>
 #include <type_traits>
 
 static CBlock CreateGenesisBlock(const char* pszTimestamp, const CScript& genesisOutputScript, uint32_t nTime, uint32_t nNonce, uint32_t nBits, int32_t nVersion, const CAmount& genesisReward)
@@ -321,9 +322,14 @@ consensus.fPowRandomX = true;
         consensus.nPQActivationHeight = 40000;
         consensus.nCTSunsetHeight = 40000;
         consensus.nECDSASunsetHeight = 145120;
-        // PQ CT version 4: activate at the PQ/CT-sunset height. This is a
-        // coordinated hard fork; every node must upgrade before 40000.
-        consensus.nPQCTActivationHeight = 40000;
+        // PQ CT version 4 is not scheduled on mainnet. Its STARK/FRI soundness
+        // is capped by the 64-bit Goldilocks field, so mainnet will not
+        // activate this proof system. Keep the transparent ML-DSA-65 path at
+        // 40000; v4 remains available on testnet/regtest for history and
+        // research. A future 128-bit proof system (v5) requires its own
+        // consensus rules, review and activation height. Every node must
+        // upgrade before 40000 because v2.0.10 and earlier still activate v4.
+        consensus.nPQCTActivationHeight = std::numeric_limits<int>::max();
         // RCPU (P1-1): canonical hash domain is byte-identical to the live
         // raw-memory domain (static_asserts in primitives/block.h), so no
         // consensus change occurs at this height; it is the versioning guard
