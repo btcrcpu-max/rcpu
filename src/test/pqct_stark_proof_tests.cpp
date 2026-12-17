@@ -118,7 +118,7 @@ BOOST_AUTO_TEST_CASE(stark_proof_accepts_valid_statement)
     bad_magic[0] ^= 0x01;
     BOOST_CHECK(!pqct::DeserializePqctStarkProof(bad_magic.data(), bad_magic.size(), parsed));
 
-    // PQCTSTK3 header: magic, trace length, unique hash count, then the hash
+    // PQCTSTK4 header: magic, trace length, unique hash count, then the hash
     // table. The first trace_here field follows the roots and query header.
     uint32_t unique_hashes = 0;
     for (size_t i = 0; i < 4; ++i) {

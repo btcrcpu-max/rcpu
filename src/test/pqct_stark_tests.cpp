@@ -224,6 +224,14 @@ BOOST_AUTO_TEST_CASE(fri_rejects_tampering)
     BOOST_CHECK(!FriVerify(bad, "pqct-fri-test"));
 
     bad = proof;
+    bad.final_layer[0] += Goldilocks::FromU64(1);
+    BOOST_CHECK(!FriVerify(bad, "pqct-fri-test"));
+
+    bad = proof;
+    bad.final_root[0] ^= 0x01;
+    BOOST_CHECK(!FriVerify(bad, "pqct-fri-test"));
+
+    bad = proof;
     bad.queries[0].layers[0].first += Goldilocks::FromU64(1);
     BOOST_CHECK(!FriVerify(bad, "pqct-fri-test"));
 

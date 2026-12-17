@@ -473,13 +473,13 @@ struct Peer {
     }
 
 private:
-    // A valid PQ CT v4 proof is currently ~320,916 bytes and the protocol
+    // A valid PQ CT v4 proof is currently ~314,012 bytes and the protocol
     // allows up to MAX_PQCT_PROOF_BYTES (1,000,000). The burst allowance must
     // admit one whole proof, otherwise every v4 transaction would be dropped
     // before validation. The 32 KiB/s refill remains the per-peer throttle.
     static constexpr int64_t CT_PROOF_BUDGET_MAX{
         static_cast<int64_t>(MAX_PQCT_PROOF_BYTES)};
-    static_assert(CT_PROOF_BUDGET_MAX >= 320916,
+    static_assert(CT_PROOF_BUDGET_MAX >= 314012,
                   "CT proof budget must admit a full PQ CT v4 proof");
     mutable Mutex m_ct_budget_mutex;
     int64_t m_ct_budget_tokens{CT_PROOF_BUDGET_MAX};

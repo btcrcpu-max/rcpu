@@ -38,17 +38,20 @@ struct FriQueryProof {
  * power-of-two subgroup. `roots[0]` is the initial evaluation commitment.
  *
  * This is a prototype with caller-selected parameters. It is not a
- * zero-knowledge proof: it opens evaluations of the committed vector. It also
- * does not by itself bind `roots[0]` to an external STARK trace commitment;
- * the STARK layer must do that and must choose production soundness
- * parameters.
+ * zero-knowledge proof: it opens evaluations of the committed vector. The
+ * terminal layer is committed in `final_root` and every terminal value must be
+ * equal to `final_value`. It also does not by itself bind `roots[0]` to an
+ * external STARK trace commitment; the STARK layer must do that and must choose
+ * production soundness parameters.
  */
 struct FriProof {
     size_t domain_size{0};
     size_t degree_bound{0};
     size_t num_queries{0};
     std::vector<Hash256> roots;
+    Hash256 final_root{};
     Goldilocks final_value{};
+    std::vector<Goldilocks> final_layer;
     std::vector<FriQueryProof> queries;
 };
 

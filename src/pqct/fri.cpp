@@ -128,7 +128,11 @@ FriProof FriProve(const std::vector<Goldilocks>& evaluations,
         trees.push_back(std::move(tree));
     }
 
+    proof.final_layer = current;
     proof.final_value = current[0];
+    const MerkleTree final_tree = BuildTree(current);
+    proof.final_root = final_tree.Root();
+    transcript.Absorb(proof.final_root);
     transcript.Absorb(proof.final_value);
 
     const std::vector<size_t> query_indices = GenerateQueries(transcript, domain_size, num_queries);
@@ -184,6 +188,20 @@ bool FriVerify(const FriProof& proof, const std::string& domain)
         transcript.Absorb(root);
         challenges.push_back(transcript.SqueezeField(FRI_FOLD_LABEL));
     }
+    const size_t final_layer_size = proof.domain_size / proof.degree_bound;
+    if (proof.final_layer.size() != final_layer_size) {
+        return false;
+    }
+    const MerkleTree final_tree = BuildTree(proof.final_layer);
+    if (final_tree.Root() != proof.final_root) {
+        return false;
+    }
+    for (const Goldilocks& value : proof.final_layer) {
+        if (value != proof.final_value) {
+            return false;
+        }
+    }
+    transcript.Absorb(proof.final_root);
     transcript.Absorb(proof.final_value);
 
     const std::vector<size_t> query_indices = GenerateQueries(transcript, proof.domain_size, proof.num_queries);

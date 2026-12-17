@@ -12,7 +12,7 @@
 namespace pqct {
 
 /**
- * Encode a prototype PQ CT STARK proof in the standalone PQCTSTK3 wire format.
+ * Encode a prototype PQ CT STARK proof in the standalone PQCTSTK4 wire format.
  * The format deduplicates all 32-byte Merkle hashes into a canonical
  * first-occurrence hash table, uses little-endian canonical field elements,
  * and is bounded by the deserializer's size and shape limits.
@@ -20,7 +20,7 @@ namespace pqct {
 std::vector<unsigned char> SerializePqctStarkProof(const PqctStarkProof& proof);
 
 /**
- * Decode a PQCTSTK3 proof. Returns false for truncation, trailing bytes, bad
+ * Decode a PQCTSTK4 proof. Returns false for truncation, trailing bytes, bad
  * magic/version, non-canonical field encodings, duplicate or unused hash-table
  * entries, out-of-order references, or out-of-range sizes.
  */

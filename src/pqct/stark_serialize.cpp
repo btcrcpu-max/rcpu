@@ -15,7 +15,7 @@
 namespace pqct {
 namespace {
 
-static constexpr unsigned char MAGIC[8] = {'P', 'Q', 'C', 'T', 'S', 'T', 'K', '3'};
+static constexpr unsigned char MAGIC[8] = {'P', 'Q', 'C', 'T', 'S', 'T', 'K', '4'};
 
 static constexpr size_t MAX_PROOF_BYTES = 8 * 1024 * 1024;
 static constexpr size_t MAX_UNIQUE_HASHES = MAX_PROOF_BYTES / 32;
@@ -24,6 +24,7 @@ static constexpr size_t MAX_TRACE_VECTOR = 1024;
 static constexpr size_t MAX_STARK_QUERY_COUNT = 1024;
 static constexpr size_t MAX_PATH_LENGTH = 64;
 static constexpr size_t MAX_FRI_ROOTS = 128;
+static constexpr size_t MAX_FRI_FINAL_LAYER = 4096;
 static constexpr size_t MAX_FRI_QUERIES = 4096;
 static constexpr size_t MAX_FRI_LAYERS = 128;
 
@@ -254,6 +255,7 @@ void CollectHashes(const PqctStarkProof& proof, HashTable& table)
     for (const Hash256& root : proof.fri.roots) {
         table.Intern(root);
     }
+    table.Intern(proof.fri.final_root);
     for (const FriQueryProof& query : proof.fri.queries) {
         for (const FriLayerOpening& layer : query.layers) {
             CollectPathHashes(layer.first_path, table);
@@ -302,7 +304,12 @@ std::vector<unsigned char> SerializePqctStarkProof(const PqctStarkProof& proof)
     for (const Hash256& root : proof.fri.roots) {
         writer.HashRef(root);
     }
+    writer.HashRef(proof.fri.final_root);
     writer.Field(proof.fri.final_value);
+    writer.U32(static_cast<uint32_t>(proof.fri.final_layer.size()));
+    for (const Goldilocks& value : proof.fri.final_layer) {
+        writer.Field(value);
+    }
     writer.U32(static_cast<uint32_t>(proof.fri.queries.size()));
     for (const FriQueryProof& query : proof.fri.queries) {
         writer.U64(static_cast<uint64_t>(query.index));
@@ -395,8 +402,19 @@ bool DeserializePqctStarkProof(const unsigned char* data, size_t len, PqctStarkP
             return false;
         }
     }
-    if (!reader.Field(result.fri.final_value)) {
+    if (!reader.HashRef(result.fri.final_root) ||
+        !reader.Field(result.fri.final_value)) {
         return false;
+    }
+    uint32_t final_layer_count = 0;
+    if (!reader.U32(final_layer_count) || final_layer_count > MAX_FRI_FINAL_LAYER) {
+        return false;
+    }
+    result.fri.final_layer.resize(final_layer_count);
+    for (Goldilocks& value : result.fri.final_layer) {
+        if (!reader.Field(value)) {
+            return false;
+        }
     }
 
     uint32_t query_count = 0;

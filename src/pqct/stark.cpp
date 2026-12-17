@@ -37,9 +37,12 @@ static constexpr size_t STARK_CONSTRAINT_COUNT =
     STARK_INITIAL_CONSTRAINTS + STARK_HASH_CONSTRAINTS + STARK_BIT_CONSTRAINTS +
     STARK_AMOUNT_CONSTRAINTS + STARK_FINAL_COMMITMENT_CONSTRAINTS + STARK_PREFIX_CONSTRAINT_COUNT;
 
-// Candidate parameter retune: degree/domain ratio 1/32 and 26 FRI queries.
-// Under the point-check heuristic this is about 130 bits for the constraint
-// checks; a formal FRI low-degree soundness analysis is still required.
+// Current risk-accepted 64-bit profile: degree/domain ratio 1/32 and 26 FRI
+// queries. The Goldilocks field is about 64 bits, so one batching/lincomb
+// challenge caps the algebraic soundness term at about 2^-64 regardless of the
+// query count. This is not a 128-bit claim. The FRI terminal layer is now
+// committed and checked constant; a formal FRI soundness/ZK analysis remains
+// open (H-2).
 static constexpr size_t STARK_EXTENSION_FACTOR = 512;
 static constexpr size_t STARK_FRI_DEGREE_FACTOR = 16;
 static constexpr size_t STARK_FRI_QUERIES = 26;
@@ -48,11 +51,10 @@ static constexpr size_t STARK_MASK_DEGREE = 128;
 
 // Parameter fence for the current internal-audit heuristic: rate 1/32, 26
 // queries, and a mask degree that covers the trace rows opened by every
-// query (two rows per query). A formal FRI soundness and ZK analysis is still
-// required; changing these constants must revisit that analysis.
+// query (two rows per query). The field-size batching cap still applies.
 static_assert(STARK_EXTENSION_FACTOR / STARK_FRI_DEGREE_FACTOR == 32);
 static_assert(STARK_FRI_QUERIES * 5 >= 128,
-              "point-check heuristic must retain at least a 128-bit budget");
+              "FRI query heuristic must retain at least a 128-bit margin");
 static_assert(STARK_MASK_DEGREE > 2 * STARK_FRI_QUERIES,
               "mask degree must cover both opened trace rows per query");
 
