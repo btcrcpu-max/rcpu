@@ -27,6 +27,16 @@ claimed.
 The final consensus-facing transaction, coinbase, UTXO and activation design
 is specified in [pqct-consensus-design.md](pqct-consensus-design.md).
 
+**Mainnet scheduling note (v2.0.11):** v4 is wired into the consensus code and
+remains active on testnet/regtest for history and research, but mainnet does
+not schedule it: `nPQCTActivationHeight` is `INT_MAX`. The v4 STARK/FRI
+soundness target is approximately 64-bit, so mainnet keeps the transparent
+ML-DSA-65 activation at block 40000 and leaves PQ CT privacy to a future
+128-bit v5 consensus upgrade. `getpqctaddress`, `depositpqct` and `sendpqct`
+refuse on mainnet with "not scheduled"; `getpqinfo` reports the `INT_MAX`
+activation height. v2.0.10 and earlier still activate v4 at 40000 and must be
+upgraded before that height.
+
 ## 1. Why this exists
 
 RCPU's original confidential transactions are based on secp256k1 Pedersen

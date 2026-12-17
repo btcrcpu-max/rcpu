@@ -330,3 +330,16 @@ functional batch and the CT wallet suite passed; `wallet_backup_symlink.py`
 was skipped on Windows because symlink creation is not permitted. H-1, the
 formal H-2 proof, and the audit items listed in `release-notes-v2.0.10.md`
 remain open.
+
+## Follow-up: v2.0.11 mainnet v4 activation disabled
+
+v2.0.11 sets mainnet `nPQCTActivationHeight` to `INT_MAX`, keeping the
+transparent ML-DSA-65 activation and legacy CT sunset at block 40000. Testnet
+and regtest retain v4 for history and research.
+
+The MSYS2 build succeeded (`build-msys2/build-v2011.log`) and the broad unit
+regression suite passed 142 cases (`build-msys2/src/final-tests-v2011.log`),
+including the new mainnet assertion that PQ CT v4 is not scheduled. The
+`wallet_pqct_spend.py`, `wallet_pq_sunset.py`, and `wallet_pq_key.py`
+functional tests passed with regtest v4 still active. H-1, the formal H-2
+proof, and a future 128-bit v5 proof system remain open.

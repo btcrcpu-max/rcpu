@@ -227,18 +227,20 @@ internal review before activation.
 Add `Consensus::Params::nPQCTActivationHeight`, defaulting to `INT_MAX`.
 Proposed height schedule:
 
-| Network | PQ activation / CT sunset / PQ CT activation |
-|---|---:|
-| mainnet | 40000 |
-| testnet | 35000 |
-| regtest | 500 |
+| Network | PQ activation / CT sunset | PQ CT v4 activation |
+|---|---:|---:|
+| mainnet | 40000 | not scheduled (`INT_MAX`) |
+| testnet | 35000 | 35000 |
+| regtest | 500 | 500 |
 
-PQ CT v4 activates at the existing PQ/CT-sunset heights. ML-DSA is available
-at the same height; v4 uses ML-DSA and does not depend on the later ECDSA
-sunset. All nodes must upgrade before the activation height. Old nodes cannot
-parse version-4 transactions and will reject blocks containing them; this is a
-coordinated hard fork, not a soft fork. Upgraded nodes need no reindex because
-the UTXO record shape is unchanged.
+v2.0.11 keeps the transparent ML-DSA-65 activation at block 40000 but removes
+the mainnet v4 schedule because its STARK/FRI soundness is capped at about
+64 bits by the Goldilocks field. v4 remains active on testnet/regtest for
+history and research; a future 128-bit v5 proof system requires its own
+consensus rules and activation height. v2.0.10 and earlier still activate v4
+at 40000, so every node must upgrade before that height. Without the upgrade,
+a v4 transaction at/after 40000 would split upgraded and legacy nodes. Upgraded
+nodes need no reindex because the UTXO record shape is unchanged.
 
 Before activation, version 4 is structurally recognized but rejected by
 mempool acceptance and by `ConnectBlock`/`CheckTxInputs`; it never enters the

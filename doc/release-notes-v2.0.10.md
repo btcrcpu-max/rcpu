@@ -1,5 +1,11 @@
 # RCPU Core v2.0.10
 
+> **Superseded mainnet note (v2.0.11):** v2.0.10 scheduled PQ CT v4 at block
+> 40000. v2.0.11 disables the 64-bit v4 proof system on mainnet
+> (`nPQCTActivationHeight = INT_MAX`) and keeps only the transparent ML-DSA-65
+> activation at 40000. v2.0.10 and earlier still activate v4 at 40000 and must
+> be upgraded before that height. See `release-notes-v2.0.11.md`.
+
 ## N-12: ECDSA sunset protection on receive and send
 
 v2.0.10 closes the remaining ECDSA-sunset wallet gap found in the v2.0.9

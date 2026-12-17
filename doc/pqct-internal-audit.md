@@ -171,10 +171,13 @@ bootstrap blocker is closed in code, subject to the residual-risk scope above.
    release evidence must separate them from PQ CT failures. They are not
    attributed to PQ CT, and the targeted PQ CT and regression suites pass.
 6. **Medium — Activation readiness (accepted internal residual risk,
-   2026-12-16).** Mainnet/testnet heights are 40000/35000 with regtest 500.
-   The coordinated hard fork still requires the release/upgrade plan to be
-   executed before those heights; the internal audit acceptance does not itself
-   deploy or authorize a mainnet release.
+   2026-12-16).** The original schedule was mainnet/testnet 40000/35000 with
+   regtest 500. v2.0.11 supersedes the mainnet v4 schedule: PQ CT v4 is not
+   scheduled on mainnet (`INT_MAX`) because its proof system is capped at about
+   64-bit, while testnet/regtest retain v4 for history and research. The
+   transparent ML-DSA-65 activation and legacy CT sunset remain at 40000.
+   The internal audit acceptance does not itself deploy or authorize a mainnet
+   release.
 7. **Low — Existing ML-DSA test bugs (fixed).** The KAT signed-message split
    and the pre-activation block-height assertion were corrected; the ML-DSA
    PQ spend/activation suite now passes 10 cases.
