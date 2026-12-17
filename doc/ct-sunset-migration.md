@@ -45,4 +45,4 @@ Requirements and limits:
   mempool expiry; it cannot be replaced.
 - A broadcast transaction still needs to confirm before the sunset. Use a
   competitive fee rate and do not wait for the last blocks.
-- After block 40000 there is no recovery path for unmigrated CT outputs.
+- At and after block 40000 there is no recovery path for unmigrated CT outputs.

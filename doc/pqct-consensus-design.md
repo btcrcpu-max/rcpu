@@ -20,6 +20,9 @@ upgrade, not a production privacy claim.
 - The internal audit is complete with explicitly accepted residual risks
   (2026-12-16); mainnet and testnet activation heights remain a release
   decision and must be reviewed/moved if the release plan is not ready.
+- Version 4 has **no withdrawal path to transparent outputs** in this design.
+  A deposit and every v4 output can only be spent into another v4 output.
+  Wallet RPC help carries this warning; users must opt in explicitly.
 
 ## 2. Version-4 wire format
 

@@ -49,6 +49,14 @@ terminal-position gap is closed. The accepted security target is explicitly
 about 64-bit, capped by the single Goldilocks batching challenge. H-1 and the
 formal H-2 soundness/ZK proof remain open.
 
+v2.0.8 follow-up (2026-12-17): the 2026-12-17 full and incremental audits were
+triaged. Fixed: wallet PQ change selection, PQ secret containers and unlock
+rollback, ML-DSA/ML-KEM RNG failure paths, STARK decoder remaining-byte bounds,
+CT rangeproof height gating, mempool activation triggers, and release/docs
+corrections. Remaining: proof-cost/economics measurement, formal FRI/ZK proof,
+dual-algo re-anchor credit, presync PoW accounting, per-netgroup orphan quotas,
+and single-maintainer governance.
+
 ## Artifacts reviewed
 
 - `src/pqct/` proof system, commitment, transaction, address, note and wallet

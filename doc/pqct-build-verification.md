@@ -270,9 +270,9 @@ Verified v2.0.5 run links:
 - Post-release main CI (including the stale Microsoft apt-source fix):
   https://github.com/btcrcpu-max/rcpu/actions/runs/49841216302
 
-The v2.0.5 tag's own CI run failed in `Install dependencies` on an external
-Microsoft apt repository; the release jobs and the subsequent main CI run
-passed.
+The v2.0.5 tag did not have a tag-level CI run; the release jobs and the
+subsequent main CI run passed. The stale Microsoft apt-source fix is already
+present on main.
 
 ## Follow-up: v2.0.6 oversized-v4 orphan fairness
 
@@ -295,3 +295,23 @@ tamper checks), the full PQCT/orphanage/keyfile suite passed 78 cases
 `txvalidation_tests`/`validation_tests` passed 26 cases
 (`build-msys2/src/tx-validation-v207.log`). The MSYS2 build succeeded
 (`build-msys2/build-v207d.log`). H-1 and the formal H-2 proof remain open.
+
+## Follow-up: v2.0.8 full-audit fixes
+
+v2.0.8 applies the actionable 2026-12-17 full-audit fixes: PQ change selection,
+STARK decoder bounds, CT rangeproof height gating, ML-DSA/ML-KEM randombytes
+failure handling, secure PQ secret containers, unlock rollback, mempool trigger
+coverage, and documentation/release corrections.
+
+The full MSYS2 build succeeded (`build-msys2/build-v208.log`). Targeted
+unit/wallet tests passed 68 cases (`build-msys2/src/audit-unit-v208.log`), the
+final broad unit regression suite passed 141 cases
+(`build-msys2/src/final-tests-v208.log`), FRI/STARK regression tests passed 18
+cases (`build-msys2/src/audit-fri-v208.log`), and the ML-DSA/PQ activation
+suites passed 10 cases (`build-msys2/src/pq-mldsa-v208.log`). The PQ wallet
+functional tests passed, including `wallet_pqct_spend.py`, `wallet_pq_key.py`,
+`wallet_pq_backup_spend.py`, `wallet_pq_spend.py`,
+`wallet_pq_spend_encrypted.py`, `wallet_pq_psbt.py`,
+`wallet_pq_encrypt_after_key.py`, `feature_pq_input_limit.py`, and
+`feature_activation_mempool_revalidation.py`. H-1, the formal H-2 proof, and
+the audit items listed as remaining in `release-notes-v2.0.8.md` remain open.

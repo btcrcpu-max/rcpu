@@ -58,6 +58,9 @@ Key source references:
   (`src/consensus/consensus.h`).
 - The rangeproof is stored in `vchRangeproof` on the `CTxOut`.
 - Validation rejects empty rangeproofs when CT is active.
+- From `nCTStrictRulesHeight` onward, the rangeproof's committed `max_value`
+  must be at most `MAX_MONEY` (2.1B RCPU). Before that height historical
+  acceptance is preserved for reindex compatibility.
 
 ## Wallet CT Output Scanning
 

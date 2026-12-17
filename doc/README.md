@@ -35,7 +35,8 @@ Pre-built binaries are available on the GitHub Releases page:
   <https://github.com/btcrcpu-max/rcpu/releases>
 
 Verify the SHA256 checksums and GPG signature before running. The signing key is
-published in each release as `RCPU-DEV-GPG-KEY.asc`.
+committed to the repository root as `RCPU-DEV-GPG-KEY.asc` (not attached as a
+separate release asset).
 
 Running
 -------

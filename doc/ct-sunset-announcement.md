@@ -2,7 +2,7 @@
 
 **Mainnet CT sunset: block 40000. Testnet: 35000. Regtest: 500.**
 
-After the sunset block, the consensus rules reject both creating a new
+At and after the sunset block, the consensus rules reject both creating a new
 confidential output and spending an old confidential output. There is no
 recovery transaction after that point.
 

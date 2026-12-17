@@ -3,6 +3,7 @@
 RCPU Core release notes live in [doc/release-notes/](release-notes/) and
 `doc/release-notes-v*.md` for recent top-level release notes:
 
+- [v2.0.8](release-notes-v2.0.8.md) — Full-audit fixes: PQ change after PQ activation/ECDSA sunset, STARK decoder memory bounds, CT rangeproof height gating, ML-DSA/ML-KEM RNG fail-closed, secure PQ secret containers and unlock rollback, mempool activation trigger coverage, and release/documentation corrections; activation heights unchanged.
 - [v2.0.7](release-notes-v2.0.7.md) — FRI terminal-layer soundness fix: commit the terminal layer and require all values constant; PQCTSTK4 proof format; accepted ~64-bit security target; H-1/H-2 remains open; activation heights unchanged.
 - [v2.0.6](release-notes-v2.0.6.md) — Orphan relay fairness: oversized PQ CT v4 orphan slots are capped per peer and globally, orphanage tests are in CI/release gates, and build evidence links; H-1/H-2 formal/economic risks remain open.
 - [v2.0.5](release-notes-v2.0.5.md) — PQ CT hardening and release gates: exact STARK parameter fences, v4 self-contained standardness and bounded v4 orphan budget, PQCT/PQ suites in the release gate, sweepct remaining-block output; H-1/H-2 formal/economic risks remain open.

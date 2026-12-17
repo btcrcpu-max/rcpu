@@ -10,7 +10,7 @@ ASIC resistance, and has used Pedersen commitments since genesis. From block
 alongside RandomX.
 
 **Repository**: https://github.com/btcrcpu-max/rcpu  
-**Current release**: **v2.0.7**
+**Current release**: **v2.0.8**
 
 ## Release hygiene
 
@@ -236,6 +236,9 @@ reindex is required.
 > separately as `nonce8`, big-endian comparison) is consensus from block
 > 21,000. v1.3.x nodes fork off after 21,000. Miners need `rcpuminer`
 > 1.0.27+ (1.0.28 recommended); pools need the matching Miningcore plugin.
+> RCPU headers carry a 32-bit nonce; only the low 32 bits of an external
+> 64-bit Ethash/Etchash nonce are used. Pools must not count the upper 32 bits
+> as additional search space.
 
 ## Code signing policy
 
