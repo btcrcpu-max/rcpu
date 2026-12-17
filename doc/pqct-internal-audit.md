@@ -57,6 +57,14 @@ corrections. Remaining: proof-cost/economics measurement, formal FRI/ZK proof,
 dual-algo re-anchor credit, presync PoW accounting, per-netgroup orphan quotas,
 and single-maintainer governance.
 
+v2.0.10 follow-up (2026-12-17): the v2.0.9 incremental audit's N-12 receive/send
+sunset gap is fixed. `getnewaddress` now supports and defaults to PQ after
+activation (subject to key availability), rejects ECDSA types at the sunset;
+transaction creation rejects ECDSA-only recipients/custom change and excludes
+ECDSA inputs at the sunset. N-13 single-key reuse and RPC/default alignment,
+N-14 parameter split, N-15 CI note correction, and the N-16/N-17 review
+responses are recorded in `audit-2026-12-17-v2.0.9-review.md`.
+
 ## Artifacts reviewed
 
 - `src/pqct/` proof system, commitment, transaction, address, note and wallet

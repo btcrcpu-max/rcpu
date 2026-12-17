@@ -315,3 +315,18 @@ functional tests passed, including `wallet_pqct_spend.py`, `wallet_pq_key.py`,
 `wallet_pq_encrypt_after_key.py`, `feature_pq_input_limit.py`, and
 `feature_activation_mempool_revalidation.py`. H-1, the formal H-2 proof, and
 the audit items listed as remaining in `release-notes-v2.0.8.md` remain open.
+
+## Follow-up: v2.0.10 N-12 receive/send sunset protection
+
+v2.0.10 adds the PQ receive default, ECDSA-sunset receive/send restrictions,
+and the ECDSA-input filter required by the v2.0.9 incremental audit N-12.
+
+The MSYS2 build succeeded (`build-msys2/build-v2010-2.log`) and the broad unit
+regression suite passed 141 cases (`build-msys2/src/final-tests-v2010.log`).
+The new `wallet_pq_sunset.py` functional test passed, including the receive
+default, ECDSA receive/change rejection at height 600, ECDSA recipient
+rejection, and a successful PQ-funded PQ payment. The PQ wallet/PQCT
+functional batch and the CT wallet suite passed; `wallet_backup_symlink.py`
+was skipped on Windows because symlink creation is not permitted. H-1, the
+formal H-2 proof, and the audit items listed in `release-notes-v2.0.10.md`
+remain open.

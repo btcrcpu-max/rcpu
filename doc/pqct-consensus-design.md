@@ -23,6 +23,11 @@ upgrade, not a production privacy claim.
 - Version 4 has **no withdrawal path to transparent outputs** in this design.
   A deposit and every v4 output can only be spent into another v4 output.
   Wallet RPC help carries this warning; users must opt in explicitly.
+- The transparent wallet currently has one PQ spend key. PQ receive addresses
+  and PQ change outputs therefore reuse the same P2WSH script/address; this is
+  a deliberate single-key limitation and a privacy tradeoff, not per-address
+  key derivation. Do not assume `getnewaddress`/`getrawchangeaddress` provide a
+  fresh PQ script for every call.
 
 ## 2. Version-4 wire format
 

@@ -23,6 +23,19 @@ v2.0.7: `AUDIT-2026-12-17-full.md` (full audit) and
 | Incremental N-10 — GPG key release asset wording | Corrected `doc/README.md` to point at the repository-root key. |
 | Incremental N-11 — final-layer decode bound | `MAX_FRI_FINAL_LAYER` is now derived from the STARK extension/degree ratio. |
 
+## Fixed in v2.0.10 (v2.0.9 incremental audit)
+
+| Finding | Disposition |
+|---|---|
+| N-12 — ECDSA sunset uncovered receive/send side | Fixed. `getnewaddress` supports `pq`, defaults to PQ after activation when the wallet can provide a key, and rejects ECDSA types at the ECDSA sunset. `CreateTransaction` rejects ECDSA-only recipients/custom change and automatic coin selection skips ECDSA inputs at the sunset. P2WSH/P2SH remain ambiguous by nature. |
+| N-13 — PQ address reuse / RPC default mismatch | Documented single-key reuse; `getrawchangeaddress` now honors `-changetype` until sunset and matches the transaction default-PQ condition. |
+| N-14 — `max_value` gate parameter reuse | `VerifyAmounts` now has separate `allow_zero_explicit` and `enforce_max_value` parameters; v2.0.10 notes record the historical-reindex qualification. |
+| N-15 — CI attribution in v2.0.9 notes | Corrected: the failure was v2.0.8 main CI run 50001500793, not a tag build. |
+| N-16 — locked-wallet PQ size estimate | Not applicable to current code: `CalculateMaximumSignedInputSize` returns 1400 for `IsPQScript`; ask the auditor to recheck. |
+| N-17 — unsigned Windows asset naming | Explained by the workflow's explicit unsigned branch; step renamed to "Sign Windows installer (Authenticode) or label unsigned". |
+
+See `audit-2026-12-17-v2.0.9-review.md` for the review rationale.
+
 ## Remaining open
 
 - Full H-2 / incremental H-2: formal FRI soundness and zero-knowledge argument,
