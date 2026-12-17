@@ -43,8 +43,6 @@ static constexpr size_t STARK_CONSTRAINT_COUNT =
 // query count. This is not a 128-bit claim. The FRI terminal layer is now
 // committed and checked constant; a formal FRI soundness/ZK analysis remains
 // open (H-2).
-static constexpr size_t STARK_EXTENSION_FACTOR = 512;
-static constexpr size_t STARK_FRI_DEGREE_FACTOR = 16;
 static constexpr size_t STARK_FRI_QUERIES = 26;
 static constexpr size_t STARK_MIN_TRACE_LENGTH = 128;
 static constexpr size_t STARK_MASK_DEGREE = 128;

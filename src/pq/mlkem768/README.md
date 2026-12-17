@@ -9,8 +9,10 @@ License: CC0 for the ML-KEM implementation; the Keccak code carries its
 public-domain/MIT notices in the source headers. See the upstream `LICENSE`
 and per-file notices.
 
-Status: **not audited for production consensus or wallet use.** This is an
-integration and test-vector step for note delivery.
+Status: **vendored and internally reviewed; used for PQ CT note-key delivery.**
+It has not been externally audited, and the CLEAN implementation is not
+constant-time. `randombytes()` failure now fails closed in key generation and
+encapsulation (returning -1).
 
 The `fips202.c` and `randombytes.c` implementations are shared with the
 vendored ML-DSA-65 tree and are not duplicated here. The RCPU wrapper is

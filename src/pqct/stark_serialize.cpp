@@ -24,7 +24,7 @@ static constexpr size_t MAX_TRACE_VECTOR = 1024;
 static constexpr size_t MAX_STARK_QUERY_COUNT = 1024;
 static constexpr size_t MAX_PATH_LENGTH = 64;
 static constexpr size_t MAX_FRI_ROOTS = 128;
-static constexpr size_t MAX_FRI_FINAL_LAYER = 4096;
+static constexpr size_t MAX_FRI_FINAL_LAYER = STARK_FRI_FINAL_LAYER_SIZE;
 static constexpr size_t MAX_FRI_QUERIES = 4096;
 static constexpr size_t MAX_FRI_LAYERS = 128;
 
@@ -226,6 +226,7 @@ public:
     }
 
     bool AtEnd() const { return m_offset == m_size; }
+    size_t Remaining() const { return m_size - m_offset; }
 
 private:
     const unsigned char* m_data;
@@ -344,7 +345,8 @@ bool DeserializePqctStarkProof(const unsigned char* data, size_t len, PqctStarkP
     result.trace_length = trace_length;
 
     uint32_t unique_hash_count = 0;
-    if (!reader.U32(unique_hash_count) || unique_hash_count > MAX_UNIQUE_HASHES) {
+    if (!reader.U32(unique_hash_count) || unique_hash_count > MAX_UNIQUE_HASHES ||
+        unique_hash_count > reader.Remaining() / sizeof(Hash256)) {
         return false;
     }
     std::vector<Hash256> hashes(unique_hash_count);
@@ -362,7 +364,8 @@ bool DeserializePqctStarkProof(const unsigned char* data, size_t len, PqctStarkP
     }
 
     uint32_t stark_query_count = 0;
-    if (!reader.U32(stark_query_count) || stark_query_count > MAX_STARK_QUERY_COUNT) {
+    if (!reader.U32(stark_query_count) || stark_query_count > MAX_STARK_QUERY_COUNT ||
+        stark_query_count > reader.Remaining() / 8) {
         return false;
     }
     result.queries.resize(stark_query_count);
@@ -393,7 +396,8 @@ bool DeserializePqctStarkProof(const unsigned char* data, size_t len, PqctStarkP
     result.fri.num_queries = num_queries;
 
     uint32_t root_count = 0;
-    if (!reader.U32(root_count) || root_count > MAX_FRI_ROOTS) {
+    if (!reader.U32(root_count) || root_count > MAX_FRI_ROOTS ||
+        root_count > reader.Remaining() / 4) {
         return false;
     }
     result.fri.roots.resize(root_count);
@@ -407,7 +411,8 @@ bool DeserializePqctStarkProof(const unsigned char* data, size_t len, PqctStarkP
         return false;
     }
     uint32_t final_layer_count = 0;
-    if (!reader.U32(final_layer_count) || final_layer_count > MAX_FRI_FINAL_LAYER) {
+    if (!reader.U32(final_layer_count) || final_layer_count > MAX_FRI_FINAL_LAYER ||
+        final_layer_count > reader.Remaining() / 8) {
         return false;
     }
     result.fri.final_layer.resize(final_layer_count);
@@ -418,7 +423,8 @@ bool DeserializePqctStarkProof(const unsigned char* data, size_t len, PqctStarkP
     }
 
     uint32_t query_count = 0;
-    if (!reader.U32(query_count) || query_count > MAX_FRI_QUERIES) {
+    if (!reader.U32(query_count) || query_count > MAX_FRI_QUERIES ||
+        query_count > reader.Remaining() / 12) {
         return false;
     }
     result.fri.queries.resize(query_count);

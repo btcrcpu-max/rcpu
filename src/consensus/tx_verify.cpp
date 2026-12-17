@@ -317,7 +317,7 @@ bool Consensus::CheckTxInputs(const CTransaction& tx, TxValidationState& state, 
             if (out.nValue.IsCommitment()) {
                 return state.Invalid(TxValidationResult::TX_CONSENSUS,
                     "bad-ct-sunset-output",
-                    "confidential output created after the CT sunset height");
+                    "confidential output created at or after the CT sunset height");
             }
         }
         for (unsigned int i = 0; i < tx.vin.size(); ++i) {
@@ -325,7 +325,7 @@ bool Consensus::CheckTxInputs(const CTransaction& tx, TxValidationState& state, 
             if (coin.nHeight < nCTSunsetHeight && coin.out.nValue.IsCommitment()) {
                 return state.Invalid(TxValidationResult::TX_CONSENSUS,
                     "bad-ct-sunset-spend",
-                    "old confidential output spent after the CT sunset height");
+                    "old confidential output spent at or after the CT sunset height");
             }
         }
     }

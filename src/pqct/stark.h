@@ -14,6 +14,10 @@
 
 namespace pqct {
 
+inline constexpr size_t STARK_EXTENSION_FACTOR = 512;
+inline constexpr size_t STARK_FRI_DEGREE_FACTOR = 16;
+inline constexpr size_t STARK_FRI_FINAL_LAYER_SIZE = STARK_EXTENSION_FACTOR / STARK_FRI_DEGREE_FACTOR;
+
 struct PqctStarkQuery {
     size_t index{0};
     std::vector<Goldilocks> trace_here;

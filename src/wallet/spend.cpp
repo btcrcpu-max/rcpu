@@ -12,6 +12,7 @@
 #include <consensus/validation.h>
 #include <interfaces/chain.h>
 #include <limits>
+#include <memory>
 #include <numeric>
 #include <optional>
 #include <policy/policy.h>
@@ -1175,7 +1176,31 @@ static util::Result<CreatedTransactionResult> CreateTransactionInternal(
     if (conf_change && has_conf_spkman && (has_conf_recipient || has_conf_utxo) && !ct_sunset_blocked) {
         change_type = OutputType::CONFIDENTIAL;
     }
-    ReserveDestination reservedest(&wallet, change_type);
+    // RCPU H-1: transparent P2WPKH change becomes unspendable after the ECDSA
+    // sunset. Use the wallet's PQ P2WSH script as change after PQ activation
+    // when no explicit change was requested, and force it at the ECDSA sunset.
+    const CScript pq_change_script = wallet.GetPQScript();
+    const bool custom_change = std::get_if<CNoDestination>(&coin_control.destChange) == nullptr;
+    const bool ecdsa_sunset = consensus.nECDSASunsetHeight != std::numeric_limits<int>::max() &&
+                              spend_height >= consensus.nECDSASunsetHeight;
+    const bool pq_active = consensus.nPQActivationHeight != std::numeric_limits<int>::max() &&
+                           spend_height >= consensus.nPQActivationHeight;
+    bool use_pq_change = false;
+    if (!custom_change && change_type != OutputType::CONFIDENTIAL) {
+        if (ecdsa_sunset) {
+            if (pq_change_script.empty()) {
+                return util::Error{_("ECDSA sunset has been reached and this wallet has no PQ change key; create a PQ key or set an explicit change address.")};
+            }
+            use_pq_change = true;
+        } else if (pq_active && !pq_change_script.empty() &&
+                   !coin_control.m_change_type && !wallet.m_default_change_type) {
+            use_pq_change = true;
+        }
+    }
+    std::unique_ptr<ReserveDestination> reservedest;
+    if (!use_pq_change) {
+        reservedest = std::make_unique<ReserveDestination>(&wallet, change_type);
+    }
     unsigned int outputs_to_subtract_fee_from = 0; // The number of outputs which we are subtracting the fee from
     for (const auto& recipient : vecSend) {
         recipients_sum += recipient.nAmount;
@@ -1260,20 +1285,28 @@ static util::Result<CreatedTransactionResult> CreateTransactionInternal(
         // Reserve a new key pair from key pool. If it fails, provide a dummy
         // destination in case we don't need change.
         CTxDestination dest;
-        auto op_dest = reservedest.GetReservedDestination(true);
-        if (!op_dest) {
-            error = _("Transaction needs a change address, but we can't generate it.") + Untranslated(" ") + util::ErrorString(op_dest);
-} else {
-            dest = *op_dest;
-            if (change_type == OutputType::CONFIDENTIAL) {
-                resolve_change_key(dest);
+        if (use_pq_change) {
+            if (!ExtractDestination(pq_change_script, dest)) {
+                error = _("Cannot derive the PQ change destination.");
+            } else {
+                scriptChange = pq_change_script;
             }
-            scriptChange = GetScriptForDestination(dest);
+        } else {
+            auto op_dest = reservedest->GetReservedDestination(true);
+            if (!op_dest) {
+                error = _("Transaction needs a change address, but we can't generate it.") + Untranslated(" ") + util::ErrorString(op_dest);
+            } else {
+                dest = *op_dest;
+                if (change_type == OutputType::CONFIDENTIAL) {
+                    resolve_change_key(dest);
+                }
+                scriptChange = GetScriptForDestination(dest);
+            }
         }
         // A valid destination implies a change script (and
         // vice-versa). An empty change script will abort later, if the
         // change keypool ran out, but change is required.
-CHECK_NONFATAL(IsValidDestination(dest) != scriptChange.empty());
+        CHECK_NONFATAL(IsValidDestination(dest) != scriptChange.empty());
     }
     CTxOut change_prototype_txout(0, scriptChange);
     {
@@ -2073,7 +2106,9 @@ CHECK_NONFATAL(IsValidDestination(dest) != scriptChange.empty());
 
     // Before we return success, we assume any change key will be used to prevent
     // accidental reuse.
-    reservedest.KeepDestination();
+    if (reservedest) {
+        reservedest->KeepDestination();
+    }
     if (inj_reservedest) {
         inj_reservedest->KeepDestination();
     }

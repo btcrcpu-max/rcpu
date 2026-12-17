@@ -149,6 +149,22 @@ BOOST_AUTO_TEST_CASE(stark_proof_accepts_valid_statement)
     }
 }
 
+BOOST_AUTO_TEST_CASE(stark_proof_rejects_oversized_hash_table_prefix)
+{
+    // M-1: a short packet must not cause the decoder to allocate a hash table
+    // sized from an attacker-controlled count. The decoder now checks the
+    // remaining byte count before resizing any hash/query/final-layer vector.
+    std::vector<unsigned char> header(16, 0);
+    std::memcpy(header.data(), "PQCTSTK4", 8);
+    header[8] = 0x80; // trace_length = 128 (LE)
+    header[12] = 0x00;
+    header[13] = 0x00;
+    header[14] = 0x04; // unique_hash_count = 0x00040000 (MAX_UNIQUE_HASHES)
+    header[15] = 0x00;
+    pqct::PqctStarkProof parsed;
+    BOOST_CHECK(!pqct::DeserializePqctStarkProof(header.data(), header.size(), parsed));
+}
+
 BOOST_AUTO_TEST_CASE(stark_proof_accepts_single_input)
 {
     using pqct::CommitAmount;

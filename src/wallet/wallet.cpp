@@ -973,7 +973,7 @@ bool CWallet::GeneratePQKey()
     pqct::PqctNoteKey note_key;
     if (!pqct::GeneratePqctNoteKey(note_key)) return false;
     record.note_pubkey = note_key.public_key;
-    record.note_seckey = note_key.secret_key;
+    record.note_seckey.assign(note_key.secret_key.begin(), note_key.secret_key.end());
 
     std::string error;
     if (!pq::PQAddressForKey(record.pubkey, record.address, error)) return false;
@@ -989,14 +989,14 @@ bool CWallet::GeneratePQKey()
         GetStrongRandBytes(iv);
         std::vector<unsigned char> ciphertext;
         if (!EncryptSecret(vMasterKey, plain_secret, iv, ciphertext)) return false;
-        record.seckey = ciphertext;
+        record.seckey.assign(ciphertext.begin(), ciphertext.end());
         record.iv.assign(iv.begin(), iv.end());
 
         uint256 note_iv;
         GetStrongRandBytes(note_iv);
         std::vector<unsigned char> note_ciphertext;
         if (!EncryptSecret(vMasterKey, plain_note_secret, note_iv, note_ciphertext)) return false;
-        record.note_seckey = note_ciphertext;
+        record.note_seckey.assign(note_ciphertext.begin(), note_ciphertext.end());
         record.note_iv.assign(note_iv.begin(), note_iv.end());
         record.encrypted = true;
     }
@@ -1023,7 +1023,7 @@ bool CWallet::GeneratePQCTNoteKey()
     pqct::PqctNoteKey note_key;
     if (!pqct::GeneratePqctNoteKey(note_key)) return false;
     record.note_pubkey = note_key.public_key;
-    record.note_seckey = note_key.secret_key;
+    record.note_seckey.assign(note_key.secret_key.begin(), note_key.secret_key.end());
     record.note_iv.clear();
     if (!DerivePqctAddressForRecord(record.pubkey, record.note_pubkey, record.pqct_address)) {
         return false;
@@ -1036,7 +1036,7 @@ bool CWallet::GeneratePQCTNoteKey()
         GetStrongRandBytes(note_iv);
         std::vector<unsigned char> note_ciphertext;
         if (!EncryptSecret(vMasterKey, plain_note_secret, note_iv, note_ciphertext)) return false;
-        record.note_seckey = note_ciphertext;
+        record.note_seckey.assign(note_ciphertext.begin(), note_ciphertext.end());
         record.note_iv.assign(note_iv.begin(), note_iv.end());
     }
     record.version = PQKeyRecord::CURRENT_VERSION;
@@ -1060,7 +1060,7 @@ bool CWallet::EncryptPQKey(const CKeyingMaterial& master_key, WalletBatch& batch
     GetStrongRandBytes(iv);
     std::vector<unsigned char> ciphertext;
     if (!EncryptSecret(master_key, plain, iv, ciphertext)) return false;
-    record.seckey = ciphertext;
+    record.seckey.assign(ciphertext.begin(), ciphertext.end());
     record.iv.assign(iv.begin(), iv.end());
 
     if (record.version >= 2) {
@@ -1070,7 +1070,7 @@ bool CWallet::EncryptPQKey(const CKeyingMaterial& master_key, WalletBatch& batch
         GetStrongRandBytes(note_iv);
         std::vector<unsigned char> note_ciphertext;
         if (!EncryptSecret(master_key, note_plain, note_iv, note_ciphertext)) return false;
-        record.note_seckey = note_ciphertext;
+        record.note_seckey.assign(note_ciphertext.begin(), note_ciphertext.end());
         record.note_iv.assign(note_iv.begin(), note_iv.end());
     }
 
@@ -1088,7 +1088,8 @@ bool CWallet::DecryptPQKey(const CKeyingMaterial& master_key)
     uint256 iv;
     std::copy(m_pq_key_record->iv.begin(), m_pq_key_record->iv.end(), iv.begin());
     CKeyingMaterial plain;
-    if (!DecryptSecret(master_key, m_pq_key_record->seckey, iv, plain)) return false;
+    const std::vector<unsigned char> ciphertext(m_pq_key_record->seckey.begin(), m_pq_key_record->seckey.end());
+    if (!DecryptSecret(master_key, ciphertext, iv, plain)) return false;
     if (plain.size() != PQCLEAN_MLDSA65_CLEAN_CRYPTO_SECRETKEYBYTES) return false;
 
     CKeyingMaterial note_plain;
@@ -1098,7 +1099,8 @@ bool CWallet::DecryptPQKey(const CKeyingMaterial& master_key)
         }
         uint256 note_iv;
         std::copy(m_pq_key_record->note_iv.begin(), m_pq_key_record->note_iv.end(), note_iv.begin());
-        if (!DecryptSecret(master_key, m_pq_key_record->note_seckey, note_iv, note_plain)) {
+        const std::vector<unsigned char> note_ciphertext(m_pq_key_record->note_seckey.begin(), m_pq_key_record->note_seckey.end());
+        if (!DecryptSecret(master_key, note_ciphertext, note_iv, note_plain)) {
             return false;
         }
         if (note_plain.size() != pq::MLKEM768_SECRETKEY_SIZE) {
@@ -1111,7 +1113,7 @@ bool CWallet::DecryptPQKey(const CKeyingMaterial& master_key)
     return true;
 }
 
-bool CWallet::GetPQSecret(std::vector<unsigned char>& secret) const
+bool CWallet::GetPQSecret(CKeyingMaterial& secret) const
 {
     LOCK(cs_wallet);
     if (m_pq_seckey.empty()) return false;
@@ -1127,7 +1129,7 @@ bool CWallet::GetPQPublicKey(std::vector<unsigned char>& pubkey) const
     return true;
 }
 
-bool CWallet::GetPQCTNoteSecret(std::vector<unsigned char>& secret) const
+bool CWallet::GetPQCTNoteSecret(CKeyingMaterial& secret) const
 {
     LOCK(cs_wallet);
     if (m_pqct_note_seckey.empty()) return false;
@@ -1179,13 +1181,13 @@ bool CWallet::CreatePqctTransaction(const std::string& recipient,
         return false;
     }
 
-    std::vector<unsigned char> note_secret;
+    CKeyingMaterial note_secret;
     if (!GetPQCTNoteSecret(note_secret)) {
         error = "PQ CT note secret is unavailable";
         return false;
     }
     std::vector<unsigned char> spend_public_key;
-    std::vector<unsigned char> spend_secret_key;
+    CKeyingMaterial spend_secret_key;
     if (!GetPQPublicKey(spend_public_key) || !GetPQSecret(spend_secret_key)) {
         error = "PQ CT spend key is unavailable";
         return false;
@@ -4314,10 +4316,10 @@ bool CWallet::Unlock(const CKeyingMaterial& vMasterKeyIn)
                 return false;
             }
         }
-        vMasterKey = vMasterKeyIn;
-        if (!DecryptPQKey(vMasterKey)) {
+        if (!DecryptPQKey(vMasterKeyIn)) {
             return false;
         }
+        vMasterKey = vMasterKeyIn;
     }
     NotifyStatusChanged(this);
 

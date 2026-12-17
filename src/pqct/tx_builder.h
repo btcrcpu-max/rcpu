@@ -7,6 +7,7 @@
 #include <pqct/address.h>
 #include <pqct/transaction.h>
 #include <pqct/utxo.h>
+#include <support/allocators/secure.h>
 
 #include <string>
 #include <vector>
@@ -21,7 +22,7 @@ struct PqctSpendInput {
     Goldilocks amount;
     Goldilocks blinding;
     std::vector<unsigned char> public_key; // owner ML-DSA-65 public key
-    std::vector<unsigned char> secret_key; // owner ML-DSA-65 secret key
+    std::vector<unsigned char, secure_allocator<unsigned char>> secret_key; // owner ML-DSA-65 secret key
 };
 
 /** One output: recipient address, amount, blinding, and fresh AEAD nonce. */

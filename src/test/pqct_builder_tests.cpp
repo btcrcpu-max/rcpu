@@ -106,7 +106,7 @@ BOOST_AUTO_TEST_CASE(builder_creates_a_valid_spend_and_recipient_note)
     input.coin.commitment = pqct::CommitAmount(input.amount, input.blinding);
     input.coin.script_pubkey = pqct::SerializePqctScriptPubKey(owner.address);
     input.public_key = owner.public_key;
-    input.secret_key = owner.secret_key;
+    input.secret_key.assign(owner.secret_key.begin(), owner.secret_key.end());
 
     pqct::PqctRecipient recipient;
     recipient.address = recipient_address;
@@ -174,7 +174,7 @@ BOOST_AUTO_TEST_CASE(builder_rejects_unbalanced_or_mismatched_inputs)
     input.coin.commitment = pqct::CommitAmount(input.amount, input.blinding);
     input.coin.script_pubkey = pqct::SerializePqctScriptPubKey(owner.address);
     input.public_key = owner.public_key;
-    input.secret_key = owner.secret_key;
+    input.secret_key.assign(owner.secret_key.begin(), owner.secret_key.end());
 
     pqct::PqctRecipient recipient;
     recipient.address = recipient_address;

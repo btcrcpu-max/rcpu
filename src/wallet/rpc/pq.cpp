@@ -165,7 +165,7 @@ RPCHelpMan depositpqct()
 {
     return RPCHelpMan{
         "depositpqct",
-        "Converts transparent wallet funds into an explicit public deposit output for a PQ CT v4 address. A later v4 transaction can consume the deposit as a public input and create confidential outputs.\n",
+        "Converts transparent wallet funds into an explicit public deposit output for a PQ CT v4 address. A later v4 transaction can consume the deposit as a public input and create confidential outputs. WARNING: there is no v4-to-transparent withdrawal path; deposited funds can only move to other PQ CT v4 outputs.\n",
         {
             {"amount", RPCArg::Type::AMOUNT, RPCArg::Optional::NO, "The public deposit amount."},
             {"address", RPCArg::Type::STR, RPCArg::Default{""}, "The destination PQ CT address; defaults to this wallet's address."},
@@ -215,7 +215,7 @@ RPCHelpMan sendpqct()
 {
     return RPCHelpMan{
         "sendpqct",
-        "Builds, proves, signs and broadcasts a PQ CT v4 transaction spending wallet-owned v4 outputs.\n",
+        "Builds, proves, signs and broadcasts a PQ CT v4 transaction spending wallet-owned v4 outputs. WARNING: there is no v4-to-transparent withdrawal path.\n",
         {
             {"address", RPCArg::Type::STR, RPCArg::Optional::NO, "The PQ CT v2 destination address."},
             {"amount", RPCArg::Type::AMOUNT, RPCArg::Optional::NO, "The amount to send."},

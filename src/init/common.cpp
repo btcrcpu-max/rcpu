@@ -155,5 +155,6 @@ void LogPackageVersion()
     version_string += " (release build)";
 #endif
     LogPrintf(PACKAGE_NAME " version %s\n", version_string);
+    LogPrintf("PQ CT STARK proof format: PQCTSTK4\n");
 }
 } // namespace init

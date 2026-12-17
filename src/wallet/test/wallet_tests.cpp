@@ -1043,8 +1043,8 @@ BOOST_AUTO_TEST_CASE(pqct_wallet_key_generation_and_encryption)
         Span<const unsigned char>{spend_pubkey.data(), spend_pubkey.size()}, spend_hash));
     BOOST_CHECK(address.spend_key_hash == spend_hash);
 
-    std::vector<unsigned char> spend_secret;
-    std::vector<unsigned char> note_secret;
+    CKeyingMaterial spend_secret;
+    CKeyingMaterial note_secret;
     std::vector<unsigned char> note_pubkey;
     BOOST_REQUIRE(m_wallet.GetPQSecret(spend_secret));
     BOOST_REQUIRE(m_wallet.GetPQCTNoteSecret(note_secret));
@@ -1080,7 +1080,7 @@ BOOST_AUTO_TEST_CASE(pqct_wallet_v1_record_upgrade)
     v1.version = 1;
     v1.encrypted = false;
     v1.pubkey = pubkey;
-    v1.seckey = seckey;
+    v1.seckey.assign(seckey.begin(), seckey.end());
     v1.address = address;
     v1.created_height = 42;
 
@@ -1101,7 +1101,7 @@ BOOST_AUTO_TEST_CASE(pqct_wallet_v1_record_upgrade)
     BOOST_CHECK(!m_wallet.GetPQCTAddress().empty());
     BOOST_CHECK_EQUAL(m_wallet.GetPQAddress(), address);
 
-    std::vector<unsigned char> note_secret;
+    CKeyingMaterial note_secret;
     std::vector<unsigned char> note_pubkey;
     BOOST_REQUIRE(m_wallet.GetPQCTNoteSecret(note_secret));
     BOOST_REQUIRE(m_wallet.GetPQCTNotePublicKey(note_pubkey));
@@ -1321,7 +1321,7 @@ BOOST_AUTO_TEST_CASE(pqct_wallet_v2_record_db_reload)
     BOOST_CHECK(reloaded->IsCrypted());
     BOOST_CHECK(reloaded->IsLocked());
     BOOST_REQUIRE(reloaded->Unlock("passphrase"));
-    std::vector<unsigned char> note_secret;
+    CKeyingMaterial note_secret;
     BOOST_REQUIRE(reloaded->GetPQCTNoteSecret(note_secret));
     BOOST_CHECK_EQUAL(note_secret.size(), pq::MLKEM768_SECRETKEY_SIZE);
 }

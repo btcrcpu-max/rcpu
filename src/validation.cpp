@@ -3127,7 +3127,10 @@ bool Chainstate::ConnectTip(BlockValidationState& state, CBlockIndex* pindexNew,
                    (next_height == rule_height ||
                     (prev_height < rule_height && pindexNew->nHeight >= rule_height));
         };
-        if (crosses_or_reaches(consensus.nCTSunsetHeight) ||
+        if (crosses_or_reaches(consensus.nCTStrictRulesHeight) ||
+            crosses_or_reaches(consensus.nCTActivationHeight) ||
+            crosses_or_reaches(consensus.nBanPathAHeight) ||
+            crosses_or_reaches(consensus.nCTSunsetHeight) ||
             crosses_or_reaches(consensus.nPQActivationHeight) ||
             crosses_or_reaches(consensus.nECDSASunsetHeight) ||
             crosses_or_reaches(consensus.nPQCTActivationHeight)) {

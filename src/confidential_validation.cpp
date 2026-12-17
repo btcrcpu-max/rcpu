@@ -47,7 +47,7 @@ bool ExplicitCommit(secp256k1_pedersen_commitment& commit, CAmount value)
 }
 
 /** Verify the range proof for a confidential (committed) output. */
-bool VerifyRangeProof(const CTxOut& out)
+bool VerifyRangeProof(const CTxOut& out, bool enforce_max_value)
 {
     const CConfidentialValue& val = out.nValue;
     if (!val.IsCommitment()) {
@@ -72,7 +72,7 @@ bool VerifyRangeProof(const CTxOut& out)
     }
     // P2 C-5: a valid rangeproof must not claim a max value above MAX_MONEY,
     // otherwise the confidential output could encode more than the full supply.
-    if (max_value > static_cast<uint64_t>(MAX_MONEY)) {
+    if (enforce_max_value && max_value > static_cast<uint64_t>(MAX_MONEY)) {
         return false;
     }
     return true;
@@ -186,7 +186,7 @@ bool VerifyAmounts(const std::vector<CTxOut>& inputs, const CTransaction& tx, CA
             if (secp256k1_pedersen_commitment_parse(ctx, &vDataOut[i], val.vchCommitment.data()) != 1) {
                 return false;
             }
-            if (!VerifyRangeProof(out)) {
+            if (!VerifyRangeProof(out, allow_zero_explicit)) {
                 return false;
             }
         } else {

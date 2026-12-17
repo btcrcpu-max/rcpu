@@ -27,7 +27,7 @@ static bool UnblindPqctOutput(const CWallet& wallet, const CTxOut& txout,
                               CAmount& value, uint256& blind)
 {
     if (!txout.nValue.IsPqctCommitment()) return false;
-    std::vector<unsigned char> note_secret;
+    CKeyingMaterial note_secret;
     if (!wallet.GetPQCTNoteSecret(note_secret)) return false;
 
     unsigned char commitment_bytes[32] = {};

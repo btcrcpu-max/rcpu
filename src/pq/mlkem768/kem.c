@@ -49,7 +49,9 @@ int PQCLEAN_MLKEM768_CLEAN_crypto_kem_keypair_derand(uint8_t *pk,
 int PQCLEAN_MLKEM768_CLEAN_crypto_kem_keypair(uint8_t *pk,
         uint8_t *sk) {
     uint8_t coins[2 * KYBER_SYMBYTES];
-    randombytes(coins, 2 * KYBER_SYMBYTES);
+    if (randombytes(coins, 2 * KYBER_SYMBYTES) != 0) {
+        return -1;
+    }
     PQCLEAN_MLKEM768_CLEAN_crypto_kem_keypair_derand(pk, sk, coins);
     return 0;
 }
@@ -111,7 +113,9 @@ int PQCLEAN_MLKEM768_CLEAN_crypto_kem_enc(uint8_t *ct,
         uint8_t *ss,
         const uint8_t *pk) {
     uint8_t coins[KYBER_SYMBYTES];
-    randombytes(coins, KYBER_SYMBYTES);
+    if (randombytes(coins, KYBER_SYMBYTES) != 0) {
+        return -1;
+    }
     PQCLEAN_MLKEM768_CLEAN_crypto_kem_enc_derand(ct, ss, pk, coins);
     return 0;
 }

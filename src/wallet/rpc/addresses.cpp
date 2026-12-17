@@ -121,8 +121,12 @@ RPCHelpMan getrawchangeaddress()
         throw JSONRPCError(RPC_WALLET_ERROR, "Error: This wallet has no available keys");
     }
 
-    OutputType output_type = pwallet->m_default_change_type.value_or(pwallet->m_default_address_type);
     const bool explicit_type = !request.params[0].isNull();
+    const auto& consensus = Params().GetConsensus();
+    const int spend_height = pwallet->GetLastBlockHeightOrZero() + 1;
+    const bool ecdsa_sunset = consensus.nECDSASunsetHeight != std::numeric_limits<int>::max() &&
+                              spend_height >= consensus.nECDSASunsetHeight;
+    OutputType output_type = pwallet->m_default_change_type.value_or(pwallet->m_default_address_type);
     if (explicit_type) {
         std::optional<OutputType> parsed = ParseOutputType(request.params[0].get_str());
         if (!parsed) {
@@ -133,13 +137,18 @@ RPCHelpMan getrawchangeaddress()
         output_type = parsed.value();
     }
 
+    if (!explicit_type && spend_height >= consensus.nPQActivationHeight && pwallet->HasPQKey()) {
+        return pwallet->GetPQAddress();
+    }
+    if (ecdsa_sunset && output_type != OutputType::CONFIDENTIAL) {
+        throw JSONRPCError(RPC_WALLET_ERROR, strprintf("ECDSA change addresses are disabled at the ECDSA sunset (block %d); use the wallet PQ address", consensus.nECDSASunsetHeight));
+    }
+
     // RCPU: Reject legacy (Base58) change addresses on mainnet
     if (output_type == OutputType::LEGACY && Params().GetChainType() == ChainType::RCPUMAIN) {
         throw JSONRPCError(RPC_INVALID_PARAMETER, "Legacy (Base58) change addresses are not supported on RCPU mainnet. Use Bech32 (rcpu1...) addresses.");
     }
     if (output_type == OutputType::CONFIDENTIAL) {
-        const auto& consensus = Params().GetConsensus();
-        const int spend_height = pwallet->GetLastBlockHeightOrZero() + 1;
         if (consensus.nCTSunsetHeight != std::numeric_limits<int>::max() &&
             spend_height >= CTStopHeight(consensus.nCTSunsetHeight)) {
             if (explicit_type) {

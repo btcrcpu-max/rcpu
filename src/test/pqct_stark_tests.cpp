@@ -231,6 +231,29 @@ BOOST_AUTO_TEST_CASE(fri_rejects_tampering)
     bad.final_root[0] ^= 0x01;
     BOOST_CHECK(!FriVerify(bad, "pqct-fri-test"));
 
+    // N-9: recompute a valid terminal Merkle root but make the terminal layer
+    // non-constant. The verifier must reject on the equality loop, not merely
+    // because the root does not match.
+    bad = proof;
+    bad.final_layer[1] += Goldilocks::FromU64(1);
+    {
+        std::vector<pqct::Hash256> leaves;
+        leaves.reserve(bad.final_layer.size());
+        for (const Goldilocks& value : bad.final_layer) {
+            leaves.push_back(pqct::HashLeaf(std::vector<Goldilocks>{value}, 0x46524901ULL));
+        }
+        bad.final_root = pqct::MerkleTree(leaves).Root();
+    }
+    BOOST_CHECK(!FriVerify(bad, "pqct-fri-test"));
+
+    bad = proof;
+    bad.final_layer.pop_back();
+    BOOST_CHECK(!FriVerify(bad, "pqct-fri-test"));
+
+    bad = proof;
+    bad.final_layer.push_back(bad.final_value);
+    BOOST_CHECK(!FriVerify(bad, "pqct-fri-test"));
+
     bad = proof;
     bad.queries[0].layers[0].first += Goldilocks::FromU64(1);
     BOOST_CHECK(!FriVerify(bad, "pqct-fri-test"));

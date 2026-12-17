@@ -331,14 +331,14 @@ struct PQKeyRecord
     int version{CURRENT_VERSION};
     bool encrypted{false};
     std::vector<unsigned char> pubkey;
-    std::vector<unsigned char> seckey; // plaintext or AES ciphertext
+    CKeyingMaterial seckey; // plaintext or AES ciphertext; secure-allocator-backed
     std::vector<unsigned char> iv;     // present when encrypted
     std::string address;
     int32_t created_height{0};
 
     // Version 2 fields. `encrypted` covers both seckey and note_seckey.
     std::vector<unsigned char> note_pubkey;
-    std::vector<unsigned char> note_seckey; // plaintext or AES ciphertext
+    CKeyingMaterial note_seckey; // plaintext or AES ciphertext; secure-allocator-backed
     std::vector<unsigned char> note_iv;     // present when encrypted
     std::string pqct_address;
 
@@ -560,9 +560,9 @@ public:
     bool SavePQKeyRecord(WalletBatch& batch);
     bool EncryptPQKey(const CKeyingMaterial& master_key, WalletBatch& batch);
     bool DecryptPQKey(const CKeyingMaterial& master_key);
-    bool GetPQSecret(std::vector<unsigned char>& secret) const;
+    bool GetPQSecret(CKeyingMaterial& secret) const;
     bool GetPQPublicKey(std::vector<unsigned char>& pubkey) const;
-    bool GetPQCTNoteSecret(std::vector<unsigned char>& secret) const;
+    bool GetPQCTNoteSecret(CKeyingMaterial& secret) const;
     bool GetPQCTNotePublicKey(std::vector<unsigned char>& pubkey) const;
     bool CreatePqctTransaction(const std::string& recipient,
                                CAmount amount,
