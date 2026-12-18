@@ -50,9 +50,10 @@ review, production hardware measurements, and general Bitcoin Core auditing.
    314,012 B -> 633,584 B proof size and about 2x prove/verify cost. Worst-case
    input/output proof size, memory, P2P/mempool/block-weight behavior and
    target-hardware measurements remain open.
-4. **Medium, open — proof-format reporting.** `getblockchaininfo` and startup
-   logging still report `PQCTSTK4`. They need v5-aware wording before a v5
-   activation.
+4. **Medium — proof-format reporting, resolved in the current branch.**
+   `getblockchaininfo` now reports `PQCTSTK5` when the next block reaches
+   `nPQCTV5ActivationHeight`, and startup logging lists both formats. The
+   regtest functional test asserts v4 before and v5 at the rehearsal height.
 5. **Medium, open — mainnet activation configuration.** v5 is unscheduled.
    A future release must set both mainnet `nPQCTActivationHeight` and
    `nPQCTV5ActivationHeight`; setting only the v5 proof-format height will not

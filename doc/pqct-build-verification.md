@@ -368,3 +368,9 @@ domain is rejected. A single-host timing run measured v4/v5 proof generation at
 [pqct-v5-cost.md](pqct-v5-cost.md)). The internal parallel-repetition reduction
 sketch is in [pqct-v5-soundness-analysis.md](pqct-v5-soundness-analysis.md);
 neither document is a formal proof or external audit.
+
+The v5 metadata branch adds proof-format reporting: `getblockchaininfo` selects
+`PQCTSTK5` when the next block reaches the configured v5 height, startup logging
+lists both formats, and `wallet_pqct_v5.py` asserts `PQCTSTK4` before and
+`PQCTSTK5` at the regtest rehearsal height. The functional test passed with
+these assertions (`build-msys2/func-wallet_pqct_v5_meta.log`).
