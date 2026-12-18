@@ -26,10 +26,12 @@ and the remaining work; it is not an activation announcement.
    cryptography reviewer performed an independent review. Project owner
    accepted the AI-assisted route through chat authorization. External review
    is not a gate.
-4. **Cost and DoS measurement** — single-host sample is in
-   [pqct-v5-cost.md](pqct-v5-cost.md), including the 50-in/50-out proof size;
-   target-hardware CPU, memory, P2P, mempool and block-weight measurements
-   remain open.
+4. **Cost and DoS measurement** — development and S1 target-host samples are
+   in [pqct-v5-cost.md](pqct-v5-cost.md) and
+   [pqct-v5-target-hardware.md](pqct-v5-target-hardware.md). The measured v5
+   transaction weight is 2,583,338, so the current 4,000,000 block limit
+   allows at most one v5 PQ CT transaction per block. P2P/mempool concurrent
+   load and an explicit throughput decision remain open.
 5. **Testnet activation rehearsal** — after the review and measurement work;
    requires a separately chosen testnet height.
 6. **Mainnet activation** — unscheduled; requires a new consensus release,

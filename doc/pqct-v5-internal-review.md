@@ -46,11 +46,14 @@ review, production hardware measurements, and general Bitcoin Core auditing.
    argument is a random-oracle reduction sketch. The underlying v4 FRI
    soundness/zero-knowledge argument and the exact two-instance composition are
    not formally proved or independently reviewed.
-3. **High, open — H-1 cost/DoS.** A single-host measurement shows about
-   314,012 B -> 633,584 B for the 2-in/2-out fixture, and 639,856 B for the
-   50-in/50-out protocol maximum, with about 2x prove/verify cost. Memory,
-   P2P/mempool/block-weight behavior and target-hardware measurements remain
-   open.
+3. **High, open — H-1 cost/DoS.** On the S1 target host, v5 proof generation is
+   about 1.9x v4 and verification about 1.9x; proof sizes are 633,584 B for the
+   2-in/2-out fixture and 639,856 B for the 50-in/50-out maximum, with about
+   367 MiB test-process peak RSS. Because the proof is non-witness data, a v5
+   transaction weighs 2,583,338 units, so the current 4,000,000 block limit
+   permits at most one PQ CT v5 transaction per block. P2P/mempool behavior
+   under concurrent load and a project decision on this throughput limit remain
+   open. See [pqct-v5-target-hardware.md](pqct-v5-target-hardware.md).
 4. **Medium — proof-format reporting, resolved in the current branch.**
    `getblockchaininfo` now reports `PQCTSTK5` when the next block reaches
    `nPQCTV5ActivationHeight`, and startup logging lists both formats. The
