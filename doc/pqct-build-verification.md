@@ -358,3 +358,11 @@ switched to a v5 proof, broadcast and confirmed a PQCTSTK5 spend, and the
 receiver saw the expected balance. This is a candidate only: formal
 parallel-repetition soundness/ZK analysis and external review are still
 required, and no public-network v5 hard fork is scheduled.
+
+The v5 proof test now also checks that reusing the first proof in the second
+domain is rejected. A single-host timing run measured v4/v5 proof generation at
+11.08 s/22.18 s, verification at 44.9 ms/92.4 ms, and proof sizes 314,012 B /
+633,584 B (`build-msys2/src/v5-cost-tests.log`; host and method in
+[pqct-v5-cost.md](pqct-v5-cost.md)). The internal parallel-repetition reduction
+sketch is in [pqct-v5-soundness-analysis.md](pqct-v5-soundness-analysis.md);
+neither document is a formal proof or external audit.

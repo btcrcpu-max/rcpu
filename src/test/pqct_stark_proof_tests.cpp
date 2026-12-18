@@ -7,6 +7,7 @@
 
 #include <boost/test/unit_test.hpp>
 
+#include <chrono>
 #include <cstdint>
 #include <cstring>
 #include <string>
@@ -158,7 +159,13 @@ BOOST_AUTO_TEST_CASE(stark_v5_parallel_proof_and_serialization)
                                          context, TestSeed(), proof));
     BOOST_CHECK_EQUAL(proof.first.trace_length, 128U);
     BOOST_CHECK_EQUAL(proof.second.trace_length, 128U);
+    BOOST_CHECK(proof.first.trace_root != proof.second.trace_root);
     BOOST_CHECK(pqct::VerifyPqctStarkV5(fixture.statement, context, proof));
+
+    // Reusing the first proof for the second independent domain must fail.
+    auto duplicated = proof;
+    duplicated.second = proof.first;
+    BOOST_CHECK(!pqct::VerifyPqctStarkV5(fixture.statement, context, duplicated));
 
     auto bad_context = context;
     bad_context.chain_id[0] ^= 0x01;
@@ -187,6 +194,40 @@ BOOST_AUTO_TEST_CASE(stark_v5_parallel_proof_and_serialization)
     auto bad_first = proof;
     bad_first.first.l_root[0] ^= 0x01;
     BOOST_CHECK(!pqct::VerifyPqctStarkV5(fixture.statement, context, bad_first));
+}
+
+BOOST_AUTO_TEST_CASE(v5_cost_measurement)
+{
+    auto fixture = MakeFixture();
+    const auto context = MakeContext(fixture.statement);
+    const auto seed = TestSeed();
+
+    const auto t0 = std::chrono::steady_clock::now();
+    pqct::PqctStarkProof v4;
+    BOOST_REQUIRE(pqct::ProvePqctStark(fixture.statement, fixture.witness,
+                                       context, seed, v4));
+    const auto t1 = std::chrono::steady_clock::now();
+    BOOST_REQUIRE(pqct::VerifyPqctStark(fixture.statement, context, v4));
+    const auto t2 = std::chrono::steady_clock::now();
+
+    pqct::PqctStarkProofV5 v5;
+    BOOST_REQUIRE(pqct::ProvePqctStarkV5(fixture.statement, fixture.witness,
+                                         context, seed, v5));
+    const auto t3 = std::chrono::steady_clock::now();
+    BOOST_REQUIRE(pqct::VerifyPqctStarkV5(fixture.statement, context, v5));
+    const auto t4 = std::chrono::steady_clock::now();
+
+    const auto v4_bytes = pqct::SerializePqctStarkProof(v4);
+    const auto v5_bytes = pqct::SerializePqctStarkProofV5(v5);
+    const auto ms = [](auto begin, auto end) {
+        return std::chrono::duration<double, std::milli>(end - begin).count();
+    };
+    BOOST_TEST_MESSAGE("v4 prove_ms=" << ms(t0, t1)
+                       << " verify_ms=" << ms(t1, t2)
+                       << " proof_bytes=" << v4_bytes.size());
+    BOOST_TEST_MESSAGE("v5 prove_ms=" << ms(t2, t3)
+                       << " verify_ms=" << ms(t3, t4)
+                       << " proof_bytes=" << v5_bytes.size());
 }
 
 BOOST_AUTO_TEST_CASE(stark_proof_rejects_oversized_hash_table_prefix)
