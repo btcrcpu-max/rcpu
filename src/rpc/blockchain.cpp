@@ -1344,7 +1344,10 @@ RPCHelpMan getblockchaininfo()
         }
     }
 
-    obj.pushKV("pqct_proof_format", "PQCTSTK4");
+    const auto& consensus = chainman.GetParams().GetConsensus();
+    const char* pqct_proof_format =
+        height + 1 >= consensus.nPQCTV5ActivationHeight ? "PQCTSTK5" : "PQCTSTK4";
+    obj.pushKV("pqct_proof_format", pqct_proof_format);
     obj.pushKV("warnings", GetWarnings(false).original);
     return obj;
 },

@@ -37,10 +37,12 @@ class WalletPqctV5Test(BitcoinTestFramework):
         wallet.depositpqct(Decimal("1.0"))
         self.generatetoaddress(node, 1, mine)
         assert_equal(wallet.getpqctbalance(), Decimal("1.0"))
+        assert_equal(node.getblockchaininfo()["pqct_proof_format"], "PQCTSTK4")
 
         while node.getblockcount() < 600:
             self.generatetoaddress(node, min(50, 600 - node.getblockcount()), mine)
 
+        assert_equal(node.getblockchaininfo()["pqct_proof_format"], "PQCTSTK5")
         info = wallet.getpqinfo()
         assert_equal(info["pqct_v5_activation_height"], 600)
         assert_equal(info["pqct_v5_activated"], True)
