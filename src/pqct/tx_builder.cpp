@@ -122,7 +122,7 @@ bool BuildPqctTransaction(const std::vector<PqctSpendInput>& inputs,
     }
 
     PqctTransaction candidate;
-    candidate.version = PQCT_TX_VERSION;
+    candidate.version = use_v5 ? PQCT_V5_TX_VERSION : PQCT_TX_VERSION;
     candidate.lock_time = lock_time;
     candidate.fee = fee;
 

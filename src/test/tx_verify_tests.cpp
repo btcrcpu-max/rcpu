@@ -270,10 +270,10 @@ BOOST_AUTO_TEST_CASE(undefined_version_mint_rejected)
 
     CCoinsViewCache view{&base};
 
-    // Undefined version above PQ CT: 1 explicit input -> 1 explicit output +
+    // Undefined version above PQ CT v5: 1 explicit input -> 1 explicit output +
     // 1 commitment output.
     CMutableTransaction mtx = MakeLegacySpend({prevout}, 500 * COIN);
-    mtx.nVersion = PQCT_VERSION + 1;
+    mtx.nVersion = PQCT_V5_VERSION + 1;
     CTxOut comm_out;
     uint256 blind, nonce;
     BOOST_REQUIRE(BlindOutput(comm_out.nValue, comm_out.nNonce, comm_out.vchRangeproof, blind, nonce, 500 * COIN));

@@ -382,3 +382,11 @@ v5 proof generation at 26.03 s and verification at 82.4 ms, vs v4 13.75 s and
 weighed 2,583,338 units, so the current 4,000,000 block weight allows at most
 one v5 PQ CT transaction per block. Full details are in
 [pqct-v5-target-hardware.md](pqct-v5-target-hardware.md).
+
+The Scheme A branch implements transaction version 5 with the proof in the
+first input's witness. `wallet_pqct_v5.py` now asserts version 5, three witness
+items on the first input, and a mempool weight below the standard cap; the
+regtest run measured **667,727** weight and passed. The relevant PQCT and
+`tx_verify` unit suites passed, and the old proof-format-only weight is retained
+in [pqct-v5-target-hardware.md](pqct-v5-target-hardware.md) as history. The
+withdraw/exit path is not implemented yet.

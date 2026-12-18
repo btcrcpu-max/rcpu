@@ -83,13 +83,22 @@ add a dedicated AIR for stronger output-type binding if review requires it.
 - `getpqinfo` and `getblockchaininfo` expose the v5 phase.
 - Wallet balance and list RPCs distinguish PQCT notes from transparent outputs.
 
-## Open work
+## Current implementation status
 
-- transaction version 5 serialization and witness proof extraction;
-- v5 output shape validation (transparent outputs, zero-blinding commitments);
-- wallet/RPC withdrawal construction and proof generation;
-- consensus/mempool activation path for version 5;
-- end-to-end regtest transfer/withdraw tests;
-- target-hardware cost measurement after witness/withdraw changes;
+Implemented in the current Scheme A branch:
+
+- transaction version 5;
+- proof-in-witness (`vin[0].scriptWitness.stack[2]`) and base proof rejection;
+- v5 private-transfer construction, validation and regtest end-to-end test;
+- measured private-transfer weight 667,727 (about 5–6 per 4M block);
+- `nPQCTV5ActivationHeight` gating, including v5-before-activation rejection and
+  v4-after-v5 rejection.
+
+Still open:
+
+- transparent output shape and zero-blinding commitment mapping;
+- withdraw/exit wallet and RPC;
+- end-to-end regtest withdraw test;
+- target-hardware cost measurement after withdraw;
 - AI-assisted internal review and project risk acceptance;
 - no mainnet activation until the above is complete.

@@ -28,10 +28,10 @@ and the remaining work; it is not an activation announcement.
    is not a gate.
 4. **Cost and DoS measurement** — development and S1 target-host samples are
    in [pqct-v5-cost.md](pqct-v5-cost.md) and
-   [pqct-v5-target-hardware.md](pqct-v5-target-hardware.md). The measured v5
-   transaction weight is 2,583,338, so the current 4,000,000 block limit
-   allows at most one v5 PQ CT transaction per block. P2P/mempool concurrent
-   load and an explicit throughput decision remain open.
+   [pqct-v5-target-hardware.md](pqct-v5-target-hardware.md). The Scheme A
+   witness candidate measured a 667,727-weight private-transfer transaction,
+   so a 4M block can hold about 5–6 v5 transactions. The withdraw/exit path
+   and P2P/mempool concurrent-load measurements remain open.
 5. **Testnet activation rehearsal** — after the review and measurement work;
    requires a separately chosen testnet height.
 6. **Mainnet activation** — unscheduled; requires a new consensus release,

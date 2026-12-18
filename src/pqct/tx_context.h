@@ -16,6 +16,7 @@ namespace pqct {
 
 /** The planned PQ CT transaction version. Legacy CT is version 3. */
 static constexpr uint32_t PQCT_TX_VERSION = 4;
+static constexpr uint32_t PQCT_V5_TX_VERSION = 5;
 
 /** ML-DSA domain-separation context for a PQ CT signature. */
 inline constexpr char PQCT_MLDSA_CONTEXT[] = "RCPU-PQCT-TX-v1";

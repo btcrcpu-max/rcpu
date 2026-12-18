@@ -53,6 +53,9 @@ class WalletPqctV5Test(BitcoinTestFramework):
 
         # At height 600 the next block is 601, so this spend must use PQCTSTK5.
         send_txid = wallet.sendpqct(recv_addr, Decimal("0.4"), Decimal("0.01"))
+        raw = node.getrawtransaction(send_txid, True)
+        assert_equal(raw["version"], 5)
+        assert_equal(len(raw["vin"][0]["txinwitness"]), 3)
         entry = node.getmempoolentry(send_txid)
         print("v5 mempool weight:", entry["weight"], "vsize:", entry["vsize"])
         assert_equal(entry["weight"] < 3000000, True)

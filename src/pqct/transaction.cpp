@@ -144,7 +144,7 @@ Hash256 ComputePqctTransactionSignatureHash(const PqctTransaction& tx,
 
 bool IsPqctTransactionValidShape(const PqctTransaction& tx)
 {
-    if (tx.version != PQCT_TX_VERSION) {
+    if (tx.version != PQCT_TX_VERSION && tx.version != PQCT_V5_TX_VERSION) {
         return false;
     }
     if (tx.inputs.empty() || tx.outputs.empty()) {
@@ -234,7 +234,8 @@ bool DeserializePqctTransaction(const unsigned char* data,
     }
 
     PqctTransaction result;
-    if (!reader.U32(result.version) || result.version != PQCT_TX_VERSION ||
+    if (!reader.U32(result.version) ||
+        (result.version != PQCT_TX_VERSION && result.version != PQCT_V5_TX_VERSION) ||
         !reader.U32(result.lock_time)) {
         return false;
     }

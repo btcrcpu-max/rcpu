@@ -116,7 +116,7 @@ CAmount CTransaction::GetFeeOut() const
     // transactions. A v2 empty-script output is an ordinary (nonstandard)
     // output, not a fee; counting it here would misreport wallet/RPC fees.
     // PQ CT v4 carries the proven fee directly in nPqctFee.
-    if (nVersion == PQCT_VERSION) return nPqctFee;
+    if (IsPqctVersion(nVersion)) return nPqctFee;
     if (nVersion != CT_VERSION) return 0;
     CAmount nFee = 0;
     for (const auto& tx_out : vout) {
@@ -147,7 +147,7 @@ std::string CTransaction::ToString() const
         str += "    " + tx_in.scriptWitness.ToString() + "\n";
     for (const auto& tx_out : vout)
         str += "    " + tx_out.ToString() + "\n";
-    if (nVersion == PQCT_VERSION) {
+    if (IsPqctVersion(nVersion)) {
         str += strprintf("    pqct_proof=%u bytes, pqct_fee=%d\n",
                          vchPqctProof.size(), nPqctFee);
     }

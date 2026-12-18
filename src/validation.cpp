@@ -739,6 +739,12 @@ bool MemPoolAccept::PreChecks(ATMPArgs& args, Workspace& ws)
         return state.Invalid(TxValidationResult::TX_CONSENSUS, "bad-pqct-before-activation",
             strprintf("PQ CT transaction before activation height %d", m_active_chainstate.m_chainman.GetParams().GetConsensus().nPQCTActivationHeight));
     }
+    // RCPU: reject PQ CT v5 transactions before the v5 activation height.
+    if (tx.nVersion == PQCT_V5_VERSION &&
+        m_active_chainstate.m_chain.Height() + 1 < m_active_chainstate.m_chainman.GetParams().GetConsensus().nPQCTV5ActivationHeight) {
+        return state.Invalid(TxValidationResult::TX_CONSENSUS, "bad-pqct-v5-before-activation",
+            strprintf("PQ CT v5 transaction before activation height %d", m_active_chainstate.m_chainman.GetParams().GetConsensus().nPQCTV5ActivationHeight));
+    }
 
     // RCPU: defense in depth - reject CT transactions if CT mode is not enabled.
     // This should never trigger on RCPU networks (CT is enabled by default), but provides
@@ -1981,7 +1987,7 @@ bool CheckInputScripts(const CTransaction& tx, TxValidationState& state,
                        bool cacheFullScriptStore, PrecomputedTransactionData& txdata,
                        std::vector<CScriptCheck>* pvChecks)
 {
-    if (tx.IsCoinBase() || tx.nVersion == PQCT_VERSION) return true;
+    if (tx.IsCoinBase() || IsPqctVersion(tx.nVersion)) return true;
 
     if (pvChecks) {
         pvChecks->reserve(tx.vin.size());

@@ -35,9 +35,10 @@ re-measurement.
 ## H-1 implications
 
 - v5 approximately doubles proof generation, verification and serialized bytes.
-- The peer budget and block-weight/mempool impact of a ~640 KB proof have not
-  been measured under concurrent load.
-- The worst-case 50-in/50-out proof size is now measured; target-hardware
-  memory, CPU and network-load measurements remain open.
-- The development host is not the deployment target; production measurements
-  still need to cover the actual node/miner hardware and memory peak.
+- The peer budget and mempool impact of a ~640 KB proof have not been measured
+  under concurrent load.
+- The worst-case 50-in/50-out proof size is measured. The Scheme A witness
+  candidate measured a 667,727-weight v5 private-transfer transaction in
+  regtest, so block weight now permits about 5–6 v5 transactions per block.
+- Target-host CPU/memory is measured; sustained-load memory, P2P and mempool
+  behavior remain open.
