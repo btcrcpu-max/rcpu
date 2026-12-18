@@ -150,7 +150,7 @@ domains. The measured candidate proof is 633,584 bytes in the test fixture.
 The intended target is approximately 128-bit under a parallel-repetition
 argument (the product of the two independent v4 bounds). This is **not yet a
 formal proof**; parallel-repetition composition, FRI low-degree terms, masking
-and zero knowledge still require internal cryptography review. Independent
-external review remains an open improvement item, not a current gating
-requirement. No v5 activation height is scheduled, and the v4 mainnet
-activation remains disabled.
+and zero knowledge still require human cryptography review beyond the
+AI-assisted internal record. Independent external review remains an open
+improvement item, not a current gating requirement. No v5 activation height is
+scheduled, and the v4 mainnet activation remains disabled.

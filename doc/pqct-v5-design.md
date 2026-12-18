@@ -1,10 +1,11 @@
 # PQ CT v5 candidate design: two independent STARK/FRI proofs
 
 Status: **implementation candidate, unscheduled, not externally audited, not
-deployed**. The current activation gate is internal cryptography review plus
-project risk acceptance; an independent external review is not a current
-gating requirement and remains an open improvement item. This document records
-the v5 proof-format work started after v2.0.11.
+deployed**. The current review route is **AI-assisted internal review** plus
+project risk acceptance; no human cryptography reviewer has independently
+reviewed it, and an independent external review is not a current gating
+requirement. This document records the v5 proof-format work started after
+v2.0.11.
 
 ## Goal
 
@@ -78,21 +79,23 @@ budget and block-weight behavior have only been checked against v4.
 
 ## Review and activation gate
 
-- The current gate is an **internal cryptography review** of the
+- The current route is **AI-assisted internal review** of the
   parallel-repetition composition, FRI parameters, domain separation and
   masking/ZK argument, followed by an explicit project risk acceptance.
-- An **independent external cryptography review** is not required before a v5
-  activation under this policy. It remains an open improvement item and is not
-  assumed to have happened.
-- The internal review must be recorded with scope, date, findings, residual
-  risks and the project decision. It is not a third-party audit.
-- Public wording must say "internally reviewed" or "internal review", never
-  "independently audited".
+- No human cryptography reviewer has independently reviewed the composition.
+  An **independent external cryptography review** remains a future improvement
+  item and is not assumed to have happened.
+- The AI-assisted review must be recorded with scope, date, findings, residual
+  risks and the project decision. It is not a human internal review and not a
+  third-party audit.
+- Public wording must say "AI-assisted internal review", never "human
+  reviewer", "internally audited" or "independently audited".
 
 ## Open work before any activation
 
-- internal parallel-repetition soundness and FRI/ZK review (external independent
-  review remains an open improvement item);
+- AI-assisted parallel-repetition soundness and FRI/ZK review is recorded; a
+  human cryptography review and independent external review remain open
+  improvement items;
 - zero-knowledge analysis for the two independent masked instances;
 - target-hardware proof-size, CPU, memory, P2P, mempool and block-weight
   measurements (a single-host development sample is in

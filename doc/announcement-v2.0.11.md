@@ -8,7 +8,7 @@ RCPU Core v2.0.11 已发布。主网区块 40000 仍按计划激活透明 ML-DSA
 
 原因：当前 v4 的 STARK/FRI 证明系统受 64-bit Goldilocks 域限制，代数 soundness 上限约 2^-64，并非 128-bit。项目决定不把这个 64-bit 隐私池部署到主网。
 
-后续路线：128-bit PQ CT v5 将作为独立证明系统和独立共识升级开发，目前**尚未在主网激活、尚未排期**。v5 采用**内部密码学评审门槛**；独立外部评审保留为后续改进项，不作为当前上线门槛。v4 到 v5 没有自动迁移路径。
+后续路线：128-bit PQ CT v5 将作为独立证明系统和独立共识升级开发，目前**尚未在主网激活、尚未排期**。v5 采用**AI 辅助内部评审**；没有人工密码学评审人独立评审，独立外部评审保留为后续改进项，不作为当前上线门槛。v4 到 v5 没有自动迁移路径。
 
 所有节点、矿工、矿池和钱包必须在 40000 前升级到 v2.0.11。v2.0.10 及更早版本仍会在 40000 激活 v4；如果旧节点继续运行且出现 v4 交易，可能发生链分叉。主网目前没有 v4 UTXO，无需 reindex。
 
@@ -24,7 +24,7 @@ RCPU Core v2.0.11 is released. Mainnet block 40000 still activates transparent M
 
 Reason: the current v4 STARK/FRI proof system is capped by the 64-bit Goldilocks field at approximately 2^-64 algebraic soundness, not 128-bit. The project is not deploying that 64-bit privacy pool on mainnet.
 
-Next step: a 128-bit PQ CT v5 will be a separate proof system and a separate consensus upgrade. It is **not scheduled or active on mainnet**. v5 uses an **internal cryptography review gate**; independent external review remains a future improvement item, not a current activation requirement. There is no automatic v4-to-v5 migration path.
+Next step: a 128-bit PQ CT v5 will be a separate proof system and a separate consensus upgrade. It is **not scheduled or active on mainnet**. v5 uses an **AI-assisted internal review gate**; no human cryptography reviewer has independently reviewed it. Independent external review remains a future improvement item, and there is no automatic v4-to-v5 migration path.
 
 Every node, miner, mining pool, and wallet operator must upgrade to v2.0.11 before block 40000. v2.0.10 and earlier still activate v4 at 40000; if legacy nodes remain online and a v4 transaction appears, a chain split is possible. Mainnet has no v4 UTXOs, so no reindex is required.
 
