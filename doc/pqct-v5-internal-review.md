@@ -47,9 +47,10 @@ review, production hardware measurements, and general Bitcoin Core auditing.
    soundness/zero-knowledge argument and the exact two-instance composition are
    not formally proved or independently reviewed.
 3. **High, open — H-1 cost/DoS.** A single-host measurement shows about
-   314,012 B -> 633,584 B proof size and about 2x prove/verify cost. Worst-case
-   input/output proof size, memory, P2P/mempool/block-weight behavior and
-   target-hardware measurements remain open.
+   314,012 B -> 633,584 B for the 2-in/2-out fixture, and 639,856 B for the
+   50-in/50-out protocol maximum, with about 2x prove/verify cost. Memory,
+   P2P/mempool/block-weight behavior and target-hardware measurements remain
+   open.
 4. **Medium — proof-format reporting, resolved in the current branch.**
    `getblockchaininfo` now reports `PQCTSTK5` when the next block reaches
    `nPQCTV5ActivationHeight`, and startup logging lists both formats. The

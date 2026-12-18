@@ -230,6 +230,32 @@ BOOST_AUTO_TEST_CASE(v5_cost_measurement)
                        << " proof_bytes=" << v5_bytes.size());
 }
 
+BOOST_AUTO_TEST_CASE(v5_max_shape_proof_size)
+{
+    pqct::PqctStatement statement;
+    pqct::PqctWitness witness;
+    statement.fee = 50;
+    for (size_t i = 0; i < pqct::PQCT_MAX_INPUTS; ++i) {
+        statement.inputs.push_back(pqct::CommitAmount(
+            pqct::Goldilocks::FromU64(2), pqct::Goldilocks::FromU64(100 + i)));
+        witness.input_amounts.push_back(pqct::Goldilocks::FromU64(2));
+        witness.input_blindings.push_back(pqct::Goldilocks::FromU64(100 + i));
+    }
+    for (size_t i = 0; i < pqct::PQCT_MAX_OUTPUTS; ++i) {
+        statement.outputs.push_back(pqct::CommitAmount(
+            pqct::Goldilocks::FromU64(1), pqct::Goldilocks::FromU64(200 + i)));
+        witness.output_amounts.push_back(pqct::Goldilocks::FromU64(1));
+        witness.output_blindings.push_back(pqct::Goldilocks::FromU64(200 + i));
+    }
+    const auto context = MakeContext(statement);
+    pqct::PqctStarkProofV5 proof;
+    BOOST_REQUIRE(pqct::ProvePqctStarkV5(statement, witness, context, TestSeed(), proof));
+    BOOST_CHECK(pqct::VerifyPqctStarkV5(statement, context, proof));
+    const auto bytes = pqct::SerializePqctStarkProofV5(proof);
+    BOOST_CHECK_LE(bytes.size(), MAX_PQCT_PROOF_BYTES);
+    BOOST_TEST_MESSAGE("v5 max-shape proof bytes: " << bytes.size());
+}
+
 BOOST_AUTO_TEST_CASE(stark_proof_rejects_oversized_hash_table_prefix)
 {
     // M-1: a short packet must not cause the decoder to allocate a hash table
