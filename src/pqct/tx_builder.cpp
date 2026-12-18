@@ -41,7 +41,8 @@ bool BuildPqctTransaction(const std::vector<PqctSpendInput>& inputs,
                           uint32_t lock_time,
                           const Hash256& proof_seed,
                           PqctTransaction& tx,
-                          std::string* error)
+                          std::string* error,
+                          bool use_v5)
 {
     if (error != nullptr) {
         error->clear();
@@ -162,11 +163,19 @@ bool BuildPqctTransaction(const std::vector<PqctSpendInput>& inputs,
     }
 
     const PqctTxContext context = BuildPqctTxContext(candidate, chain_id);
-    PqctStarkProof proof;
-    if (!ProvePqctStark(statement, witness, context, proof_seed, proof)) {
-        return fail("PQ CT STARK proof generation failed");
+    if (use_v5) {
+        PqctStarkProofV5 proof;
+        if (!ProvePqctStarkV5(statement, witness, context, proof_seed, proof)) {
+            return fail("PQ CT v5 STARK proof generation failed");
+        }
+        candidate.proof = SerializePqctStarkProofV5(proof);
+    } else {
+        PqctStarkProof proof;
+        if (!ProvePqctStark(statement, witness, context, proof_seed, proof)) {
+            return fail("PQ CT STARK proof generation failed");
+        }
+        candidate.proof = SerializePqctStarkProof(proof);
     }
-    candidate.proof = SerializePqctStarkProof(proof);
     if (candidate.proof.empty()) {
         return fail("PQ CT STARK proof serialization failed");
     }

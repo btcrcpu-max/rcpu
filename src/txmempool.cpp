@@ -651,7 +651,8 @@ void CTxMemPool::removeForBlock(const std::vector<CTransactionRef>& vtx, unsigne
 void CTxMemPool::removeInvalidForHeight(const CCoinsViewCache& active_coins_tip, int spendheight,
                                         int nCTStrictRulesHeight, int nCTActivationHeight, int nBanPathAHeight,
                                         int nCTSunsetHeight, int nPQActivationHeight, int nECDSASunsetHeight,
-                                        int nPQCTActivationHeight, const uint256& chain_id)
+                                        int nPQCTActivationHeight, const uint256& chain_id,
+                                        int nPQCTV5ActivationHeight)
 {
     AssertLockHeld(::cs_main);
     LOCK(cs);
@@ -666,7 +667,7 @@ void CTxMemPool::removeInvalidForHeight(const CCoinsViewCache& active_coins_tip,
         if (!Consensus::CheckTxInputs(tx, state, mempoolDuplicate, spendheight, fee,
                 nCTActivationHeight, nBanPathAHeight, nCTStrictRulesHeight,
                 nCTSunsetHeight, nPQActivationHeight, nECDSASunsetHeight,
-                nPQCTActivationHeight, chain_id)) {
+                nPQCTActivationHeight, chain_id, nPQCTV5ActivationHeight)) {
             invalid_txids.push_back(tx.GetHash());
             continue;
         }
@@ -691,7 +692,8 @@ void CTxMemPool::removeInvalidForHeight(const CCoinsViewCache& active_coins_tip,
 void CTxMemPool::check(const CCoinsViewCache& active_coins_tip, int64_t spendheight,
                        int nCTStrictRulesHeight, int nCTActivationHeight, int nBanPathAHeight,
                        int nCTSunsetHeight, int nPQActivationHeight, int nECDSASunsetHeight,
-                       int nPQCTActivationHeight, const uint256& chain_id) const
+                       int nPQCTActivationHeight, const uint256& chain_id,
+                       int nPQCTV5ActivationHeight) const
 {
     if (m_check_ratio == 0) return;
 
@@ -782,7 +784,7 @@ void CTxMemPool::check(const CCoinsViewCache& active_coins_tip, int64_t spendhei
         assert(Consensus::CheckTxInputs(tx, dummy_state, mempoolDuplicate, spendheight, txfee,
             nCTActivationHeight, nBanPathAHeight, nCTStrictRulesHeight,
             nCTSunsetHeight, nPQActivationHeight, nECDSASunsetHeight,
-            nPQCTActivationHeight, chain_id));
+            nPQCTActivationHeight, chain_id, nPQCTV5ActivationHeight));
         for (const auto& input: tx.vin) mempoolDuplicate.SpendCoin(input.prevout);
         AddCoins(mempoolDuplicate, tx, std::numeric_limits<int>::max());
     }

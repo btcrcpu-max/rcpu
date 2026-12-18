@@ -343,3 +343,15 @@ including the new mainnet assertion that PQ CT v4 is not scheduled. The
 `wallet_pqct_spend.py`, `wallet_pq_sunset.py`, and `wallet_pq_key.py`
 functional tests passed with regtest v4 still active. H-1, the formal H-2
 proof, and a future 128-bit v5 proof system remain open.
+
+## v5 proof-format candidate (unscheduled)
+
+The first v5 candidate implements `PQCTSTK5` as two independent `PQCTSTK4`
+proofs with separate masks, transcripts and FRI domains, while keeping
+transaction version 4, addresses and commitments. The MSYS2 candidate build
+succeeded (`build-msys2/build-v5-consensus-3.log`); the v5 proof/builder and
+consensus activation tests passed, including the expected 633,584-byte proof
+size (`build-msys2/src/v5-consensus-tests.log`). `nPQCTV5ActivationHeight`
+remains `INT_MAX` on all networks. This is a candidate only: formal
+parallel-repetition soundness/ZK analysis and external review are still
+required, and no v5 hard fork is scheduled.

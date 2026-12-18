@@ -34,19 +34,22 @@ bool ConvertPqctTransaction(const PqctTransaction& inner,
 bool ValidatePqctCTransaction(const CTransaction& tx,
                               const Hash256& chain_id,
                               const std::vector<CTxOut>& spent_outputs,
-                              std::string* error = nullptr);
+                              std::string* error = nullptr,
+                              bool use_v5 = false);
 
 /** Validate a CTransaction v4 against explicitly listed spent outputs. */
 bool ValidatePqctCTransaction(const CTransaction& tx,
                               const Hash256& chain_id,
                               const std::vector<PqctSpentOutput>& spent_outputs,
-                              std::string* error = nullptr);
+                              std::string* error = nullptr,
+                              bool use_v5 = false);
 
 /** Validate a v4 transaction and atomically apply it to a PQ CT UTXO set. */
 bool ValidateAndApplyPqctCTransaction(const CTransaction& tx,
                                       const Hash256& chain_id,
                                       PqctUtxoSet& utxo,
-                                      std::string* error = nullptr);
+                                      std::string* error = nullptr,
+                                      bool use_v5 = false);
 
 } // namespace pqct
 

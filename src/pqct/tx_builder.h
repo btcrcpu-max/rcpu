@@ -46,7 +46,8 @@ bool BuildPqctTransaction(const std::vector<PqctSpendInput>& inputs,
                           uint32_t lock_time,
                           const Hash256& proof_seed,
                           PqctTransaction& tx,
-                          std::string* error = nullptr);
+                          std::string* error = nullptr,
+                          bool use_v5 = false);
 
 } // namespace pqct
 

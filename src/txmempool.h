@@ -470,7 +470,8 @@ public:
                int nPQActivationHeight = std::numeric_limits<int>::max(),
                int nECDSASunsetHeight = std::numeric_limits<int>::max(),
                int nPQCTActivationHeight = std::numeric_limits<int>::max(),
-               const uint256& chain_id = uint256{}) const EXCLUSIVE_LOCKS_REQUIRED(::cs_main);
+               const uint256& chain_id = uint256{},
+               int nPQCTV5ActivationHeight = std::numeric_limits<int>::max()) const EXCLUSIVE_LOCKS_REQUIRED(::cs_main);
 
     /**
      * Remove transactions that are no longer consensus-valid at spendheight.
@@ -486,7 +487,8 @@ public:
                int nPQActivationHeight = std::numeric_limits<int>::max(),
                int nECDSASunsetHeight = std::numeric_limits<int>::max(),
                int nPQCTActivationHeight = std::numeric_limits<int>::max(),
-               const uint256& chain_id = uint256{}) EXCLUSIVE_LOCKS_REQUIRED(::cs_main);
+               const uint256& chain_id = uint256{},
+               int nPQCTV5ActivationHeight = std::numeric_limits<int>::max()) EXCLUSIVE_LOCKS_REQUIRED(::cs_main);
 
     // addUnchecked must updated state for all ancestors of a given transaction,
     // to track size/count of descendant transactions.  First version of

@@ -143,3 +143,12 @@ v2.0.7 follow-up (2026-12-17): the FRI terminal layer is now committed in
 is `PQCTSTK4` (314,012 bytes in the current test fixture). H-2 remains open as
 a formal soundness/ZK analysis gap; the accepted security target is
 approximately 64 bits.
+
+v5 candidate follow-up (2026-12-18): `PQCTSTK5` is implemented as two
+independent `PQCTSTK4` instances with separate mask seeds, transcripts and FRI
+domains. The measured candidate proof is 633,584 bytes in the test fixture.
+The intended target is approximately 128-bit under a parallel-repetition
+argument (the product of the two independent v4 bounds). This is **not yet a
+formal proof**; parallel-repetition composition, FRI low-degree terms, masking
+and zero knowledge still require formal/external review. No v5 activation
+height is scheduled, and the v4 mainnet activation remains disabled.

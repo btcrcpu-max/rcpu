@@ -26,7 +26,8 @@ bool SameOutpoint(const PqctOutPoint& lhs, const PqctOutPoint& rhs)
 bool ValidatePqctTransaction(const PqctTransaction& tx,
                              const Hash256& chain_id,
                              const std::vector<PqctSpentOutput>& spent_outputs,
-                             std::string* error)
+                             std::string* error,
+                             bool use_v5)
 {
     if (error != nullptr) {
         error->clear();
@@ -96,12 +97,22 @@ bool ValidatePqctTransaction(const PqctTransaction& tx,
         return fail("PQ CT context does not match the proof statement");
     }
 
-    PqctStarkProof proof;
-    if (!DeserializePqctStarkProof(tx.proof.data(), tx.proof.size(), proof)) {
-        return fail("malformed PQ CT STARK proof");
-    }
-    if (!VerifyPqctStark(statement, context, proof)) {
-        return fail("invalid PQ CT STARK proof");
+    if (use_v5) {
+        PqctStarkProofV5 proof;
+        if (!DeserializePqctStarkProofV5(tx.proof.data(), tx.proof.size(), proof)) {
+            return fail("malformed PQ CT v5 STARK proof");
+        }
+        if (!VerifyPqctStarkV5(statement, context, proof)) {
+            return fail("invalid PQ CT v5 STARK proof");
+        }
+    } else {
+        PqctStarkProof proof;
+        if (!DeserializePqctStarkProof(tx.proof.data(), tx.proof.size(), proof)) {
+            return fail("malformed PQ CT STARK proof");
+        }
+        if (!VerifyPqctStark(statement, context, proof)) {
+            return fail("invalid PQ CT STARK proof");
+        }
     }
 
     const Hash256 proof_hash = ComputePqctProofHash(tx.proof);

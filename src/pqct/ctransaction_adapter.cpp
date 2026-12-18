@@ -173,19 +173,21 @@ bool ConvertPqctTransaction(const PqctTransaction& inner,
 bool ValidatePqctCTransaction(const CTransaction& tx,
                               const Hash256& chain_id,
                               const std::vector<PqctSpentOutput>& spent_outputs,
-                              std::string* error)
+                              std::string* error,
+                              bool use_v5)
 {
     PqctTransaction inner;
     if (!ConvertPqctTransaction(tx, inner, error)) {
         return false;
     }
-    return ValidatePqctTransaction(inner, chain_id, spent_outputs, error);
+    return ValidatePqctTransaction(inner, chain_id, spent_outputs, error, use_v5);
 }
 
 bool ValidatePqctCTransaction(const CTransaction& tx,
                               const Hash256& chain_id,
                               const std::vector<CTxOut>& spent_outputs,
-                              std::string* error)
+                              std::string* error,
+                              bool use_v5)
 {
     if (error != nullptr) {
         error->clear();
@@ -227,19 +229,20 @@ bool ValidatePqctCTransaction(const CTransaction& tx,
                                        spent_outputs[i].scriptPubKey.end());
         spent.push_back(std::move(converted));
     }
-    return ValidatePqctTransaction(inner, chain_id, spent, error);
+    return ValidatePqctTransaction(inner, chain_id, spent, error, use_v5);
 }
 
 bool ValidateAndApplyPqctCTransaction(const CTransaction& tx,
                                       const Hash256& chain_id,
                                       PqctUtxoSet& utxo,
-                                      std::string* error)
+                                      std::string* error,
+                                      bool use_v5)
 {
     PqctTransaction inner;
     if (!ConvertPqctTransaction(tx, inner, error)) {
         return false;
     }
-    return utxo.ValidateAndApply(inner, chain_id, error);
+    return utxo.ValidateAndApply(inner, chain_id, error, use_v5);
 }
 
 } // namespace pqct

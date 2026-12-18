@@ -246,7 +246,7 @@ int64_t GetTransactionSigOpCost(const CTransaction& tx, const CCoinsViewCache& i
     return nSigOps;
 }
 
-bool Consensus::CheckTxInputs(const CTransaction& tx, TxValidationState& state, const CCoinsViewCache& inputs, int nSpendHeight, CAmount& txfee, int nCTActivationHeight, int nBanPathAHeight, int nCTStrictRulesHeight, int nCTSunsetHeight, int nPQActivationHeight, int nECDSASunsetHeight, int nPQCTActivationHeight, const uint256& chain_id)
+bool Consensus::CheckTxInputs(const CTransaction& tx, TxValidationState& state, const CCoinsViewCache& inputs, int nSpendHeight, CAmount& txfee, int nCTActivationHeight, int nBanPathAHeight, int nCTStrictRulesHeight, int nCTSunsetHeight, int nPQActivationHeight, int nECDSASunsetHeight, int nPQCTActivationHeight, const uint256& chain_id, int nPQCTV5ActivationHeight)
 {
     // RCPU: single predicate for "is this a legacy confidential transaction".
     // PQ CT v4 is a separate transaction family with its own validation branch
@@ -301,7 +301,8 @@ bool Consensus::CheckTxInputs(const CTransaction& tx, TxValidationState& state, 
         pqct::Hash256 pqct_chain_id{};
         std::copy(chain_id.begin(), chain_id.end(), pqct_chain_id.begin());
         std::string validation_error;
-        if (!pqct::ValidatePqctCTransaction(tx, pqct_chain_id, prevouts, &validation_error)) {
+        if (!pqct::ValidatePqctCTransaction(tx, pqct_chain_id, prevouts, &validation_error,
+                                            nSpendHeight >= nPQCTV5ActivationHeight)) {
             return state.Invalid(TxValidationResult::TX_CONSENSUS,
                 "bad-txns-pqct-invalid",
                 validation_error.empty() ? "PQ CT proof or signature validation failed" : validation_error);

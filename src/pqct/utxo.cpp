@@ -42,7 +42,8 @@ size_t PqctUtxoSet::Size() const
 
 bool PqctUtxoSet::ValidateAndApply(const PqctTransaction& tx,
                                    const Hash256& chain_id,
-                                   std::string* error)
+                                   std::string* error,
+                                   bool use_v5)
 {
     if (error != nullptr) {
         error->clear();
@@ -68,7 +69,7 @@ bool PqctUtxoSet::ValidateAndApply(const PqctTransaction& tx,
         spent_outputs.push_back(std::move(spent));
     }
 
-    if (!ValidatePqctTransaction(tx, chain_id, spent_outputs, error)) {
+    if (!ValidatePqctTransaction(tx, chain_id, spent_outputs, error, use_v5)) {
         return false;
     }
 
