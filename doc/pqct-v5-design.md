@@ -108,5 +108,6 @@ The first internal reduction sketch is in
 single-host cost measurement is in [pqct-v5-cost.md](pqct-v5-cost.md). Neither
 is a formal proof or a third-party audit; they are inputs to the internal
 review gate. Regtest rehearsal is at height 600; mainnet/testnet remain
-unscheduled. See [pqct-v5-roadmap.md](pqct-v5-roadmap.md) and
+unscheduled. See [pqct-v5-roadmap.md](pqct-v5-roadmap.md),
+[pqct-v5-internal-review.md](pqct-v5-internal-review.md) and
 [announcement-v5-template.md](announcement-v5-template.md).

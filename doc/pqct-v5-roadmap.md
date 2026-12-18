@@ -19,8 +19,10 @@ remaining work; it is not an activation announcement.
    candidate (`PQCTSTK5`, two independent STARK/FRI instances).
 2. **Regtest activation rehearsal** — done at height 600; `wallet_pqct_v5.py`
    exercises v5 proof creation, broadcast, confirmation and receive.
-3. **Internal cryptography review** — next gate; must be recorded with scope,
-   date, findings, residual risks and the project decision.
+3. **Internal cryptography review** — draft record prepared in
+   [pqct-v5-internal-review.md](pqct-v5-internal-review.md); a separate
+   internal reviewer and the project owner must sign it before this gate is
+   complete. External review is not a gate.
 4. **Cost and DoS measurement** — single-host sample is in
    [pqct-v5-cost.md](pqct-v5-cost.md); target-hardware CPU, memory, P2P,
    mempool and block-weight measurements remain open.
