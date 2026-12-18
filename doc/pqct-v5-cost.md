@@ -9,9 +9,11 @@ review, a human cryptography review or an external audit.
 - OS: Windows 11 build 26100, MSYS2 MinGW64 build
 - CPU identifier: Intel64 Family 6 Model 154 Stepping 3, 12 logical processors
 - Build: `-O2`, `--enable-tests`, no GUI; MSYS2 `build-msys2`
-- Test: `pqct_stark_proof_tests/v5_cost_measurement`
-- The test proves and verifies the same fixture once for v4 and once for v5;
-  timings are a single sample and include in-process code only, not JSON-RPC,
+- Tests: `pqct_stark_proof_tests/v5_cost_measurement` and
+  `pqct_stark_proof_tests/v5_max_shape_proof_size`
+- The first test proves and verifies the same fixture once for v4 and once for
+  v5; the second uses the protocol maximum of 50 inputs plus 50 outputs.
+- Timings are a single sample and include in-process code only, not JSON-RPC,
   network, mempool or block validation overhead.
 
 ## Result
@@ -22,17 +24,19 @@ review, a human cryptography review or an external audit.
 | Prove | 11,078.3 ms | 22,184.6 ms | 2.00x |
 | Verify | 44.9 ms | 92.4 ms | 2.06x |
 
-The proof remains below `MAX_PQCT_PROOF_BYTES = 1,000,000`, with about 366 KB
-of headroom. The 1 MB consensus cap is therefore still met by the current test
-fixture, but larger statements and future parameter changes must be measured
-explicitly.
+The 2-in/2-out fixture proof remains below `MAX_PQCT_PROOF_BYTES = 1,000,000`,
+with about 366 KB of headroom. A second test at the 50-input/50-output protocol
+maximum measured a **639,856-byte** `PQCTSTK5` proof, leaving about 360 KB of
+headroom. The 1 MB consensus cap is therefore still met by the current
+worst-case test shape; future parameter changes still need explicit
+re-measurement.
 
 ## H-1 implications
 
 - v5 approximately doubles proof generation, verification and serialized bytes.
-- The peer budget and block-weight/mempool impact of a ~634 KB proof have not
+- The peer budget and block-weight/mempool impact of a ~640 KB proof have not
   been measured under concurrent load.
-- A v5 activation should not treat the 1 MB cap as settled headroom until
-  worst-case proof sizes for the input/output limits are measured.
+- The worst-case 50-in/50-out proof size is now measured; target-hardware
+  memory, CPU and network-load measurements remain open.
 - The development host is not the deployment target; production measurements
   still need to cover the actual node/miner hardware and memory peak.

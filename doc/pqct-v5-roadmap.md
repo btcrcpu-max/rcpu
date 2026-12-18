@@ -27,10 +27,11 @@ and the remaining work; it is not an activation announcement.
    accepted the AI-assisted route through chat authorization. External review
    is not a gate.
 4. **Cost and DoS measurement** — single-host sample is in
-   [pqct-v5-cost.md](pqct-v5-cost.md); target-hardware CPU, memory, P2P,
-   mempool and block-weight measurements remain open.
-5. **Testnet activation rehearsal** — after the internal-review gate and
-   measurement work; requires a separately chosen testnet height.
+   [pqct-v5-cost.md](pqct-v5-cost.md), including the 50-in/50-out proof size;
+   target-hardware CPU, memory, P2P, mempool and block-weight measurements
+   remain open.
+5. **Testnet activation rehearsal** — after the review and measurement work;
+   requires a separately chosen testnet height.
 6. **Mainnet activation** — unscheduled; requires a new consensus release,
    upgraded node/miner/wallet coordination and an explicit activation height.
 
