@@ -1,0 +1,65 @@
+#!/usr/bin/env python3
+# Copyright (c) 2026 The RCPU Core developers
+# Distributed under the MIT software license, see the accompanying
+# file COPYING or http://www.opensource.org/licenses/mit-license.php.
+"""Regtest rehearsal: v5 proof format becomes mandatory after height 600."""
+
+from decimal import Decimal
+
+from test_framework.test_framework import BitcoinTestFramework
+from test_framework.util import assert_equal
+
+
+class WalletPqctV5Test(BitcoinTestFramework):
+    def add_options(self, parser):
+        self.add_wallet_options(parser)
+
+    def set_test_params(self):
+        self.chain = 'rcpuregtest'
+        self.setup_clean_chain = True
+        self.num_nodes = 1
+        self.extra_args = [["-maxtxfee=10", "-fallbackfee=0.0002"]]
+
+    def skip_test_if_missing_module(self):
+        self.skip_if_no_wallet()
+
+    def run_test(self):
+        node = self.nodes[0]
+        node.createwallet(wallet_name="pqct", descriptors=True)
+        wallet = node.get_wallet_rpc("pqct")
+        mine = wallet.getnewaddress("", "bech32")
+
+        # v4 activates at 500; v5 proof format is the regtest rehearsal at 600.
+        while node.getblockcount() < 500:
+            self.generatetoaddress(node, min(50, 500 - node.getblockcount()), mine)
+
+        pqct_addr = wallet.getpqctaddress()
+        wallet.depositpqct(Decimal("1.0"))
+        self.generatetoaddress(node, 1, mine)
+        assert_equal(wallet.getpqctbalance(), Decimal("1.0"))
+
+        while node.getblockcount() < 600:
+            self.generatetoaddress(node, min(50, 600 - node.getblockcount()), mine)
+
+        info = wallet.getpqinfo()
+        assert_equal(info["pqct_v5_activation_height"], 600)
+        assert_equal(info["pqct_v5_activated"], True)
+
+        node.createwallet(wallet_name="recv", descriptors=True)
+        recv = node.get_wallet_rpc("recv")
+        recv_addr = recv.getpqctaddress()
+
+        # At height 600 the next block is 601, so this spend must use PQCTSTK5.
+        send_txid = wallet.sendpqct(recv_addr, Decimal("0.4"), Decimal("0.01"))
+        self.generatetoaddress(node, 1, mine)
+
+        assert_equal(recv.getpqctbalance(), Decimal("0.4"))
+        assert_equal(wallet.getpqctbalance(), Decimal("0.59"))
+        recv_unspent = recv.listpqctunspent()
+        assert_equal(len(recv_unspent), 1)
+        assert_equal(Decimal(recv_unspent[0]["amount"]), Decimal("0.4"))
+        assert_equal(recv_unspent[0]["txid"], send_txid)
+
+
+if __name__ == '__main__':
+    WalletPqctV5Test().main()

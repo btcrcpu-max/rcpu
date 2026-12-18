@@ -302,6 +302,8 @@ jobs:
           # fails the step. Only the --descriptors (SQLite) variant runs.
           python3 test/functional/wallet_confidential.py --descriptors
           python3 test/functional/wallet_pq_key.py --descriptors
+          python3 test/functional/wallet_pqct_spend.py --descriptors
+          python3 test/functional/wallet_pqct_v5.py --descriptors
           python3 test/functional/wallet_pq_sunset.py --descriptors
           python3 test/functional/wallet_pq_spend.py --descriptors
           python3 test/functional/wallet_pq_spend_encrypted.py --descriptors

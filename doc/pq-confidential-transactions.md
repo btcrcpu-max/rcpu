@@ -41,8 +41,9 @@ upgraded before that height.
 independent `PQCTSTK4` instances with separate masks, transcripts and FRI
 domains. v5 keeps transaction version 4, addresses and commitments, so v4
 outputs can be spent with v5 proofs after a future v5 activation; no separate
-bridge is required. `nPQCTV5ActivationHeight` is `INT_MAX` on all networks and
-the candidate is unscheduled. See [pqct-v5-design.md](pqct-v5-design.md).
+bridge is required. `nPQCTV5ActivationHeight` is `INT_MAX` on mainnet/testnet;
+regtest uses `600` for a local rehearsal. The candidate is unscheduled on public
+networks. See [pqct-v5-design.md](pqct-v5-design.md).
 
 ## 1. Why this exists
 

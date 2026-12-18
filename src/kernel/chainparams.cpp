@@ -621,8 +621,9 @@ public:
         consensus.nECDSASunsetHeight = 600;
         // PQ CT v4 test activation at the regtest PQ/CT-sunset height.
         consensus.nPQCTActivationHeight = 500;
-        // v5 proof-format activation is not scheduled yet.
-        consensus.nPQCTV5ActivationHeight = std::numeric_limits<int>::max();
+        // Regtest rehearsal only: v5 proof format becomes mandatory after v4.
+        // Mainnet/testnet remain unscheduled.
+        consensus.nPQCTV5ActivationHeight = 600;
         consensus.nRandomXEpochDuration = 24 * 60 * 60;     // one day
         // !RCPU (dual-algo): regtest activates dual-algo early (height 150) so
         // unit and functional tests exercise both algorithms. Difficulty is
