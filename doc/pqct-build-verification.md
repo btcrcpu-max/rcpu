@@ -375,3 +375,10 @@ The v5 metadata branch adds proof-format reporting: `getblockchaininfo` selects
 lists both formats, and `wallet_pqct_v5.py` asserts `PQCTSTK4` before and
 `PQCTSTK5` at the regtest rehearsal height. The functional test passed with
 these assertions (`build-msys2/func-wallet_pqct_v5_meta.log`).
+
+A target-host measurement on S1 (AMD EPYC 7502, 4 vCPU, 7.8 GiB RAM) measured
+v5 proof generation at 26.03 s and verification at 82.4 ms, vs v4 13.75 s and
+42.5 ms, with test-process peak RSS about 367 MiB. The regtest v5 transaction
+weighed 2,583,338 units, so the current 4,000,000 block weight allows at most
+one v5 PQ CT transaction per block. Full details are in
+[pqct-v5-target-hardware.md](pqct-v5-target-hardware.md).

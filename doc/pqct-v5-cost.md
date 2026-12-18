@@ -1,8 +1,9 @@
 # PQ CT v5 candidate cost measurement
 
-Status: **single-host development measurement**, 2026-12-18. This is not the
-H-1 target-hardware measurement and does not replace the AI-assisted internal
-review, a human cryptography review or an external audit.
+Status: **development-host and target-host measurements**, 2026-12-18. This
+does not replace the AI-assisted internal review, a human cryptography review
+or an external audit. Target-host CPU/memory and block-weight results are in
+[pqct-v5-target-hardware.md](pqct-v5-target-hardware.md).
 
 ## Host and method
 
