@@ -80,9 +80,12 @@ must fail because the second verifier uses a different transcript/FRI domain
 - formal v4 STARK/FRI soundness and ZK analysis (or a reviewed equivalent);
 - a formal parallel-repetition theorem using the exact two-instance verifier;
 - domain-separation proof for transcript, FRI, seed and query generation;
-- independent cryptography review of the composition and FRI parameters;
+- internal cryptography review of the composition and FRI parameters (an
+  independent external review remains an open improvement item, not a current
+  gating requirement);
 - H-1 measurements for the doubled proof size and verification CPU;
-- a testnet activation rehearsal and independently reproduced test vectors.
+- a testnet activation rehearsal and reproduced test vectors.
 
 Until these are complete, `PQCTSTK5` is a candidate with a target, not a
-proved 128-bit mainnet proof system.
+proved 128-bit mainnet proof system. A completed internal review does not make
+the result a third-party-audited or formally proved system.

@@ -355,9 +355,10 @@ size (`build-msys2/src/v5-consensus-tests.log`). `nPQCTV5ActivationHeight`
 remains `INT_MAX` on mainnet/testnet; regtest uses 600 as a local rehearsal.
 The `wallet_pqct_v5.py` functional test passed: at height 600 the wallet
 switched to a v5 proof, broadcast and confirmed a PQCTSTK5 spend, and the
-receiver saw the expected balance. This is a candidate only: formal
-parallel-repetition soundness/ZK analysis and external review are still
-required, and no public-network v5 hard fork is scheduled.
+receiver saw the expected balance. This is a candidate only: the current gate
+is internal parallel-repetition soundness/ZK review plus project risk
+acceptance; independent external review remains an open improvement item, not
+a current gating requirement. No public-network v5 hard fork is scheduled.
 
 The v5 proof test now also checks that reusing the first proof in the second
 domain is rejected. A single-host timing run measured v4/v5 proof generation at

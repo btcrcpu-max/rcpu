@@ -1,7 +1,10 @@
 # PQ CT v5 candidate design: two independent STARK/FRI proofs
 
-Status: **implementation candidate, unscheduled, not audited, not deployed**.
-This document records the v5 proof-format work started after v2.0.11.
+Status: **implementation candidate, unscheduled, not externally audited, not
+deployed**. The current activation gate is internal cryptography review plus
+project risk acceptance; an independent external review is not a current
+gating requirement and remains an open improvement item. This document records
+the v5 proof-format work started after v2.0.11.
 
 ## Goal
 
@@ -73,9 +76,23 @@ budget and block-weight behavior have only been checked against v4.
   configured height.
 - `getpqinfo` exposes `pqct_v5_activation_height` and `pqct_v5_activated`.
 
+## Review and activation gate
+
+- The current gate is an **internal cryptography review** of the
+  parallel-repetition composition, FRI parameters, domain separation and
+  masking/ZK argument, followed by an explicit project risk acceptance.
+- An **independent external cryptography review** is not required before a v5
+  activation under this policy. It remains an open improvement item and is not
+  assumed to have happened.
+- The internal review must be recorded with scope, date, findings, residual
+  risks and the project decision. It is not a third-party audit.
+- Public wording must say "internally reviewed" or "internal review", never
+  "independently audited".
+
 ## Open work before any activation
 
-- formal parallel-repetition soundness proof and external cryptography review;
+- internal parallel-repetition soundness and FRI/ZK review (external independent
+  review remains an open improvement item);
 - zero-knowledge analysis for the two independent masked instances;
 - target-hardware proof-size, CPU, memory, P2P, mempool and block-weight
   measurements (a single-host development sample is in
@@ -89,5 +106,7 @@ budget and block-weight behavior have only been checked against v4.
 The first internal reduction sketch is in
 [pqct-v5-soundness-analysis.md](pqct-v5-soundness-analysis.md); the first
 single-host cost measurement is in [pqct-v5-cost.md](pqct-v5-cost.md). Neither
-is a formal proof or external audit. Regtest rehearsal is at height 600;
-mainnet/testnet remain unscheduled.
+is a formal proof or a third-party audit; they are inputs to the internal
+review gate. Regtest rehearsal is at height 600; mainnet/testnet remain
+unscheduled. See [pqct-v5-roadmap.md](pqct-v5-roadmap.md) and
+[announcement-v5-template.md](announcement-v5-template.md).
