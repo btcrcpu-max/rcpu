@@ -330,6 +330,9 @@ consensus.fPowRandomX = true;
         // consensus rules, review and activation height. Every node must
         // upgrade before 40000 because v2.0.10 and earlier still activate v4.
         consensus.nPQCTActivationHeight = std::numeric_limits<int>::max();
+        // v5 is not scheduled. When scheduled, this height changes to the
+        // proof-format transition height together with nPQCTActivationHeight.
+        consensus.nPQCTV5ActivationHeight = std::numeric_limits<int>::max();
         // RCPU (P1-1): canonical hash domain is byte-identical to the live
         // raw-memory domain (static_asserts in primitives/block.h), so no
         // consensus change occurs at this height; it is the versioning guard
@@ -488,6 +491,8 @@ consensus.fPowRandomX = true;
         consensus.nECDSASunsetHeight = 45000;
         // PQ CT v4 activates at the testnet PQ/CT-sunset height.
         consensus.nPQCTActivationHeight = 35000;
+        // v5 proof format remains unscheduled on testnet.
+        consensus.nPQCTV5ActivationHeight = std::numeric_limits<int>::max();
         // RCPU (P1-1): testnet uses the canonical 112-byte hash domain from
         // genesis height (byte-identical to the legacy domain).
         g_isRandomX = true; // !RCPU: 112-byte RCPU header from genesis on
@@ -616,6 +621,8 @@ public:
         consensus.nECDSASunsetHeight = 600;
         // PQ CT v4 test activation at the regtest PQ/CT-sunset height.
         consensus.nPQCTActivationHeight = 500;
+        // v5 proof-format activation is not scheduled yet.
+        consensus.nPQCTV5ActivationHeight = std::numeric_limits<int>::max();
         consensus.nRandomXEpochDuration = 24 * 60 * 60;     // one day
         // !RCPU (dual-algo): regtest activates dual-algo early (height 150) so
         // unit and functional tests exercise both algorithms. Difficulty is

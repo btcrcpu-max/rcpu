@@ -26,6 +26,14 @@ std::vector<unsigned char> SerializePqctStarkProof(const PqctStarkProof& proof);
  */
 bool DeserializePqctStarkProof(const unsigned char* data, size_t len, PqctStarkProof& proof);
 
+/**
+ * Encode/decode the v5 candidate as PQCTSTK5: two length-prefixed PQCTSTK4
+ * proof blobs representing independent STARK/FRI instances.
+ */
+std::vector<unsigned char> SerializePqctStarkProofV5(const PqctStarkProofV5& proof);
+
+bool DeserializePqctStarkProofV5(const unsigned char* data, size_t len, PqctStarkProofV5& proof);
+
 } // namespace pqct
 
 #endif // RCPU_PQCT_STARK_SERIALIZE_H

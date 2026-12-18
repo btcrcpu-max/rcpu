@@ -38,7 +38,8 @@ public:
      */
     bool ValidateAndApply(const PqctTransaction& tx,
                           const Hash256& chain_id,
-                          std::string* error = nullptr);
+                          std::string* error = nullptr,
+                          bool use_v5 = false);
 
 private:
     using Key = std::pair<Hash256, uint32_t>;

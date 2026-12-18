@@ -866,7 +866,7 @@ bool MemPoolAccept::PreChecks(ATMPArgs& args, Workspace& ws)
     }
 
 // The mempool holds txs for the next block, so pass height+1 to CheckTxInputs
-    if (!Consensus::CheckTxInputs(tx, state, m_view, m_active_chainstate.m_chain.Height() + 1, ws.m_base_fees, m_active_chainstate.m_chainman.GetParams().GetConsensus().nCTActivationHeight, m_active_chainstate.m_chainman.GetParams().GetConsensus().nBanPathAHeight, m_active_chainstate.m_chainman.GetParams().GetConsensus().nCTStrictRulesHeight, m_active_chainstate.m_chainman.GetParams().GetConsensus().nCTSunsetHeight, m_active_chainstate.m_chainman.GetParams().GetConsensus().nPQActivationHeight, m_active_chainstate.m_chainman.GetParams().GetConsensus().nECDSASunsetHeight, m_active_chainstate.m_chainman.GetParams().GetConsensus().nPQCTActivationHeight, m_active_chainstate.m_chainman.GetParams().GetConsensus().hashGenesisBlock)) {
+    if (!Consensus::CheckTxInputs(tx, state, m_view, m_active_chainstate.m_chain.Height() + 1, ws.m_base_fees, m_active_chainstate.m_chainman.GetParams().GetConsensus().nCTActivationHeight, m_active_chainstate.m_chainman.GetParams().GetConsensus().nBanPathAHeight, m_active_chainstate.m_chainman.GetParams().GetConsensus().nCTStrictRulesHeight, m_active_chainstate.m_chainman.GetParams().GetConsensus().nCTSunsetHeight, m_active_chainstate.m_chainman.GetParams().GetConsensus().nPQActivationHeight, m_active_chainstate.m_chainman.GetParams().GetConsensus().nECDSASunsetHeight, m_active_chainstate.m_chainman.GetParams().GetConsensus().nPQCTActivationHeight, m_active_chainstate.m_chainman.GetParams().GetConsensus().hashGenesisBlock, m_active_chainstate.m_chainman.GetParams().GetConsensus().nPQCTV5ActivationHeight)) {
         return false; // state filled in by CheckTxInputs
     }
 
@@ -2501,7 +2501,7 @@ bool Chainstate::ConnectBlock(const CBlock& block, BlockValidationState& state, 
         {
             CAmount txfee = 0;
             TxValidationState tx_state;
-            if (!Consensus::CheckTxInputs(tx, tx_state, view, pindex->nHeight, txfee, m_chainman.GetParams().GetConsensus().nCTActivationHeight, m_chainman.GetParams().GetConsensus().nBanPathAHeight, m_chainman.GetParams().GetConsensus().nCTStrictRulesHeight, m_chainman.GetParams().GetConsensus().nCTSunsetHeight, m_chainman.GetParams().GetConsensus().nPQActivationHeight, m_chainman.GetParams().GetConsensus().nECDSASunsetHeight, m_chainman.GetParams().GetConsensus().nPQCTActivationHeight, m_chainman.GetParams().GetConsensus().hashGenesisBlock)) {
+            if (!Consensus::CheckTxInputs(tx, tx_state, view, pindex->nHeight, txfee, m_chainman.GetParams().GetConsensus().nCTActivationHeight, m_chainman.GetParams().GetConsensus().nBanPathAHeight, m_chainman.GetParams().GetConsensus().nCTStrictRulesHeight, m_chainman.GetParams().GetConsensus().nCTSunsetHeight, m_chainman.GetParams().GetConsensus().nPQActivationHeight, m_chainman.GetParams().GetConsensus().nECDSASunsetHeight, m_chainman.GetParams().GetConsensus().nPQCTActivationHeight, m_chainman.GetParams().GetConsensus().hashGenesisBlock, m_chainman.GetParams().GetConsensus().nPQCTV5ActivationHeight)) {
                 // Any transaction validation failure in ConnectBlock is a block consensus failure
                 state.Invalid(BlockValidationResult::BLOCK_CONSENSUS,
                             tx_state.GetRejectReason(), tx_state.GetDebugMessage());
@@ -3133,12 +3133,14 @@ bool Chainstate::ConnectTip(BlockValidationState& state, CBlockIndex* pindexNew,
             crosses_or_reaches(consensus.nCTSunsetHeight) ||
             crosses_or_reaches(consensus.nPQActivationHeight) ||
             crosses_or_reaches(consensus.nECDSASunsetHeight) ||
-            crosses_or_reaches(consensus.nPQCTActivationHeight)) {
+            crosses_or_reaches(consensus.nPQCTActivationHeight) ||
+            crosses_or_reaches(consensus.nPQCTV5ActivationHeight)) {
             m_mempool->removeInvalidForHeight(CoinsTip(), next_height,
                 consensus.nCTStrictRulesHeight, consensus.nCTActivationHeight,
                 consensus.nBanPathAHeight, consensus.nCTSunsetHeight,
                 consensus.nPQActivationHeight, consensus.nECDSASunsetHeight,
-                consensus.nPQCTActivationHeight, consensus.hashGenesisBlock);
+                consensus.nPQCTActivationHeight, consensus.hashGenesisBlock,
+                consensus.nPQCTV5ActivationHeight);
         }
     }
     // Update m_chain & related variables.
@@ -3356,7 +3358,8 @@ bool Chainstate::ActivateBestChainStep(BlockValidationState& state, CBlockIndex*
         m_chainman.GetParams().GetConsensus().nPQActivationHeight,
         m_chainman.GetParams().GetConsensus().nECDSASunsetHeight,
         m_chainman.GetParams().GetConsensus().nPQCTActivationHeight,
-        m_chainman.GetParams().GetConsensus().hashGenesisBlock);
+        m_chainman.GetParams().GetConsensus().hashGenesisBlock,
+        m_chainman.GetParams().GetConsensus().nPQCTV5ActivationHeight);
 
     CheckForkWarningConditions();
 
@@ -4883,7 +4886,8 @@ MempoolAcceptResult ChainstateManager::ProcessTransaction(const CTransactionRef&
         active_chainstate.m_chainman.GetParams().GetConsensus().nPQActivationHeight,
         active_chainstate.m_chainman.GetParams().GetConsensus().nECDSASunsetHeight,
         active_chainstate.m_chainman.GetParams().GetConsensus().nPQCTActivationHeight,
-        active_chainstate.m_chainman.GetParams().GetConsensus().hashGenesisBlock);
+        active_chainstate.m_chainman.GetParams().GetConsensus().hashGenesisBlock,
+        active_chainstate.m_chainman.GetParams().GetConsensus().nPQCTV5ActivationHeight);
     return result;
 }
 

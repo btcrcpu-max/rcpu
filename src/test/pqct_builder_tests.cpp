@@ -160,6 +160,44 @@ BOOST_AUTO_TEST_CASE(builder_creates_a_valid_spend_and_recipient_note)
     BOOST_CHECK(output_coin.commitment == tx.outputs[0].commitment);
 }
 
+BOOST_AUTO_TEST_CASE(builder_creates_v5_proof_and_validation_requires_v5)
+{
+    const OwnerFixture owner = MakeOwner();
+    const OwnerFixture recipient_owner = MakeOwner();
+    const pqct::PqctAddress recipient_address = recipient_owner.address;
+
+    const pqct::Hash256 chain_id = HashText("pqct-builder-chain");
+    pqct::PqctSpendInput input;
+    input.outpoint.txid = HashText("pqct-builder-v5-input");
+    input.outpoint.vout = 0;
+    input.sequence = 0xFFFFFFFEU;
+    input.amount = pqct::Goldilocks::FromU64(100);
+    input.blinding = pqct::Goldilocks::FromU64(11);
+    input.coin.commitment = pqct::CommitAmount(input.amount, input.blinding);
+    input.coin.script_pubkey = pqct::SerializePqctScriptPubKey(owner.address);
+    input.public_key = owner.public_key;
+    input.secret_key.assign(owner.secret_key.begin(), owner.secret_key.end());
+
+    pqct::PqctRecipient recipient;
+    recipient.address = recipient_address;
+    recipient.amount = pqct::Goldilocks::FromU64(90);
+    recipient.blinding = pqct::Goldilocks::FromU64(13);
+    recipient.nonce = TestNonce();
+
+    pqct::PqctTransaction tx;
+    std::string error;
+    BOOST_REQUIRE(pqct::BuildPqctTransaction(
+        {input}, {recipient}, 10, chain_id, 5, TestSeed(), tx, &error, true));
+    BOOST_CHECK(error.empty());
+
+    pqct::PqctSpentOutput spent;
+    spent.outpoint = input.outpoint;
+    spent.commitment = input.coin.commitment;
+    spent.script_pubkey = input.coin.script_pubkey;
+    BOOST_CHECK(pqct::ValidatePqctTransaction(tx, chain_id, {spent}, &error, true));
+    BOOST_CHECK(!pqct::ValidatePqctTransaction(tx, chain_id, {spent}, &error, false));
+}
+
 BOOST_AUTO_TEST_CASE(builder_rejects_unbalanced_or_mismatched_inputs)
 {
     const OwnerFixture owner = MakeOwner();

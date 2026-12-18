@@ -149,6 +149,46 @@ BOOST_AUTO_TEST_CASE(stark_proof_accepts_valid_statement)
     }
 }
 
+BOOST_AUTO_TEST_CASE(stark_v5_parallel_proof_and_serialization)
+{
+    auto fixture = MakeFixture();
+    const auto context = MakeContext(fixture.statement);
+    pqct::PqctStarkProofV5 proof;
+    BOOST_REQUIRE(pqct::ProvePqctStarkV5(fixture.statement, fixture.witness,
+                                         context, TestSeed(), proof));
+    BOOST_CHECK_EQUAL(proof.first.trace_length, 128U);
+    BOOST_CHECK_EQUAL(proof.second.trace_length, 128U);
+    BOOST_CHECK(pqct::VerifyPqctStarkV5(fixture.statement, context, proof));
+
+    auto bad_context = context;
+    bad_context.chain_id[0] ^= 0x01;
+    BOOST_CHECK(!pqct::VerifyPqctStarkV5(fixture.statement, bad_context, proof));
+
+    const std::vector<unsigned char> bytes = pqct::SerializePqctStarkProofV5(proof);
+    BOOST_CHECK_LE(bytes.size(), MAX_PQCT_PROOF_BYTES);
+    BOOST_TEST_MESSAGE("serialized PQ CT STARK v5 proof bytes: " << bytes.size());
+
+    pqct::PqctStarkProofV5 parsed;
+    BOOST_REQUIRE(pqct::DeserializePqctStarkProofV5(bytes.data(), bytes.size(), parsed));
+    BOOST_CHECK(pqct::VerifyPqctStarkV5(fixture.statement, context, parsed));
+
+    auto truncated = bytes;
+    truncated.pop_back();
+    BOOST_CHECK(!pqct::DeserializePqctStarkProofV5(truncated.data(), truncated.size(), parsed));
+
+    auto trailing = bytes;
+    trailing.push_back(0);
+    BOOST_CHECK(!pqct::DeserializePqctStarkProofV5(trailing.data(), trailing.size(), parsed));
+
+    auto bad_magic = bytes;
+    bad_magic[0] ^= 0x01;
+    BOOST_CHECK(!pqct::DeserializePqctStarkProofV5(bad_magic.data(), bad_magic.size(), parsed));
+
+    auto bad_first = proof;
+    bad_first.first.l_root[0] ^= 0x01;
+    BOOST_CHECK(!pqct::VerifyPqctStarkV5(fixture.statement, context, bad_first));
+}
+
 BOOST_AUTO_TEST_CASE(stark_proof_rejects_oversized_hash_table_prefix)
 {
     // M-1: a short packet must not cause the decoder to allocate a hash table

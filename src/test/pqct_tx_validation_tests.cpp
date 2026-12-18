@@ -502,6 +502,37 @@ BOOST_AUTO_TEST_CASE(ctransaction_v4_consensus_checks_and_utxo_write)
     BOOST_CHECK_EQUAL(coinbase_state.GetRejectReason(), "bad-txns-pqct-coinbase");
 }
 
+BOOST_AUTO_TEST_CASE(v5_activation_requires_v5_proof)
+{
+    const ValidCase valid = MakeValidCase();
+    CMutableTransaction mutable_tx;
+    std::string error;
+    BOOST_REQUIRE(pqct::ConvertPqctTransaction(valid.tx, mutable_tx, &error));
+    const CTransaction tx(mutable_tx);
+
+    PqctCoinsView base;
+    for (size_t i = 0; i < valid.spent.size(); ++i) {
+        base.Add(tx.vin[i].prevout, MakePqctCoin(valid.spent[i]));
+    }
+    CCoinsViewCache view{&base};
+    const uint256 chain_id{Span<const unsigned char>{
+        valid.chain_id.data(), valid.chain_id.size()}};
+    constexpr int NO_HEIGHT = std::numeric_limits<int>::max();
+
+    auto check_inputs = [&](int height, int v5_height) {
+        TxValidationState state;
+        CAmount fee = 0;
+        return Consensus::CheckTxInputs(tx, state, view, height, fee,
+            /*nCTActivationHeight=*/0, NO_HEIGHT, NO_HEIGHT, NO_HEIGHT,
+            NO_HEIGHT, NO_HEIGHT, /*nPQCTActivationHeight=*/50, chain_id,
+            v5_height);
+    };
+
+    BOOST_CHECK(check_inputs(100, NO_HEIGHT));
+    BOOST_CHECK(!check_inputs(100, 100));
+    BOOST_CHECK(check_inputs(99, 100));
+}
+
 BOOST_AUTO_TEST_CASE(block_applies_atomically_and_rejects_double_spend)
 {
     const ValidCase valid = MakeValidCase();

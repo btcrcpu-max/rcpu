@@ -68,6 +68,10 @@ static constexpr uint64_t STARK_TRACE_LEAF_DOMAIN = 0x53545201ULL;
 static constexpr uint64_t STARK_QUOTIENT_LEAF_DOMAIN = 0x53545202ULL;
 static constexpr const char* STARK_TRANSCRIPT_DOMAIN = "pqct-stark-v1";
 static constexpr const char* STARK_FRI_DOMAIN = "pqct-stark-fri-v1";
+static constexpr const char* STARK_V5_FIRST_TRANSCRIPT_DOMAIN = "pqct-stark-v5-a";
+static constexpr const char* STARK_V5_FIRST_FRI_DOMAIN = "pqct-stark-v5-fri-a";
+static constexpr const char* STARK_V5_SECOND_TRANSCRIPT_DOMAIN = "pqct-stark-v5-b";
+static constexpr const char* STARK_V5_SECOND_FRI_DOMAIN = "pqct-stark-v5-fri-b";
 static constexpr const char* STARK_WEIGHT_LABEL = "pqct-stark-constraint-v1";
 static constexpr const char* STARK_LINCOMB_LABEL = "pqct-stark-lincomb-v1";
 static constexpr const char* STARK_MASK_DOMAIN = "pqct-stark-mask-v1";
@@ -368,11 +372,13 @@ TraceRow RowAt(const std::vector<std::vector<Goldilocks>>& evaluations, size_t i
 
 } // namespace
 
-bool ProvePqctStark(const PqctStatement& statement,
-                    const PqctWitness& witness,
-                    const PqctTxContext& context,
-                    const Hash256& randomness_seed,
-                    PqctStarkProof& proof)
+static bool ProvePqctStarkWithDomains(const PqctStatement& statement,
+                                      const PqctWitness& witness,
+                                      const PqctTxContext& context,
+                                      const Hash256& randomness_seed,
+                                      const char* transcript_domain,
+                                      const char* fri_domain,
+                                      PqctStarkProof& proof)
 {
     if (!PqctContextMatchesStatement(context, statement)) {
         return false;
@@ -472,7 +478,7 @@ bool ProvePqctStark(const PqctStatement& statement,
     MerkleTree trace_tree(std::move(trace_leaves));
     const Hash256 trace_root = trace_tree.Root();
 
-    Transcript transcript(STARK_TRANSCRIPT_DOMAIN);
+    Transcript transcript(transcript_domain);
     AbsorbPublicData(transcript, public_data);
     transcript.Absorb(ComputePqctContextDigest(context));
     transcript.Absorb(trace_root);
@@ -529,7 +535,7 @@ bool ProvePqctStark(const PqctStatement& statement,
     proof.quotient_root = quotient_root;
     proof.l_root = l_root;
 
-    proof.fri = FriProve(l_values, degree_bound, STARK_FRI_QUERIES, STARK_FRI_DOMAIN);
+    proof.fri = FriProve(l_values, degree_bound, STARK_FRI_QUERIES, fri_domain);
     if (proof.fri.roots.empty() || proof.fri.roots[0] != l_root) {
         return false;
     }
@@ -554,9 +560,11 @@ bool ProvePqctStark(const PqctStatement& statement,
     return true;
 }
 
-bool VerifyPqctStark(const PqctStatement& statement,
-                     const PqctTxContext& context,
-                     const PqctStarkProof& proof)
+static bool VerifyPqctStarkWithDomains(const PqctStatement& statement,
+                                       const PqctTxContext& context,
+                                       const PqctStarkProof& proof,
+                                       const char* transcript_domain,
+                                       const char* fri_domain)
 {
     if (!PqctContextMatchesStatement(context, statement)) {
         return false;
@@ -584,7 +592,7 @@ bool VerifyPqctStark(const PqctStatement& statement,
         return false;
     }
 
-    Transcript transcript(STARK_TRANSCRIPT_DOMAIN);
+    Transcript transcript(transcript_domain);
     AbsorbPublicData(transcript, public_data);
     transcript.Absorb(ComputePqctContextDigest(context));
     transcript.Absorb(proof.trace_root);
@@ -604,7 +612,7 @@ bool VerifyPqctStark(const PqctStatement& statement,
     if (proof.fri.roots.empty() || proof.fri.roots[0] != proof.l_root) {
         return false;
     }
-    if (!FriVerify(proof.fri, STARK_FRI_DOMAIN)) {
+    if (!FriVerify(proof.fri, fri_domain)) {
         return false;
     }
 
@@ -688,6 +696,60 @@ bool VerifyPqctStark(const PqctStatement& statement,
     }
 
     return true;
+}
+
+bool ProvePqctStark(const PqctStatement& statement,
+                    const PqctWitness& witness,
+                    const PqctTxContext& context,
+                    const Hash256& randomness_seed,
+                    PqctStarkProof& proof)
+{
+    return ProvePqctStarkWithDomains(statement, witness, context, randomness_seed,
+                                     STARK_TRANSCRIPT_DOMAIN, STARK_FRI_DOMAIN, proof);
+}
+
+bool VerifyPqctStark(const PqctStatement& statement,
+                     const PqctTxContext& context,
+                     const PqctStarkProof& proof)
+{
+    return VerifyPqctStarkWithDomains(statement, context, proof,
+                                      STARK_TRANSCRIPT_DOMAIN, STARK_FRI_DOMAIN);
+}
+
+bool ProvePqctStarkV5(const PqctStatement& statement,
+                      const PqctWitness& witness,
+                      const PqctTxContext& context,
+                      const Hash256& randomness_seed,
+                      PqctStarkProofV5& proof)
+{
+    Transcript seed_rng("pqct-stark-v5-seed");
+    seed_rng.Absorb(randomness_seed);
+    const Hash256 first_seed = seed_rng.SqueezeHash("pqct-stark-v5-seed-a");
+    const Hash256 second_seed = seed_rng.SqueezeHash("pqct-stark-v5-seed-b");
+
+    if (!ProvePqctStarkWithDomains(statement, witness, context, first_seed,
+                                   STARK_V5_FIRST_TRANSCRIPT_DOMAIN,
+                                   STARK_V5_FIRST_FRI_DOMAIN, proof.first)) {
+        return false;
+    }
+    return ProvePqctStarkWithDomains(statement, witness, context, second_seed,
+                                     STARK_V5_SECOND_TRANSCRIPT_DOMAIN,
+                                     STARK_V5_SECOND_FRI_DOMAIN, proof.second);
+}
+
+bool VerifyPqctStarkV5(const PqctStatement& statement,
+                       const PqctTxContext& context,
+                       const PqctStarkProofV5& proof)
+{
+    if (proof.first.trace_length != proof.second.trace_length) {
+        return false;
+    }
+    return VerifyPqctStarkWithDomains(statement, context, proof.first,
+                                      STARK_V5_FIRST_TRANSCRIPT_DOMAIN,
+                                      STARK_V5_FIRST_FRI_DOMAIN) &&
+           VerifyPqctStarkWithDomains(statement, context, proof.second,
+                                      STARK_V5_SECOND_TRANSCRIPT_DOMAIN,
+                                      STARK_V5_SECOND_FRI_DOMAIN);
 }
 
 } // namespace pqct

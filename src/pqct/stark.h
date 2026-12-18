@@ -48,6 +48,20 @@ struct PqctStarkProof {
 };
 
 /**
+ * v5 candidate: two independent STARK/FRI proofs of the same statement.
+ *
+ * The two proofs use independent mask seeds, transcripts and FRI domains.
+ * A malicious prover must pass both independent 64-bit challenge sets, so the
+ * intended soundness target is the product of the two v4 bounds (approximately
+ * 128-bit). This is a parallel-repetition construction and still requires a
+ * formal soundness/ZK review before it can be scheduled for consensus.
+ */
+struct PqctStarkProofV5 {
+    PqctStarkProof first;
+    PqctStarkProof second;
+};
+
+/**
  * Prove the PQ CT statement. The proof uses the wide-row AIR, a coset
  * evaluation domain, a quotient polynomial, a boundary polynomial for the
  * prefix accumulator, and FRI for the low-degree test. The transaction context
@@ -70,6 +84,18 @@ bool ProvePqctStark(const PqctStatement& statement,
 bool VerifyPqctStark(const PqctStatement& statement,
                      const PqctTxContext& context,
                      const PqctStarkProof& proof);
+
+/** Prove the v5 candidate as two independent STARK/FRI instances. */
+bool ProvePqctStarkV5(const PqctStatement& statement,
+                      const PqctWitness& witness,
+                      const PqctTxContext& context,
+                      const Hash256& randomness_seed,
+                      PqctStarkProofV5& proof);
+
+/** Verify both independent v5 STARK/FRI instances. */
+bool VerifyPqctStarkV5(const PqctStatement& statement,
+                       const PqctTxContext& context,
+                       const PqctStarkProofV5& proof);
 
 } // namespace pqct
 

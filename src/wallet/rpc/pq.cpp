@@ -254,11 +254,12 @@ RPCHelpMan sendpqct()
             if (height + 1 < activation) {
                 throw JSONRPCError(RPC_WALLET_ERROR, PQCTNotActiveMessage(activation, height));
             }
+            const bool use_v5 = height + 1 >= Params().GetConsensus().nPQCTV5ActivationHeight;
 
             CTransactionRef tx;
             CAmount change{0};
             std::string error;
-            if (!wallet->CreatePqctTransaction(address, amount, fee, tx, change, error)) {
+            if (!wallet->CreatePqctTransaction(address, amount, fee, tx, change, error, use_v5)) {
                 throw JSONRPCError(RPC_WALLET_ERROR, error);
             }
             if (auto commit_error = wallet->CommitTransaction(tx, {}, {}); commit_error) {
@@ -288,6 +289,8 @@ RPCHelpMan getpqinfo()
                 {RPCResult::Type::STR, "pqct_address", /*optional=*/true, "PQ CT v2 receive address, if a note key exists"},
                 {RPCResult::Type::NUM, "pqct_activation_height", "PQ CT activation height (INT_MAX means not scheduled)"},
                 {RPCResult::Type::BOOL, "pqct_activated", "whether PQ CT is active for this chain at the current height"},
+                {RPCResult::Type::NUM, "pqct_v5_activation_height", "PQ CT v5 proof-format activation height (INT_MAX means not scheduled)"},
+                {RPCResult::Type::BOOL, "pqct_v5_activated", "whether the v5 proof format is required at the current height"},
             }},
         RPCExamples{HelpExampleCli("getpqinfo", "") + HelpExampleRpc("getpqinfo", "")},
         [&](const RPCHelpMan& self, const JSONRPCRequest& request) -> UniValue {
@@ -300,6 +303,8 @@ RPCHelpMan getpqinfo()
             int pqct_activation{0};
             const bool active = PQActiveForWallet(*wallet, height, activation);
             const bool pqct_active = PQCTActiveForWallet(*wallet, pqct_height, pqct_activation);
+            const int pqct_v5_activation = Params().GetConsensus().nPQCTV5ActivationHeight;
+            const bool pqct_v5_active = pqct_height >= pqct_v5_activation;
             UniValue result{UniValue::VOBJ};
             result.pushKV("has_key", wallet->HasPQKey());
             result.pushKV("activation_height", activation);
@@ -309,6 +314,8 @@ RPCHelpMan getpqinfo()
             result.pushKV("has_pqct_key", wallet->HasPQCTKey());
             result.pushKV("pqct_activation_height", pqct_activation);
             result.pushKV("pqct_activated", pqct_active);
+            result.pushKV("pqct_v5_activation_height", pqct_v5_activation);
+            result.pushKV("pqct_v5_activated", pqct_v5_active);
             if (wallet->HasPQKey()) {
                 result.pushKV("address", wallet->GetPQAddress());
                 result.pushKV("created_height", wallet->GetPQKeyCreatedHeight());

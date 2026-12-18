@@ -1150,7 +1150,8 @@ bool CWallet::CreatePqctTransaction(const std::string& recipient,
                                     CAmount fee,
                                     CTransactionRef& tx,
                                     CAmount& change,
-                                    std::string& error)
+                                    std::string& error,
+                                    bool use_v5)
 {
     LOCK(cs_wallet);
     error.clear();
@@ -1328,7 +1329,7 @@ bool CWallet::CreatePqctTransaction(const std::string& recipient,
     pqct::PqctTransaction inner;
     if (!pqct::BuildPqctTransaction(
             inputs, recipients, static_cast<uint64_t>(fee), chain_id,
-            /*lock_time=*/0, proof_seed, inner, &error)) {
+            /*lock_time=*/0, proof_seed, inner, &error, use_v5)) {
         return false;
     }
     CMutableTransaction mutable_tx;

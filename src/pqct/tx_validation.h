@@ -33,7 +33,8 @@ struct PqctSpentOutput {
 bool ValidatePqctTransaction(const PqctTransaction& tx,
                              const Hash256& chain_id,
                              const std::vector<PqctSpentOutput>& spent_outputs,
-                             std::string* error = nullptr);
+                             std::string* error = nullptr,
+                             bool use_v5 = false);
 
 } // namespace pqct
 

@@ -16,6 +16,7 @@ namespace pqct {
 namespace {
 
 static constexpr unsigned char MAGIC[8] = {'P', 'Q', 'C', 'T', 'S', 'T', 'K', '4'};
+static constexpr unsigned char MAGIC_V5[8] = {'P', 'Q', 'C', 'T', 'S', 'T', 'K', '5'};
 
 static constexpr size_t MAX_PROOF_BYTES = 8 * 1024 * 1024;
 static constexpr size_t MAX_UNIQUE_HASHES = MAX_PROOF_BYTES / 32;
@@ -449,6 +450,67 @@ bool DeserializePqctStarkProof(const unsigned char* data, size_t len, PqctStarkP
     }
 
     if (!reader.AtEnd() || !reader.AllHashesUsed()) {
+        return false;
+    }
+    proof = std::move(result);
+    return true;
+}
+
+std::vector<unsigned char> SerializePqctStarkProofV5(const PqctStarkProofV5& proof)
+{
+    const std::vector<unsigned char> first = SerializePqctStarkProof(proof.first);
+    const std::vector<unsigned char> second = SerializePqctStarkProof(proof.second);
+    std::vector<unsigned char> out(MAGIC_V5, MAGIC_V5 + sizeof(MAGIC_V5));
+    auto append_u64 = [&out](uint64_t value) {
+        for (size_t i = 0; i < 8; ++i) {
+            out.push_back(static_cast<unsigned char>((value >> (8 * i)) & 0xFF));
+        }
+    };
+    append_u64(first.size());
+    out.insert(out.end(), first.begin(), first.end());
+    append_u64(second.size());
+    out.insert(out.end(), second.begin(), second.end());
+    return out;
+}
+
+bool DeserializePqctStarkProofV5(const unsigned char* data, size_t len, PqctStarkProofV5& proof)
+{
+    if (data == nullptr || len < sizeof(MAGIC_V5) + 16 || len > MAX_PROOF_BYTES ||
+        std::memcmp(data, MAGIC_V5, sizeof(MAGIC_V5)) != 0) {
+        return false;
+    }
+    size_t pos = sizeof(MAGIC_V5);
+    auto read_u64 = [&data, &len, &pos](uint64_t& value) {
+        if (pos > len || len - pos < 8) {
+            return false;
+        }
+        value = 0;
+        for (size_t i = 0; i < 8; ++i) {
+            value |= static_cast<uint64_t>(data[pos + i]) << (8 * i);
+        }
+        pos += 8;
+        return true;
+    };
+    uint64_t first_len = 0;
+    uint64_t second_len = 0;
+    if (!read_u64(first_len) || first_len == 0 || first_len > MAX_PROOF_BYTES ||
+        first_len > len - pos) {
+        return false;
+    }
+    const size_t second_offset = pos + static_cast<size_t>(first_len);
+    if (second_offset > len) {
+        return false;
+    }
+    pos = second_offset;
+    if (!read_u64(second_len) || second_len == 0 || second_len > MAX_PROOF_BYTES ||
+        second_len > len - pos || pos + static_cast<size_t>(second_len) != len) {
+        return false;
+    }
+    PqctStarkProofV5 result;
+    if (!DeserializePqctStarkProof(data + sizeof(MAGIC_V5) + 8,
+                                   static_cast<size_t>(first_len), result.first) ||
+        !DeserializePqctStarkProof(data + second_offset + 8,
+                                   static_cast<size_t>(second_len), result.second)) {
         return false;
     }
     proof = std::move(result);

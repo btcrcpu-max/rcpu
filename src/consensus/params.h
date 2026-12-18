@@ -274,6 +274,15 @@ struct Params {
     int nPQCTActivationHeight{std::numeric_limits<int>::max()};
 
     /**
+     * RCPU: height from which PQ CT transactions must use the v5 proof format
+     * (two independent STARK/FRI instances, PQCTSTK5). Before this height v4
+     * proof-format transactions are accepted where PQ CT is active. INT_MAX
+     * means "not scheduled". v5 keeps transaction version 4, addresses and
+     * commitments, so existing PQ CT outputs can be spent with v5 proofs.
+     */
+    int nPQCTV5ActivationHeight{std::numeric_limits<int>::max()};
+
+    /**
      * RCPU: block height from which the canonical 112-byte hash domain
      * (serialized header including hashRandomX) is used for RandomX inputs and
      * block-header hashing. The canonical serialization is byte-identical to
