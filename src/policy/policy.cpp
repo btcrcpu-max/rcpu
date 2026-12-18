@@ -125,11 +125,11 @@ bool IsStandardTx(const CTransaction& tx, const std::optional<unsigned>& max_dat
         }
     }
 
-    if (tx.nVersion == PQCT_VERSION) {
-        // PQ CT v4 has its own self-contained standardness shape. Ordinary
+    if (IsPqctVersion(tx.nVersion)) {
+        // PQ CT v4/v5 has its own self-contained standardness shape. Ordinary
         // dust, data-carrier and sigop rules do not apply to its commitment
         // outputs and ML-DSA witness, but the relay policy must still check
-        // the complete v4 envelope rather than returning true after only the
+        // the complete envelope rather than returning true after only the
         // output-script loop.
         if (tx.vin.empty() || tx.vout.empty() ||
             tx.vin.size() > pqct::PQCT_MAX_INPUTS ||
@@ -142,16 +142,26 @@ bool IsStandardTx(const CTransaction& tx, const std::optional<unsigned>& max_dat
             reason = "tx-size";
             return false;
         }
-        if (tx.vchPqctProof.empty() || tx.vchPqctProof.size() > MAX_PQCT_PROOF_BYTES) {
-            reason = "pqct-proof";
-            return false;
+        if (tx.nVersion == PQCT_VERSION) {
+            if (tx.vchPqctProof.empty() || tx.vchPqctProof.size() > MAX_PQCT_PROOF_BYTES) {
+                reason = "pqct-proof";
+                return false;
+            }
+        } else {
+            if (!tx.vchPqctProof.empty() || tx.vin[0].scriptWitness.stack.size() != 3 ||
+                tx.vin[0].scriptWitness.stack[2].empty() ||
+                tx.vin[0].scriptWitness.stack[2].size() > MAX_PQCT_PROOF_BYTES) {
+                reason = "pqct-proof";
+                return false;
+            }
         }
-        for (const CTxIn& txin : tx.vin) {
+        for (size_t i = 0; i < tx.vin.size(); ++i) {
+            const CTxIn& txin = tx.vin[i];
             if (!txin.scriptSig.empty()) {
                 reason = "scriptsig-not-empty";
                 return false;
             }
-            if (txin.scriptWitness.stack.size() != 2 ||
+            if (txin.scriptWitness.stack.size() != (i == 0 && tx.nVersion == PQCT_V5_VERSION ? 3 : 2) ||
                 txin.scriptWitness.stack[0].size() != pq::MLDSA65_SIGNATURE_SIZE ||
                 txin.scriptWitness.stack[1].size() != pq::MLDSA65_PUBKEY_SIZE) {
                 reason = "pqct-witness";
@@ -159,6 +169,21 @@ bool IsStandardTx(const CTransaction& tx, const std::optional<unsigned>& max_dat
             }
         }
         for (const CTxOut& txout : tx.vout) {
+            if (tx.nVersion == PQCT_V5_VERSION && txout.nValue.IsExplicit()) {
+                const CAmount amount = txout.nValue.GetAmount();
+                TxoutType transparent_type;
+                if (amount <= 0 ||
+                    static_cast<uint64_t>(amount) >= pqct::PQCT_MAX_AMOUNT ||
+                    !txout.nNonce.IsNull() || !txout.vchRangeproof.empty() ||
+                    txout.scriptPubKey.empty() ||
+                    !::IsStandard(txout.scriptPubKey, max_datacarrier_bytes, transparent_type) ||
+                    transparent_type == TxoutType::NULL_DATA ||
+                    IsDust(txout, dust_relay_fee)) {
+                    reason = "pqct-output";
+                    return false;
+                }
+                continue;
+            }
             pqct::PqctAddress address;
             if (!txout.nValue.IsPqctCommitment() || !txout.nNonce.IsNull() ||
                 txout.vchRangeproof.size() != pqct::PQCT_NOTE_CIPHERTEXT_SIZE ||
@@ -211,7 +236,7 @@ bool IsStandardTx(const CTransaction& tx, const std::optional<unsigned>& max_dat
             // the exemption to the confidential transaction version.
             continue;
         }
-        if (tx.nVersion != PQCT_VERSION && txout.nValue.IsExplicit() &&
+        if (!IsPqctVersion(tx.nVersion) && txout.nValue.IsExplicit() &&
             txout.vchRangeproof.empty() && txout.nNonce.IsNull()) {
             // RCPU PQ CT bootstrap: an explicit v1-v3 output to a v4 PQ CT
             // script is a public deposit. Version 4 can spend it as a public
@@ -272,8 +297,8 @@ bool IsStandardTx(const CTransaction& tx, const std::optional<unsigned>& max_dat
  */
 bool AreInputsStandard(const CTransaction& tx, const CCoinsViewCache& mapInputs)
 {
-    if (tx.IsCoinBase() || tx.nVersion == PQCT_VERSION) {
-        return true; // Coinbases and PQ CT v4 use dedicated validation
+    if (tx.IsCoinBase() || IsPqctVersion(tx.nVersion)) {
+        return true; // Coinbases and PQ CT use dedicated validation
     }
 
     for (unsigned int i = 0; i < tx.vin.size(); i++) {
@@ -316,8 +341,8 @@ bool AreInputsStandard(const CTransaction& tx, const CCoinsViewCache& mapInputs)
 
 bool IsWitnessStandard(const CTransaction& tx, const CCoinsViewCache& mapInputs)
 {
-    if (tx.IsCoinBase() || tx.nVersion == PQCT_VERSION)
-        return true; // Coinbases and PQ CT v4 use dedicated validation
+    if (tx.IsCoinBase() || IsPqctVersion(tx.nVersion))
+        return true; // Coinbases and PQ CT use dedicated validation
 
     for (unsigned int i = 0; i < tx.vin.size(); i++)
     {

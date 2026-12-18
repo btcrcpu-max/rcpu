@@ -174,7 +174,7 @@ RPCHelpMan depositpqct()
 {
     return RPCHelpMan{
         "depositpqct",
-        "Converts transparent wallet funds into an explicit public deposit output for a PQ CT v4 address. A later v4 transaction can consume the deposit as a public input and create confidential outputs. WARNING: there is no v4-to-transparent withdrawal path; deposited funds can only move to other PQ CT v4 outputs.\n",
+        "Converts transparent wallet funds into an explicit public deposit output for a PQ CT address. WARNING: v4 transactions have no withdrawal path to transparent outputs; use v5 withdrawpqct for an exit.\n",
         {
             {"amount", RPCArg::Type::AMOUNT, RPCArg::Optional::NO, "The public deposit amount."},
             {"address", RPCArg::Type::STR, RPCArg::Default{""}, "The destination PQ CT address; defaults to this wallet's address."},
@@ -233,7 +233,7 @@ RPCHelpMan sendpqct()
 {
     return RPCHelpMan{
         "sendpqct",
-        "Builds, proves, signs and broadcasts a PQ CT v4 transaction spending wallet-owned v4 outputs. WARNING: there is no v4-to-transparent withdrawal path.\n",
+        "Builds, proves, signs and broadcasts a PQ CT v4/v5 private transfer. Use withdrawpqct for a v5 exit to a transparent address.\n",
         {
             {"address", RPCArg::Type::STR, RPCArg::Optional::NO, "The PQ CT v2 destination address."},
             {"amount", RPCArg::Type::AMOUNT, RPCArg::Optional::NO, "The amount to send."},
@@ -270,6 +270,50 @@ RPCHelpMan sendpqct()
     };
 }
 
+RPCHelpMan withdrawpqct()
+{
+    return RPCHelpMan{
+        "withdrawpqct",
+        "Builds, proves, signs and broadcasts a PQ CT v5 withdraw/exit transaction to a transparent address. The transparent output amount is public and this transaction is not private on the transparent side.\n",
+        {
+            {"address", RPCArg::Type::STR, RPCArg::Optional::NO, "The transparent destination address."},
+            {"amount", RPCArg::Type::AMOUNT, RPCArg::Optional::NO, "The amount to withdraw."},
+            {"fee", RPCArg::Type::AMOUNT, RPCArg::Optional::NO, "The public PQ CT fee."},
+        },
+        RPCResult{RPCResult::Type::STR_HEX, "txid", "The transaction id"},
+        RPCExamples{HelpExampleCli("withdrawpqct", "\"bcrt1...\" 1.0 0.00001") + HelpExampleRpc("withdrawpqct", "\"bcrt1...\", 1.0, 0.00001")},
+        [&](const RPCHelpMan& self, const JSONRPCRequest& request) -> UniValue {
+            const std::shared_ptr<CWallet> wallet = GetWalletForJSONRPCRequest(request);
+            if (!wallet) return UniValue::VNULL;
+            const std::string address = request.params[0].get_str();
+            const CAmount amount = AmountFromValue(request.params[1]);
+            const CAmount fee = AmountFromValue(request.params[2]);
+
+            LOCK(wallet->cs_wallet);
+            const int height = wallet->GetLastBlockHeight();
+            const int activation = Params().GetConsensus().nPQCTV5ActivationHeight;
+            if (height + 1 < activation) {
+                throw JSONRPCError(RPC_WALLET_ERROR,
+                    activation == std::numeric_limits<int>::max()
+                        ? "PQ CT v5 is not scheduled on this chain"
+                        : strprintf("PQ CT v5 is not active until block %d (current height %d)", activation, height));
+            }
+
+            CTransactionRef tx;
+            CAmount change{0};
+            std::string error;
+            if (!wallet->CreatePqctTransaction(address, amount, fee, tx, change, error,
+                                               /*use_v5=*/true, /*withdraw=*/true)) {
+                throw JSONRPCError(RPC_WALLET_ERROR, error);
+            }
+            if (auto commit_error = wallet->CommitTransaction(tx, {}, {}); commit_error) {
+                throw JSONRPCError(RPC_WALLET_ERROR, "Broadcast failed: " + commit_error->original);
+            }
+            return tx->GetHash().ToString();
+        },
+    };
+}
+
 RPCHelpMan getpqinfo()
 {
     return RPCHelpMan{
@@ -289,8 +333,8 @@ RPCHelpMan getpqinfo()
                 {RPCResult::Type::STR, "pqct_address", /*optional=*/true, "PQ CT v2 receive address, if a note key exists"},
                 {RPCResult::Type::NUM, "pqct_activation_height", "PQ CT activation height (INT_MAX means not scheduled)"},
                 {RPCResult::Type::BOOL, "pqct_activated", "whether PQ CT is active for this chain at the current height"},
-                {RPCResult::Type::NUM, "pqct_v5_activation_height", "PQ CT v5 proof-format activation height (INT_MAX means not scheduled)"},
-                {RPCResult::Type::BOOL, "pqct_v5_activated", "whether the v5 proof format is required at the current height"},
+                {RPCResult::Type::NUM, "pqct_v5_activation_height", "PQ CT v5 transaction-format activation height (INT_MAX means not scheduled)"},
+                {RPCResult::Type::BOOL, "pqct_v5_activated", "whether the v5 transaction format is required at the current height"},
             }},
         RPCExamples{HelpExampleCli("getpqinfo", "") + HelpExampleRpc("getpqinfo", "")},
         [&](const RPCHelpMan& self, const JSONRPCRequest& request) -> UniValue {

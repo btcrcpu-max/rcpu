@@ -144,7 +144,7 @@ Hash256 ComputePqctTransactionSignatureHash(const PqctTransaction& tx,
 
 bool IsPqctTransactionValidShape(const PqctTransaction& tx)
 {
-    if (tx.version != PQCT_TX_VERSION) {
+    if (tx.version != PQCT_TX_VERSION && tx.version != PQCT_V5_TX_VERSION) {
         return false;
     }
     if (tx.inputs.empty() || tx.outputs.empty()) {
@@ -199,6 +199,13 @@ std::vector<unsigned char> SerializePqctTransaction(const PqctTransaction& tx)
         writer.Bytes(commitment.data(), commitment.size());
         writer.Blob(output.script_pubkey);
         writer.Blob(output.note);
+        if (tx.version == PQCT_V5_TX_VERSION) {
+            const unsigned char marker = output.transparent_amount.has_value() ? 1 : 0;
+            writer.Bytes(&marker, 1);
+            if (marker != 0) {
+                writer.U64(*output.transparent_amount);
+            }
+        }
     }
     writer.U64(tx.fee);
     writer.Blob(tx.proof);
@@ -234,7 +241,8 @@ bool DeserializePqctTransaction(const unsigned char* data,
     }
 
     PqctTransaction result;
-    if (!reader.U32(result.version) || result.version != PQCT_TX_VERSION ||
+    if (!reader.U32(result.version) ||
+        (result.version != PQCT_TX_VERSION && result.version != PQCT_V5_TX_VERSION) ||
         !reader.U32(result.lock_time)) {
         return false;
     }
@@ -270,6 +278,19 @@ bool DeserializePqctTransaction(const unsigned char* data,
             !reader.Blob(output.script_pubkey, PQCT_MAX_TX_SCRIPT_BYTES) ||
             !reader.Blob(output.note, PQCT_MAX_TX_NOTE_BYTES)) {
             return false;
+        }
+        if (result.version == PQCT_V5_TX_VERSION) {
+            unsigned char marker = 0;
+            if (!reader.Bytes(&marker, 1) || marker > 1) {
+                return false;
+            }
+            if (marker != 0) {
+                uint64_t amount = 0;
+                if (!reader.U64(amount) || amount == 0 || amount >= PQCT_MAX_AMOUNT) {
+                    return false;
+                }
+                output.transparent_amount = amount;
+            }
         }
     }
 

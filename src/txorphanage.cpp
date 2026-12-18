@@ -22,7 +22,7 @@ static constexpr unsigned int MAX_PQCT_ORPHANS_PER_PEER{1};
 
 static bool IsLargePqctOrphan(const CTransaction& tx)
 {
-    return tx.nVersion == PQCT_VERSION &&
+    return IsPqctVersion(tx.nVersion) &&
            GetTransactionWeight(tx) > MAX_STANDARD_TX_WEIGHT;
 }
 

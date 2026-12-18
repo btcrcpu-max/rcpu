@@ -31,6 +31,10 @@ struct PqctRecipient {
     Goldilocks amount;
     Goldilocks blinding;
     std::vector<unsigned char> nonce;
+    // v5 exit output: explicit transparent script, public amount, zero
+    // blinding. When true, address/nonce/blinding are ignored.
+    bool transparent{false};
+    std::vector<unsigned char> transparent_script;
 };
 
 /**

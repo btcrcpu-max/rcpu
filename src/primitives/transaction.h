@@ -73,6 +73,17 @@ static constexpr int32_t CT_VERSION = 3;
 // nPqctFee fields below. Consensus activation is gated separately.
 static constexpr int32_t PQCT_VERSION = 4;
 
+// RCPU: PQ CT version 5. Same CT value prefixes and witness-carried ML-DSA
+// signatures as v4, but the PQCTSTK5 proof lives in the first input's witness
+// stack instead of the non-witness vchPqctProof field. The base proof field is
+// empty for v5. Version 5 is gated by nPQCTV5ActivationHeight.
+static constexpr int32_t PQCT_V5_VERSION = 5;
+
+inline constexpr bool IsPqctVersion(int32_t version)
+{
+    return version == PQCT_VERSION || version == PQCT_V5_VERSION;
+}
+
 // Upper bound used at transaction deserialization and structural validation.
 // The current proof is ~382 KiB; proof compression will lower the serialized
 // size without changing this wire format.
@@ -381,7 +392,7 @@ void UnserializeTransaction(TxType& tx, Stream& s, const TransactionSerParams& p
     // Single decision point: the transaction version selects the serialization
     // mode for every input and output below. PQ CT v4 uses the CT wire
     // encoding for the input/output value fields.
-    const bool fCT = tx.nVersion == CT_VERSION || tx.nVersion == PQCT_VERSION;
+    const bool fCT = tx.nVersion == CT_VERSION || IsPqctVersion(tx.nVersion);
     unsigned char flags = 0;
     tx.vin.clear();
     tx.vout.clear();
@@ -413,7 +424,7 @@ void UnserializeTransaction(TxType& tx, Stream& s, const TransactionSerParams& p
         /* Unknown flag in the serialization */
         throw std::ios_base::failure("Unknown transaction optional data");
     }
-    if (tx.nVersion == PQCT_VERSION) {
+    if (IsPqctVersion(tx.nVersion)) {
         s >> tx.vchPqctProof;
         if (tx.vchPqctProof.size() > MAX_PQCT_PROOF_BYTES) {
             throw std::ios_base::failure("PQ CT proof too large");
@@ -428,7 +439,7 @@ void SerializeTransaction(const TxType& tx, Stream& s, const TransactionSerParam
 {
     const bool fAllowWitness = params.allow_witness;
 
-    const bool fCT = tx.nVersion == CT_VERSION || tx.nVersion == PQCT_VERSION;
+    const bool fCT = tx.nVersion == CT_VERSION || IsPqctVersion(tx.nVersion);
     s << tx.nVersion;
     unsigned char flags = 0;
     // Consistency check
@@ -451,7 +462,7 @@ void SerializeTransaction(const TxType& tx, Stream& s, const TransactionSerParam
             s << tx.vin[i].scriptWitness.stack;
         }
     }
-    if (tx.nVersion == PQCT_VERSION) {
+    if (IsPqctVersion(tx.nVersion)) {
         s << tx.vchPqctProof;
         s << tx.nPqctFee;
     }

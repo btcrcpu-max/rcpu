@@ -53,6 +53,9 @@ class WalletPqctV5Test(BitcoinTestFramework):
 
         # At height 600 the next block is 601, so this spend must use PQCTSTK5.
         send_txid = wallet.sendpqct(recv_addr, Decimal("0.4"), Decimal("0.01"))
+        raw = node.getrawtransaction(send_txid, True)
+        assert_equal(raw["version"], 5)
+        assert_equal(len(raw["vin"][0]["txinwitness"]), 3)
         entry = node.getmempoolentry(send_txid)
         print("v5 mempool weight:", entry["weight"], "vsize:", entry["vsize"])
         assert_equal(entry["weight"] < 3000000, True)
@@ -64,6 +67,24 @@ class WalletPqctV5Test(BitcoinTestFramework):
         assert_equal(len(recv_unspent), 1)
         assert_equal(Decimal(recv_unspent[0]["amount"]), Decimal("0.4"))
         assert_equal(recv_unspent[0]["txid"], send_txid)
+
+        # v5 exit: a transparent output is public and the remaining value stays
+        # as a PQCT change note.
+        withdraw_addr = wallet.getnewaddress()
+        withdraw_txid = wallet.withdrawpqct(withdraw_addr, Decimal("0.5"), Decimal("0.01"))
+        withdraw_entry = node.getmempoolentry(withdraw_txid)
+        print("v5 withdraw mempool weight:", withdraw_entry["weight"],
+              "vsize:", withdraw_entry["vsize"])
+        assert_equal(withdraw_entry["weight"] < 3000000, True)
+        raw_withdraw = node.getrawtransaction(withdraw_txid, True)
+        assert_equal(raw_withdraw["version"], 5)
+        assert_equal(len(raw_withdraw["vin"][0]["txinwitness"]), 3)
+        transparent_outputs = [out for out in raw_withdraw["vout"]
+                               if out["scriptPubKey"].get("address") == withdraw_addr]
+        assert_equal(len(transparent_outputs), 1)
+        assert_equal(Decimal(str(transparent_outputs[0]["value"])), Decimal("0.5"))
+        self.generatetoaddress(node, 1, mine)
+        assert_equal(wallet.getpqctbalance(), Decimal("0.08"))
 
 
 if __name__ == '__main__':

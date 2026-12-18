@@ -86,6 +86,91 @@ bool CheckPqctTransactionShape(const CTransaction& tx, TxValidationState& state)
     return true;
 }
 
+bool CheckPqctV5TransactionShape(const CTransaction& tx, TxValidationState& state)
+{
+    if (tx.IsCoinBase()) {
+        return state.Invalid(TxValidationResult::TX_CONSENSUS,
+            "bad-txns-pqct-coinbase", "PQ CT transaction cannot be a coinbase");
+    }
+    if (tx.vin.empty() || tx.vout.empty() ||
+        tx.vin.size() > pqct::PQCT_MAX_INPUTS ||
+        tx.vout.size() > pqct::PQCT_MAX_OUTPUTS) {
+        return state.Invalid(TxValidationResult::TX_CONSENSUS,
+            "bad-txns-pqct-shape", "PQ CT transaction has invalid input/output counts");
+    }
+    if (tx.nPqctFee < 0 ||
+        static_cast<uint64_t>(tx.nPqctFee) >= pqct::PQCT_MAX_FEE) {
+        return state.Invalid(TxValidationResult::TX_CONSENSUS,
+            "bad-txns-pqct-fee", "PQ CT fee is out of range");
+    }
+    if (!tx.vchPqctProof.empty()) {
+        return state.Invalid(TxValidationResult::TX_CONSENSUS,
+            "bad-txns-pqct-proof", "PQ CT v5 transaction carries a base proof");
+    }
+    if (tx.vin[0].scriptWitness.stack.size() != 3 ||
+        tx.vin[0].scriptWitness.stack[2].empty() ||
+        tx.vin[0].scriptWitness.stack[2].size() > MAX_PQCT_PROOF_BYTES) {
+        return state.Invalid(TxValidationResult::TX_CONSENSUS,
+            "bad-txns-pqct-proof", "PQ CT v5 proof is missing or too large in the first input witness");
+    }
+    for (size_t i = 0; i < tx.vin.size(); ++i) {
+        const CTxIn& input = tx.vin[i];
+        if (!input.scriptSig.empty() || !input.nValue.IsNull()) {
+            return state.Invalid(TxValidationResult::TX_CONSENSUS,
+                "bad-txns-pqct-input",
+                strprintf("PQ CT input %d carries legacy script or value", static_cast<int>(i)));
+        }
+        const size_t expected = i == 0 ? 3 : 2;
+        if (input.scriptWitness.stack.size() != expected ||
+            input.scriptWitness.stack[0].size() != pq::MLDSA65_SIGNATURE_SIZE ||
+            input.scriptWitness.stack[1].size() != pq::MLDSA65_PUBKEY_SIZE) {
+            return state.Invalid(TxValidationResult::TX_CONSENSUS,
+                "bad-txns-pqct-witness",
+                strprintf("PQ CT input %d has an invalid signature/public-key witness", static_cast<int>(i)));
+        }
+    }
+    for (size_t i = 0; i < tx.vout.size(); ++i) {
+        const CTxOut& output = tx.vout[i];
+        if (output.nValue.IsExplicit()) {
+            const CAmount amount = output.nValue.GetAmount();
+            if (amount <= 0 ||
+                static_cast<uint64_t>(amount) >= pqct::PQCT_MAX_AMOUNT ||
+                !output.nNonce.IsNull() || !output.vchRangeproof.empty() ||
+                output.scriptPubKey.empty()) {
+                return state.Invalid(TxValidationResult::TX_CONSENSUS,
+                    "bad-txns-pqct-transparent-output",
+                    strprintf("PQ CT output %d has an invalid transparent output", static_cast<int>(i)));
+            }
+            continue;
+        }
+        unsigned char commitment[pqct::PQCT_COMMITMENT_BYTES] = {};
+        pqct::Commitment parsed_commitment;
+        if (!output.nValue.IsPqctCommitment() ||
+            !output.nValue.GetPqctCommitment(commitment) ||
+            !pqct::Commitment::Deserialize(commitment, sizeof(commitment), parsed_commitment)) {
+            return state.Invalid(TxValidationResult::TX_CONSENSUS,
+                "bad-txns-pqct-commitment",
+                strprintf("PQ CT output %d has an invalid commitment", static_cast<int>(i)));
+        }
+        if (!output.nNonce.IsNull()) {
+            return state.Invalid(TxValidationResult::TX_CONSENSUS,
+                "bad-txns-pqct-nonce", "PQ CT output carries a legacy CT nonce");
+        }
+        if (output.vchRangeproof.size() != pqct::PQCT_NOTE_CIPHERTEXT_SIZE ||
+            output.vchRangeproof[0] != pqct::PQCT_NOTE_VERSION) {
+            return state.Invalid(TxValidationResult::TX_CONSENSUS,
+                "bad-txns-pqct-note", "PQ CT output has an invalid note ciphertext");
+        }
+        pqct::PqctAddress address;
+        if (!pqct::ParsePqctScriptPubKey(output.scriptPubKey.data(),
+                                         output.scriptPubKey.size(), address)) {
+            return state.Invalid(TxValidationResult::TX_CONSENSUS,
+                "bad-txns-pqct-script", "PQ CT output has an invalid v2 script");
+        }
+    }
+    return true;
+}
+
 } // namespace
 
 bool CheckTransaction(const CTransaction& tx, TxValidationState& state)
@@ -93,10 +178,11 @@ bool CheckTransaction(const CTransaction& tx, TxValidationState& state)
     // Basic checks that don't depend on any context
 
     // RCPU: consensus version whitelist. Versions 1-2 are legacy plaintext,
-    // version 3 is legacy CT, and version 4 is PQ CT. Version 4 has its own
-    // shape checks below and its input/UTXO checks in CheckTxInputs; do not
-    // let it fall through to legacy or v3 accounting.
-    if (tx.nVersion < 1 || tx.nVersion > PQCT_VERSION) {
+    // version 3 is legacy CT, version 4 is PQ CT, and version 5 is PQ CT v5
+    // with proof-in-witness. Version 4/5 have their own shape checks below and
+    // input/UTXO checks in CheckTxInputs; do not let them fall through to
+    // legacy or v3 accounting.
+    if (tx.nVersion < 1 || tx.nVersion > PQCT_V5_VERSION) {
         return state.Invalid(TxValidationResult::TX_CONSENSUS, "bad-txns-version",
             strprintf("transaction version %d not allowed", tx.nVersion));
     }
@@ -104,7 +190,7 @@ bool CheckTransaction(const CTransaction& tx, TxValidationState& state)
     // RCPU: defense in depth. A legacy (non-CT and non-PQCT) transaction must
     // never carry confidential outputs: commitment outputs would be invisible
     // to the legacy GetValueOut()/GetAmount() accounting.
-    if (tx.nVersion != CT_VERSION && tx.nVersion != PQCT_VERSION) {
+    if (tx.nVersion != CT_VERSION && !IsPqctVersion(tx.nVersion)) {
         for (const auto& txout : tx.vout) {
             if (txout.nValue.IsCommitment() || !txout.vchRangeproof.empty()) {
                 return state.Invalid(TxValidationResult::TX_CONSENSUS, "bad-txns-nonct-commitment",
@@ -116,7 +202,10 @@ bool CheckTransaction(const CTransaction& tx, TxValidationState& state)
     if (tx.nVersion == PQCT_VERSION && !CheckPqctTransactionShape(tx, state)) {
         return false;
     }
-    if (tx.nVersion != PQCT_VERSION) {
+    if (tx.nVersion == PQCT_V5_VERSION && !CheckPqctV5TransactionShape(tx, state)) {
+        return false;
+    }
+    if (!IsPqctVersion(tx.nVersion)) {
         for (const auto& txout : tx.vout) {
             if (txout.nValue.IsPqctCommitment()) {
                 return state.Invalid(TxValidationResult::TX_CONSENSUS,
@@ -135,7 +224,7 @@ bool CheckTransaction(const CTransaction& tx, TxValidationState& state)
     // A full-chain scan of mainnet (blocks 0..20364 at the time of writing)
     // found no transaction with a non-null value, so this is a tightening
     // rule: soft-fork compatible, no historical block becomes invalid.
-    if (tx.nVersion == CT_VERSION || tx.nVersion == PQCT_VERSION) {
+    if (tx.nVersion == CT_VERSION || IsPqctVersion(tx.nVersion)) {
         for (size_t i = 0; i < tx.vin.size(); ++i) {
             if (!tx.vin[i].nValue.IsNull()) {
                 return state.Invalid(TxValidationResult::TX_CONSENSUS, "bad-txns-ct-input-value",

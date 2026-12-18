@@ -45,8 +45,9 @@ bool CopyInput(const CTxIn& input, PqctTxInput& out, std::string* error)
     if (input.scriptWitness.stack.empty()) {
         return true;
     }
-    if (input.scriptWitness.stack.size() != 2) {
-        return SetError(error, "PQ CT v4 input witness must contain signature and public key");
+    if (input.scriptWitness.stack.size() != 2 &&
+        input.scriptWitness.stack.size() != 3) {
+        return SetError(error, "PQ CT input witness must contain signature and public key");
     }
     out.signature.assign(input.scriptWitness.stack[0].begin(),
                          input.scriptWitness.stack[0].end());
@@ -77,8 +78,8 @@ bool ConvertPqctTransaction(const CTransaction& tx,
     if (error != nullptr) {
         error->clear();
     }
-    if (tx.nVersion != PQCT_VERSION) {
-        return SetError(error, "transaction is not a PQ CT v4 transaction");
+    if (!IsPqctVersion(tx.nVersion)) {
+        return SetError(error, "transaction is not a PQ CT transaction");
     }
     if (tx.nPqctFee < 0 ||
         static_cast<uint64_t>(tx.nPqctFee) >= PQCT_MAX_FEE) {
@@ -86,10 +87,29 @@ bool ConvertPqctTransaction(const CTransaction& tx,
     }
 
     PqctTransaction result;
-    result.version = PQCT_TX_VERSION;
+    result.version = tx.nVersion == PQCT_V5_VERSION ? PQCT_V5_TX_VERSION : PQCT_TX_VERSION;
     result.lock_time = tx.nLockTime;
     result.fee = static_cast<uint64_t>(tx.nPqctFee);
-    result.proof = tx.vchPqctProof;
+    if (tx.nVersion == PQCT_V5_VERSION) {
+        if (!tx.vchPqctProof.empty() || tx.vin.empty() ||
+            tx.vin[0].scriptWitness.stack.size() != 3) {
+            return SetError(error, "PQ CT v5 transaction must carry its proof in the first input witness");
+        }
+        result.proof.assign(tx.vin[0].scriptWitness.stack[2].begin(),
+                            tx.vin[0].scriptWitness.stack[2].end());
+        for (size_t i = 1; i < tx.vin.size(); ++i) {
+            if (tx.vin[i].scriptWitness.stack.size() != 2) {
+                return SetError(error, "PQ CT v5 non-first input witness must contain only signature and public key");
+            }
+        }
+    } else {
+        result.proof = tx.vchPqctProof;
+        for (const CTxIn& input : tx.vin) {
+            if (input.scriptWitness.stack.size() == 3) {
+                return SetError(error, "PQ CT v4 input witness cannot carry a third proof item");
+            }
+        }
+    }
     result.inputs.reserve(tx.vin.size());
     result.outputs.reserve(tx.vout.size());
     for (const CTxIn& input : tx.vin) {
@@ -101,7 +121,24 @@ bool ConvertPqctTransaction(const CTransaction& tx,
     }
     for (const CTxOut& output : tx.vout) {
         PqctTxOutput converted;
-        if (!CopyOutput(output, converted, error)) {
+        if (tx.nVersion == PQCT_V5_VERSION && output.nValue.IsExplicit()) {
+            if (output.nValue.GetAmount() <= 0 ||
+                static_cast<uint64_t>(output.nValue.GetAmount()) >= PQCT_MAX_AMOUNT) {
+                return SetError(error, "PQ CT v5 transparent output amount is out of range");
+            }
+            if (!output.nNonce.IsNull() || !output.vchRangeproof.empty()) {
+                return SetError(error, "PQ CT v5 transparent output carries a nonce or note");
+            }
+            if (output.scriptPubKey.empty()) {
+                return SetError(error, "PQ CT v5 transparent output has an empty script");
+            }
+            const uint64_t amount = static_cast<uint64_t>(output.nValue.GetAmount());
+            converted.commitment = CommitAmount(Goldilocks::FromU64(amount),
+                                                Goldilocks::FromU64(0));
+            converted.script_pubkey.assign(output.scriptPubKey.begin(),
+                                           output.scriptPubKey.end());
+            converted.transparent_amount = amount;
+        } else if (!CopyOutput(output, converted, error)) {
             return false;
         }
         result.outputs.push_back(std::move(converted));
@@ -127,10 +164,11 @@ bool ConvertPqctTransaction(const PqctTransaction& inner,
         return SetError(error, "PQ CT fee exceeds CAmount");
     }
 
+    const bool v5 = inner.version == PQCT_V5_TX_VERSION;
     CMutableTransaction result;
-    result.nVersion = PQCT_VERSION;
+    result.nVersion = v5 ? PQCT_V5_VERSION : PQCT_VERSION;
     result.nLockTime = inner.lock_time;
-    result.vchPqctProof = inner.proof;
+    result.vchPqctProof = v5 ? std::vector<unsigned char>{} : inner.proof;
     result.nPqctFee = static_cast<CAmount>(inner.fee);
     result.vin.reserve(inner.inputs.size());
     result.vout.reserve(inner.outputs.size());
@@ -151,16 +189,29 @@ bool ConvertPqctTransaction(const PqctTransaction& inner,
         }
         result.vin.push_back(std::move(converted));
     }
+    if (v5) {
+        if (result.vin.empty() || result.vin[0].scriptWitness.stack.size() != 2) {
+            return SetError(error, "PQ CT v5 first input must contain signature and public key before the proof");
+        }
+        result.vin[0].scriptWitness.stack.emplace_back(
+            inner.proof.begin(), inner.proof.end());
+    }
 
     for (const PqctTxOutput& output : inner.outputs) {
         CTxOut converted;
-        const auto commitment_bytes = output.commitment.Serialize();
-        if (!converted.nValue.SetToPqctCommitment(
-                commitment_bytes.data(), commitment_bytes.size())) {
-            return SetError(error, "cannot encode PQ CT commitment");
+        if (v5 && output.transparent_amount.has_value()) {
+            converted.nValue.SetToAmount(static_cast<CAmount>(*output.transparent_amount));
+            converted.nNonce.SetNull();
+            converted.vchRangeproof.clear();
+        } else {
+            const auto commitment_bytes = output.commitment.Serialize();
+            if (!converted.nValue.SetToPqctCommitment(
+                    commitment_bytes.data(), commitment_bytes.size())) {
+                return SetError(error, "cannot encode PQ CT commitment");
+            }
+            converted.nNonce.SetNull();
+            converted.vchRangeproof = output.note;
         }
-        converted.nNonce.SetNull();
-        converted.vchRangeproof = output.note;
         converted.scriptPubKey = CScript(output.script_pubkey.begin(),
                                          output.script_pubkey.end());
         result.vout.push_back(std::move(converted));

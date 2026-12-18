@@ -100,7 +100,8 @@ Hash256 ComputePqctSignatureHash(const Hash256& context_digest,
 bool PqctContextMatchesStatement(const PqctTxContext& context,
                                  const PqctStatement& statement)
 {
-    if (context.version != PQCT_TX_VERSION) {
+    if (context.version != PQCT_TX_VERSION &&
+        context.version != PQCT_V5_TX_VERSION) {
         return false;
     }
     if (context.inputs.size() != statement.inputs.size()) {

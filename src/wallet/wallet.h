@@ -570,7 +570,8 @@ public:
                                CTransactionRef& tx,
                                CAmount& change,
                                std::string& error,
-                               bool use_v5 = false);
+                               bool use_v5 = false,
+                               bool withdraw = false);
 
     /**
      * RCPU P2-4: while the wallet is unlocked, cache the plaintext value of

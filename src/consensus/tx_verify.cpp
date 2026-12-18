@@ -223,9 +223,9 @@ unsigned int GetP2SHSigOpCount(const CTransaction& tx, const CCoinsViewCache& in
 
 int64_t GetTransactionSigOpCost(const CTransaction& tx, const CCoinsViewCache& inputs, uint32_t flags)
 {
-    // PQ CT v4 uses the STARK proof and ML-DSA verification, not Bitcoin
+    // PQ CT v4/v5 uses the STARK proof and ML-DSA verification, not Bitcoin
     // script sigops. Its validation cost is charged by the P2P budget.
-    if (tx.nVersion == PQCT_VERSION) return 0;
+    if (IsPqctVersion(tx.nVersion)) return 0;
 
     int64_t nSigOps = GetLegacySigOpCount(tx) * WITNESS_SCALE_FACTOR;
 
@@ -254,8 +254,8 @@ bool Consensus::CheckTxInputs(const CTransaction& tx, TxValidationState& state, 
     const bool fIsCT = tx.nVersion == CT_VERSION;
 
     // Defense in depth: CheckTransaction() already rejects versions outside
-    // [1, PQCT_VERSION] at the consensus layer.
-    if (tx.nVersion < 1 || tx.nVersion > PQCT_VERSION) {
+    // [1, PQCT_V5_VERSION] at the consensus layer.
+    if (tx.nVersion < 1 || tx.nVersion > PQCT_V5_VERSION) {
         return state.Invalid(TxValidationResult::TX_CONSENSUS, "bad-txns-version",
             strprintf("transaction version %d not allowed", tx.nVersion));
     }
@@ -289,20 +289,31 @@ bool Consensus::CheckTxInputs(const CTransaction& tx, TxValidationState& state, 
         prevouts.push_back(coin.out);
     }
 
-    // RCPU: PQ CT v4 uses ML-DSA and the standalone STARK validator. It is
-    // independent of legacy CT sunset, legacy PQ-output policy and the later
-    // ECDSA sunset. The activation height gates the whole transaction family.
-    if (tx.nVersion == PQCT_VERSION) {
-        if (nSpendHeight < nPQCTActivationHeight) {
+    // RCPU: PQ CT v4 uses ML-DSA and the standalone STARK validator. Version 5
+    // is a new transaction format with the proof in witness and withdraw
+    // support. They are independent of legacy CT sunset, legacy PQ-output
+    // policy and the later ECDSA sunset.
+    if (tx.nVersion == PQCT_VERSION || tx.nVersion == PQCT_V5_VERSION) {
+        const bool v5 = tx.nVersion == PQCT_V5_VERSION;
+        if (!v5 && nSpendHeight < nPQCTActivationHeight) {
             return state.Invalid(TxValidationResult::TX_CONSENSUS,
                 "bad-pqct-before-activation",
                 strprintf("PQ CT transaction before activation height %d", nPQCTActivationHeight));
         }
+        if (v5 && nSpendHeight < nPQCTV5ActivationHeight) {
+            return state.Invalid(TxValidationResult::TX_CONSENSUS,
+                "bad-pqct-v5-before-activation",
+                strprintf("PQ CT v5 transaction before activation height %d", nPQCTV5ActivationHeight));
+        }
+        if (!v5 && nSpendHeight >= nPQCTV5ActivationHeight) {
+            return state.Invalid(TxValidationResult::TX_CONSENSUS,
+                "bad-pqct-v4-after-v5-activation",
+                "PQ CT v4 transaction after v5 activation");
+        }
         pqct::Hash256 pqct_chain_id{};
         std::copy(chain_id.begin(), chain_id.end(), pqct_chain_id.begin());
         std::string validation_error;
-        if (!pqct::ValidatePqctCTransaction(tx, pqct_chain_id, prevouts, &validation_error,
-                                            nSpendHeight >= nPQCTV5ActivationHeight)) {
+        if (!pqct::ValidatePqctCTransaction(tx, pqct_chain_id, prevouts, &validation_error, v5)) {
             return state.Invalid(TxValidationResult::TX_CONSENSUS,
                 "bad-txns-pqct-invalid",
                 validation_error.empty() ? "PQ CT proof or signature validation failed" : validation_error);

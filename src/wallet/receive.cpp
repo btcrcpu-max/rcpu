@@ -614,7 +614,7 @@ void CachedTxGetAmounts(const CWallet& wallet, const CWalletTx& wtx,
     CAmount nDebit = CachedTxGetDebit(wallet, wtx, filter);
     if (nDebit > 0) // debit>0 means we signed/sent this transaction
     {
-        if (wtx.tx->nVersion == PQCT_VERSION) {
+        if (IsPqctVersion(wtx.tx->nVersion)) {
             nFee = wtx.tx->nPqctFee;
         } else {
             CAmount nFeeOut = wtx.tx->GetFeeOut();

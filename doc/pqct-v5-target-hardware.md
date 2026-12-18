@@ -31,20 +31,30 @@ The 50-in/50-out max-shape v5 proof measured **639,856 bytes**, peak RSS
 
 ## Transaction weight and block capacity
 
-Measured from the regtest v5 spend:
+The earlier proof-format-only candidate carried the proof in non-witness data:
 
-| Metric | Value |
+| Metric | Proof-format-only candidate |
 |---|---:|
 | v5 transaction weight in mempool | 2,583,338 |
 | v5 transaction vsize | 645,835 |
+
+Under that format a block could contain at most one v5 PQ CT transaction.
+
+The Scheme A implementation now uses **transaction version 5 and carries the
+proof in the first input's witness**. A regtest private-transfer spend measured:
+
+| Metric | Scheme A witness candidate |
+|---|---:|
+| v5 transaction weight in mempool | about 660k–668k |
+| v5 transaction vsize | about 165k–167k |
 | `MAX_STANDARD_PQCT_TX_WEIGHT` | 3,000,000 |
 | `MAX_BLOCK_WEIGHT` | 4,000,000 |
 
-The v5 proof is part of the **non-witness** transaction serialization, so its
-proof bytes are multiplied by four in transaction weight. A single 633,584-byte
-proof therefore produces a 2,583,338-weight transaction. Two such transactions
-would exceed the 4,000,000 block weight even before the coinbase. Under the
-current format, a block can contain at most one v5 PQ CT transaction.
+At this weight a 4,000,000 block can hold approximately 5–6 v5 transactions.
+A regtest withdraw/exit with a transparent output measured about 651k–656k
+weight and 163k–164k vsize in the same implementation. The proof bytes, network bandwidth
+and verification CPU are unchanged by the witness move; only the block-weight
+accounting improves.
 
 ## H-1 conclusion
 
@@ -54,10 +64,10 @@ current format, a block can contain at most one v5 PQ CT transaction.
   test-process RSS and not a full node/mempool memory measurement.
 - The v5 proof format remains within `MAX_PQCT_PROOF_BYTES` and the per-tx
   standard weight limit.
-- **Block throughput is the main H-1 issue:** at current block weight, v5
-  allows only one PQ CT transaction per block. This needs an explicit project
-  decision or a design change (for example, moving proof data to witness,
-  changing the proof-size target, or accepting low privacy-transaction
-  throughput).
+- **The proof-format-only block-throughput issue is addressed in the Scheme A
+  witness candidate:** its measured weight is about 660k–668k, so a 4M block
+  can hold about 5–6 v5 transactions. The withdraw path is implemented (about
+  651k–656k weight in regtest); sustained-load and target-hardware withdraw
+  measurements remain open.
 - P2P token-bucket refill under concurrent proof traffic, mempool behavior
   under sustained v5 load, and full-node memory under load remain open.

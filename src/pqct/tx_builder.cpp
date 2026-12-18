@@ -99,20 +99,36 @@ bool BuildPqctTransaction(const std::vector<PqctSpendInput>& inputs,
     std::vector<std::vector<unsigned char>> nonces;
     nonces.reserve(recipients.size());
     for (const PqctRecipient& recipient : recipients) {
-        if (!IsValidPqctAddress(recipient.address)) {
-            return fail("PQ CT recipient address is invalid");
-        }
         if (recipient.amount.Value() >= PQCT_MAX_AMOUNT) {
             return fail("PQ CT output amount is out of range");
         }
-        if (recipient.nonce.size() != PQCT_NOTE_NONCE_SIZE) {
-            return fail("PQ CT output note nonce has the wrong size");
+        if (recipient.transparent) {
+            if (!use_v5) {
+                return fail("transparent PQ CT output requires v5");
+            }
+            if (recipient.amount.Value() == 0) {
+                return fail("transparent PQ CT output amount must be positive");
+            }
+            if (recipient.transparent_script.empty() ||
+                recipient.transparent_script.size() > PQCT_MAX_TX_SCRIPT_BYTES) {
+                return fail("transparent PQ CT output script is invalid");
+            }
+            if (recipient.blinding.Value() != 0 || !recipient.nonce.empty()) {
+                return fail("transparent PQ CT output must use zero blinding and no note nonce");
+            }
+        } else {
+            if (!IsValidPqctAddress(recipient.address)) {
+                return fail("PQ CT recipient address is invalid");
+            }
+            if (recipient.nonce.size() != PQCT_NOTE_NONCE_SIZE) {
+                return fail("PQ CT output note nonce has the wrong size");
+            }
+            nonces.push_back(recipient.nonce);
         }
         if (output_sum > std::numeric_limits<uint64_t>::max() - recipient.amount.Value()) {
             return fail("PQ CT output amount sum overflows");
         }
         output_sum += recipient.amount.Value();
-        nonces.push_back(recipient.nonce);
     }
     if (HasDuplicateNonce(nonces)) {
         return fail("PQ CT output notes reuse a nonce");
@@ -122,7 +138,7 @@ bool BuildPqctTransaction(const std::vector<PqctSpendInput>& inputs,
     }
 
     PqctTransaction candidate;
-    candidate.version = PQCT_TX_VERSION;
+    candidate.version = use_v5 ? PQCT_V5_TX_VERSION : PQCT_TX_VERSION;
     candidate.lock_time = lock_time;
     candidate.fee = fee;
 
@@ -143,23 +159,31 @@ bool BuildPqctTransaction(const std::vector<PqctSpendInput>& inputs,
 
     for (const PqctRecipient& recipient : recipients) {
         PqctTxOutput tx_output;
-        tx_output.commitment = CommitAmount(recipient.amount, recipient.blinding);
-        tx_output.script_pubkey = SerializePqctScriptPubKey(recipient.address);
-        PqctNote note;
-        note.amount = recipient.amount;
-        note.blinding = recipient.blinding;
-        if (!EncryptPqctNote(
-                Span<const unsigned char>{recipient.address.note_public_key.data(),
-                                          recipient.address.note_public_key.size()},
-                tx_output.commitment, note,
-                Span<const unsigned char>{recipient.nonce.data(), recipient.nonce.size()},
-                tx_output.note)) {
-            return fail("PQ CT output note encryption failed");
+        if (recipient.transparent) {
+            tx_output.commitment = CommitAmount(recipient.amount, Goldilocks::FromU64(0));
+            tx_output.script_pubkey = recipient.transparent_script;
+            tx_output.transparent_amount = recipient.amount.Value();
+        } else {
+            tx_output.commitment = CommitAmount(recipient.amount, recipient.blinding);
+            tx_output.script_pubkey = SerializePqctScriptPubKey(recipient.address);
+            PqctNote note;
+            note.amount = recipient.amount;
+            note.blinding = recipient.blinding;
+            if (!EncryptPqctNote(
+                    Span<const unsigned char>{recipient.address.note_public_key.data(),
+                                              recipient.address.note_public_key.size()},
+                    tx_output.commitment, note,
+                    Span<const unsigned char>{recipient.nonce.data(), recipient.nonce.size()},
+                    tx_output.note)) {
+                return fail("PQ CT output note encryption failed");
+            }
         }
         candidate.outputs.push_back(std::move(tx_output));
         statement.outputs.push_back(candidate.outputs.back().commitment);
         witness.output_amounts.push_back(recipient.amount);
-        witness.output_blindings.push_back(recipient.blinding);
+        witness.output_blindings.push_back(recipient.transparent
+                                               ? Goldilocks::FromU64(0)
+                                               : recipient.blinding);
     }
 
     const PqctTxContext context = BuildPqctTxContext(candidate, chain_id);
