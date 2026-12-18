@@ -49,14 +49,16 @@ budget and block-weight behavior have only been checked against v4.
 
 ## Activation semantics
 
-- `nPQCTV5ActivationHeight` defaults to `INT_MAX` on every chain.
+- `nPQCTV5ActivationHeight` defaults to `INT_MAX` on mainnet/testnet.
+- Regtest sets it to `600` for a local rehearsal: v4 is active at 500, and v5
+  becomes mandatory at 600.
 - Below the height, PQ CT proof format `PQCTSTK4` is required.
 - At and above the height, `PQCTSTK5` is required; v4 proofs are rejected.
 - `nPQCTActivationHeight` still gates the PQ CT transaction family.
 - v2.0.11 keeps `nPQCTActivationHeight = INT_MAX` on mainnet and all
-  `nPQCTV5ActivationHeight` values at `INT_MAX`.
-- Testnet/regtest retain their existing v4 history; v5 is not scheduled there
-  either.
+  `nPQCTV5ActivationHeight` values at `INT_MAX`. The regtest rehearsal is not a
+  public-network schedule.
+- Testnet retains its existing v4 history; v5 is not scheduled there.
 
 ## Validation and wallet surface
 

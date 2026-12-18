@@ -52,7 +52,7 @@ They are listed here so other docs have one place to copy from.
 | CT consensus sunset | `40000` (mainnet); `35000` (testnet); `500` (regtest) | `kernel/chainparams.cpp`; CT outputs frozen |
 | PQ activation height (ML-DSA) | `40000` (mainnet); `35000` (testnet); `500` (regtest) | `kernel/chainparams.cpp` (`nPQActivationHeight`) |
 | PQ CT v4 activation height | **not scheduled** (`INT_MAX`) on mainnet; `35000` (testnet); `500` (regtest) | `kernel/chainparams.cpp` (`nPQCTActivationHeight`); v2.0.11 disables the 64-bit v4 proof system on mainnet while preserving testnet/regtest history |
-| PQ CT v5 proof-format activation height | **not scheduled** (`INT_MAX`) on all networks | `kernel/chainparams.cpp` (`nPQCTV5ActivationHeight`); v5 candidate requires `PQCTSTK5` after the height and changes no tx version, address or commitment format |
+| PQ CT v5 proof-format activation height | **not scheduled** (`INT_MAX`) on mainnet/testnet; `600` on regtest for rehearsal only | `kernel/chainparams.cpp` (`nPQCTV5ActivationHeight`); v5 candidate requires `PQCTSTK5` after the height and changes no tx version, address or commitment format |
 | ECDSA sunset height | `145120` (mainnet); `45000` (testnet); `600` (regtest) | `kernel/chainparams.cpp` (`nECDSASunsetHeight`) |
 | nMinimumChainWork | `00000000000000000000000000000000000000000000000000016e29b399f1fe` | `kernel/chainparams.cpp` (height 32316, 2026-12-01) |
 | defaultAssumeValid | `7875c770f1b6cf3582304ade02f589dce5d49f89c01d9a3cea1cd844cbf5e8fe` | `kernel/chainparams.cpp` (height 32316) |
