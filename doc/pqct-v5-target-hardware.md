@@ -45,14 +45,14 @@ proof in the first input's witness**. A regtest private-transfer spend measured:
 
 | Metric | Scheme A witness candidate |
 |---|---:|
-| v5 transaction weight in mempool | 663,439 (samples 663k–668k) |
-| v5 transaction vsize | 165,860 |
+| v5 transaction weight in mempool | about 660k–668k |
+| v5 transaction vsize | about 165k–167k |
 | `MAX_STANDARD_PQCT_TX_WEIGHT` | 3,000,000 |
 | `MAX_BLOCK_WEIGHT` | 4,000,000 |
 
 At this weight a 4,000,000 block can hold approximately 5–6 v5 transactions.
-A regtest withdraw/exit with a transparent output measured 656,063 weight and
-164,016 vsize in the same implementation. The proof bytes, network bandwidth
+A regtest withdraw/exit with a transparent output measured about 651k–656k
+weight and 163k–164k vsize in the same implementation. The proof bytes, network bandwidth
 and verification CPU are unchanged by the witness move; only the block-weight
 accounting improves.
 
@@ -65,9 +65,9 @@ accounting improves.
 - The v5 proof format remains within `MAX_PQCT_PROOF_BYTES` and the per-tx
   standard weight limit.
 - **The proof-format-only block-throughput issue is addressed in the Scheme A
-  witness candidate:** its measured weight is about 663k–668k, so a 4M block can
-  hold about 5–6 v5 transactions. The withdraw path is implemented (656,063
-  weight in regtest); sustained-load and target-hardware withdraw measurements
-  remain open.
+  witness candidate:** its measured weight is about 660k–668k, so a 4M block
+  can hold about 5–6 v5 transactions. The withdraw path is implemented (about
+  651k–656k weight in regtest); sustained-load and target-hardware withdraw
+  measurements remain open.
 - P2P token-bucket refill under concurrent proof traffic, mempool behavior
   under sustained v5 load, and full-node memory under load remain open.

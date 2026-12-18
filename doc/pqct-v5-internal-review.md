@@ -51,11 +51,11 @@ review, production hardware measurements, and general Bitcoin Core auditing.
    are 633,584 B for the 2-in/2-out fixture and 639,856 B for the
    50-in/50-out maximum, with about 367 MiB test-process peak RSS. The Scheme A
    witness candidate now carries the proof in witness and measured a
-   about 663k–668k-weight private-transfer transaction, so a 4M block can hold
+   about 660k–668k-weight private-transfer transaction, so a 4M block can hold
    about 5–6 v5 transactions. The withdraw/exit path is implemented in the
-   Scheme A branch with a transparent output (656,063 weight in regtest);
-   P2P/mempool behavior under sustained load and review of the exit path remain
-   open. See
+   Scheme A branch with a transparent output (about 651k–656k weight in
+   regtest); P2P/mempool behavior under sustained load and review of the exit
+   path remain open. See
    [pqct-v5-target-hardware.md](pqct-v5-target-hardware.md).
 4. **Medium — proof-format reporting, resolved in the current branch.**
    `getblockchaininfo` now reports `PQCTSTK5` when the next block reaches

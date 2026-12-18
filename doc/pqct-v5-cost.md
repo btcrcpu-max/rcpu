@@ -38,9 +38,9 @@ re-measurement.
 - The peer budget and mempool impact of a ~640 KB proof have not been measured
   under concurrent load.
 - The worst-case 50-in/50-out proof size is measured. The Scheme A witness
-  candidate measured about 663k–668k weight for a v5 private-transfer
+  candidate measured about 660k–668k weight for a v5 private-transfer
   transaction in regtest, so block weight now permits about 5–6 v5 transactions
   per block. A regtest withdraw transaction with a transparent output measured
-  656,063 weight and 164,016 vsize.
+  about 651k–656k weight and 163k–164k vsize.
 - Target-host CPU/memory is measured; sustained-load memory, P2P and mempool
   behavior remain open.

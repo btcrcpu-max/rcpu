@@ -29,7 +29,7 @@ and the remaining work; it is not an activation announcement.
 4. **Cost and DoS measurement** — development and S1 target-host samples are
    in [pqct-v5-cost.md](pqct-v5-cost.md) and
    [pqct-v5-target-hardware.md](pqct-v5-target-hardware.md). The Scheme A
-   witness candidate measured about 663k–668k weight for a private-transfer
+   witness candidate measured about 660k–668k weight for a private-transfer
    transaction, so a 4M block can hold about 5–6 v5 transactions. The
    withdraw/exit path is implemented in the Scheme A branch; P2P/mempool
    concurrent-load measurements remain open.

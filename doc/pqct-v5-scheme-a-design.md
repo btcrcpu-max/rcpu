@@ -92,8 +92,8 @@ Implemented in the current Scheme A branch:
 - v5 private-transfer construction, validation and regtest end-to-end test;
 - transparent output shape and zero-blinding commitment mapping;
 - `withdrawpqct` wallet/RPC and end-to-end regtest withdraw test;
-- measured private-transfer weight about 663k–668k and withdraw weight 656,063
-  (about 5–6 per 4M block);
+- measured private-transfer weight about 660k–668k and withdraw weight about
+  651k–656k (about 5–6 per 4M block);
 - `nPQCTV5ActivationHeight` gating, including v5-before-activation rejection and
   v4-after-v5 rejection.
 

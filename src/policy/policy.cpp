@@ -171,10 +171,14 @@ bool IsStandardTx(const CTransaction& tx, const std::optional<unsigned>& max_dat
         for (const CTxOut& txout : tx.vout) {
             if (tx.nVersion == PQCT_V5_VERSION && txout.nValue.IsExplicit()) {
                 const CAmount amount = txout.nValue.GetAmount();
+                TxoutType transparent_type;
                 if (amount <= 0 ||
                     static_cast<uint64_t>(amount) >= pqct::PQCT_MAX_AMOUNT ||
                     !txout.nNonce.IsNull() || !txout.vchRangeproof.empty() ||
-                    txout.scriptPubKey.empty()) {
+                    txout.scriptPubKey.empty() ||
+                    !::IsStandard(txout.scriptPubKey, max_datacarrier_bytes, transparent_type) ||
+                    transparent_type == TxoutType::NULL_DATA ||
+                    IsDust(txout, dust_relay_fee)) {
                     reason = "pqct-output";
                     return false;
                 }
