@@ -1,8 +1,9 @@
-# PQ CT v5 internal cryptography review record
+# PQ CT v5 AI-assisted internal review record
 
-Status: **internal review draft for reviewer/project-owner sign-off**. Date:
-2026-12-18. This is not an independent external audit and not a formal
-cryptographic proof.
+Status: **AI-assisted internal review completed; no human cryptography reviewer
+performed an independent review**. Date: 2026-12-18. Project owner accepted this
+review route through the chat authorization recorded below. This is not an
+independent external audit and not a formal cryptographic proof.
 
 ## Scope
 
@@ -68,21 +69,25 @@ review, production hardware measurements, and general Bitcoin Core auditing.
 
 ## Recommendation and decision
 
-- Internal code/design recommendation: **no blocking defect found; proceed to
-  target-hardware measurement and testnet rehearsal preparation after a separate
-  internal reviewer signs this record.**
-- Mainnet activation is **not approved by this draft**. It requires the
-  remaining findings to be resolved or explicitly risk-accepted, a chosen
-  activation height, a release/upgrade plan, and project-owner sign-off.
+- AI-assisted code/design recommendation: **no blocking implementation defect
+  found; proceed to target-hardware measurement and testnet rehearsal
+  preparation.**
+- The AI-assisted internal review is **not** a human cryptography review and
+  does not satisfy an independence requirement. A human cryptography reviewer
+  may be added later as an improvement item.
+- Mainnet activation is **not approved by this record**. It requires the
+  remaining findings to be resolved or explicitly risk-accepted, target-hardware
+  measurements, a chosen activation height, a release/upgrade plan, and a
+  separate project-owner decision.
 - External independent review: **not completed; future improvement item.**
 
 ## Sign-off
 
 | Role | Name | Date | Decision |
 |---|---|---|---|
-| Implementation author | RCPU developers | 2026-12-18 | Prepared draft |
-| Internal cryptography reviewer | __________ | __________ | Pending |
-| Project owner risk acceptance | __________ | __________ | Pending |
+| AI-assisted internal review | RCPU AI coding/review assistant (DeepSeek Harness) | 2026-12-18 | Review completed; findings recorded |
+| Human cryptography reviewer | None | — | Not performed |
+| Project owner risk acceptance | btcrcpu-max | 2026-12-18 | Accepted the AI-assisted review route and residual risks through chat authorization |
 
-The reviewer must be separate from the implementation author for this record to
-count as an internal review. This record is not an independent audit.
+This is an AI-assisted internal record, not a human independent review and not
+an independent audit. The project must not describe it as either.

@@ -1,17 +1,19 @@
 # PQ CT v5 roadmap
 
 Status: **candidate, unscheduled on mainnet/testnet**. Regtest rehearsal is at
-height 600. This roadmap records the current internal-review gate and the
-remaining work; it is not an activation announcement.
+height 600. This roadmap records the current AI-assisted internal review route
+and the remaining work; it is not an activation announcement.
 
-## Current review gate
+## Current review route
 
-- **Gate:** internal cryptography review of parallel repetition, FRI
-  parameters, domain separation, masking and zero knowledge, followed by
-  project risk acceptance.
-- **Not a gate:** independent external cryptography review. It remains an open
-  improvement item. The project does not claim an external audit.
-- Public wording must distinguish "internal review" from "independent audit".
+- **Route:** AI-assisted internal review of parallel repetition, FRI parameters,
+  domain separation, masking and zero knowledge, followed by project risk
+  acceptance.
+- No human cryptography reviewer has independently reviewed the composition.
+- Independent external cryptography review remains an open improvement item.
+  The project does not claim an external audit.
+- Public wording must say "AI-assisted internal review", not a human review or
+  independent audit.
 
 ## Stages
 
@@ -19,10 +21,11 @@ remaining work; it is not an activation announcement.
    candidate (`PQCTSTK5`, two independent STARK/FRI instances).
 2. **Regtest activation rehearsal** — done at height 600; `wallet_pqct_v5.py`
    exercises v5 proof creation, broadcast, confirmation and receive.
-3. **Internal cryptography review** — draft record prepared in
-   [pqct-v5-internal-review.md](pqct-v5-internal-review.md); a separate
-   internal reviewer and the project owner must sign it before this gate is
-   complete. External review is not a gate.
+3. **AI-assisted internal review** — completed and recorded in
+   [pqct-v5-internal-review.md](pqct-v5-internal-review.md); no human
+   cryptography reviewer performed an independent review. Project owner
+   accepted the AI-assisted route through chat authorization. External review
+   is not a gate.
 4. **Cost and DoS measurement** — single-host sample is in
    [pqct-v5-cost.md](pqct-v5-cost.md); target-hardware CPU, memory, P2P,
    mempool and block-weight measurements remain open.

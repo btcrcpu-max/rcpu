@@ -1,8 +1,8 @@
 # PQ CT v5 candidate cost measurement
 
 Status: **single-host development measurement**, 2026-12-18. This is not the
-H-1 target-hardware measurement and does not replace internal cryptography
-review or an external audit.
+H-1 target-hardware measurement and does not replace the AI-assisted internal
+review, a human cryptography review or an external audit.
 
 ## Host and method
 

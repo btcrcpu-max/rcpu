@@ -1,7 +1,7 @@
 # PQ CT v5 parallel-repetition soundness analysis (review draft)
 
-Status: **internal review draft, not a formal proof, not an external audit**.
-Date: 2026-12-18.
+Status: **AI-assisted internal review draft, not a formal proof, not a human
+cryptography review, not an external audit**. Date: 2026-12-18.
 
 This document records the argument for the v5 `PQCTSTK5` construction: two
 independent `PQCTSTK4` proof instances evaluated by the same verifier, each with
@@ -80,12 +80,13 @@ must fail because the second verifier uses a different transcript/FRI domain
 - formal v4 STARK/FRI soundness and ZK analysis (or a reviewed equivalent);
 - a formal parallel-repetition theorem using the exact two-instance verifier;
 - domain-separation proof for transcript, FRI, seed and query generation;
-- internal cryptography review of the composition and FRI parameters (an
-  independent external review remains an open improvement item, not a current
-  gating requirement);
+- AI-assisted internal review of the composition and FRI parameters (no human
+  cryptography reviewer has independently reviewed it; an independent external
+  review remains an open improvement item, not a current gating requirement);
 - H-1 measurements for the doubled proof size and verification CPU;
 - a testnet activation rehearsal and reproduced test vectors.
 
 Until these are complete, `PQCTSTK5` is a candidate with a target, not a
-proved 128-bit mainnet proof system. A completed internal review does not make
-the result a third-party-audited or formally proved system.
+proved 128-bit mainnet proof system. A completed AI-assisted review does not
+make the result a human-reviewed, third-party-audited or formally proved
+system.
