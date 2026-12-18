@@ -77,9 +77,17 @@ budget and block-weight behavior have only been checked against v4.
 
 - formal parallel-repetition soundness proof and external cryptography review;
 - zero-knowledge analysis for the two independent masked instances;
-- proof-size, CPU, memory, P2P, mempool and block-weight measurements;
+- target-hardware proof-size, CPU, memory, P2P, mempool and block-weight
+  measurements (a single-host development sample is in
+  [pqct-v5-cost.md](pqct-v5-cost.md));
 - wallet/GUI/explorer support and user-facing warnings;
 - a testnet activation rehearsal and a separately scheduled consensus release;
 - a decision on whether v4 proofs remain accepted for any transition window.
   The current candidate requires v5 at the transition height and does not keep
   a v4 grace period.
+
+The first internal reduction sketch is in
+[pqct-v5-soundness-analysis.md](pqct-v5-soundness-analysis.md); the first
+single-host cost measurement is in [pqct-v5-cost.md](pqct-v5-cost.md). Neither
+is a formal proof or external audit. Regtest rehearsal is at height 600;
+mainnet/testnet remain unscheduled.
