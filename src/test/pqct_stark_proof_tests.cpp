@@ -256,6 +256,32 @@ BOOST_AUTO_TEST_CASE(v5_max_shape_proof_size)
     BOOST_TEST_MESSAGE("v5 max-shape proof bytes: " << bytes.size());
 }
 
+BOOST_AUTO_TEST_CASE(v5_withdraw_zero_blinding_output)
+{
+    pqct::PqctStatement statement;
+    pqct::PqctWitness witness;
+    statement.fee = 1;
+    statement.inputs.push_back(pqct::CommitAmount(
+        pqct::Goldilocks::FromU64(10), pqct::Goldilocks::FromU64(11)));
+    witness.input_amounts.push_back(pqct::Goldilocks::FromU64(10));
+    witness.input_blindings.push_back(pqct::Goldilocks::FromU64(11));
+    // A transparent output can be represented as a zero-blinding public
+    // commitment; the verifier reconstructs it from the explicit output amount.
+    statement.outputs.push_back(pqct::CommitAmount(
+        pqct::Goldilocks::FromU64(4), pqct::Goldilocks::FromU64(0)));
+    witness.output_amounts.push_back(pqct::Goldilocks::FromU64(4));
+    witness.output_blindings.push_back(pqct::Goldilocks::FromU64(0));
+    statement.outputs.push_back(pqct::CommitAmount(
+        pqct::Goldilocks::FromU64(5), pqct::Goldilocks::FromU64(12)));
+    witness.output_amounts.push_back(pqct::Goldilocks::FromU64(5));
+    witness.output_blindings.push_back(pqct::Goldilocks::FromU64(12));
+
+    const auto context = MakeContext(statement);
+    pqct::PqctStarkProofV5 proof;
+    BOOST_REQUIRE(pqct::ProvePqctStarkV5(statement, witness, context, TestSeed(), proof));
+    BOOST_CHECK(pqct::VerifyPqctStarkV5(statement, context, proof));
+}
+
 BOOST_AUTO_TEST_CASE(stark_proof_rejects_oversized_hash_table_prefix)
 {
     // M-1: a short packet must not cause the decoder to allocate a hash table
