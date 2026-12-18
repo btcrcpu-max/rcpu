@@ -169,6 +169,17 @@ bool IsStandardTx(const CTransaction& tx, const std::optional<unsigned>& max_dat
             }
         }
         for (const CTxOut& txout : tx.vout) {
+            if (tx.nVersion == PQCT_V5_VERSION && txout.nValue.IsExplicit()) {
+                const CAmount amount = txout.nValue.GetAmount();
+                if (amount <= 0 ||
+                    static_cast<uint64_t>(amount) >= pqct::PQCT_MAX_AMOUNT ||
+                    !txout.nNonce.IsNull() || !txout.vchRangeproof.empty() ||
+                    txout.scriptPubKey.empty()) {
+                    reason = "pqct-output";
+                    return false;
+                }
+                continue;
+            }
             pqct::PqctAddress address;
             if (!txout.nValue.IsPqctCommitment() || !txout.nNonce.IsNull() ||
                 txout.vchRangeproof.size() != pqct::PQCT_NOTE_CIPHERTEXT_SIZE ||

@@ -121,7 +121,24 @@ bool ConvertPqctTransaction(const CTransaction& tx,
     }
     for (const CTxOut& output : tx.vout) {
         PqctTxOutput converted;
-        if (!CopyOutput(output, converted, error)) {
+        if (tx.nVersion == PQCT_V5_VERSION && output.nValue.IsExplicit()) {
+            if (output.nValue.GetAmount() <= 0 ||
+                static_cast<uint64_t>(output.nValue.GetAmount()) >= PQCT_MAX_AMOUNT) {
+                return SetError(error, "PQ CT v5 transparent output amount is out of range");
+            }
+            if (!output.nNonce.IsNull() || !output.vchRangeproof.empty()) {
+                return SetError(error, "PQ CT v5 transparent output carries a nonce or note");
+            }
+            if (output.scriptPubKey.empty()) {
+                return SetError(error, "PQ CT v5 transparent output has an empty script");
+            }
+            const uint64_t amount = static_cast<uint64_t>(output.nValue.GetAmount());
+            converted.commitment = CommitAmount(Goldilocks::FromU64(amount),
+                                                Goldilocks::FromU64(0));
+            converted.script_pubkey.assign(output.scriptPubKey.begin(),
+                                           output.scriptPubKey.end());
+            converted.transparent_amount = amount;
+        } else if (!CopyOutput(output, converted, error)) {
             return false;
         }
         result.outputs.push_back(std::move(converted));
@@ -182,13 +199,19 @@ bool ConvertPqctTransaction(const PqctTransaction& inner,
 
     for (const PqctTxOutput& output : inner.outputs) {
         CTxOut converted;
-        const auto commitment_bytes = output.commitment.Serialize();
-        if (!converted.nValue.SetToPqctCommitment(
-                commitment_bytes.data(), commitment_bytes.size())) {
-            return SetError(error, "cannot encode PQ CT commitment");
+        if (v5 && output.transparent_amount.has_value()) {
+            converted.nValue.SetToAmount(static_cast<CAmount>(*output.transparent_amount));
+            converted.nNonce.SetNull();
+            converted.vchRangeproof.clear();
+        } else {
+            const auto commitment_bytes = output.commitment.Serialize();
+            if (!converted.nValue.SetToPqctCommitment(
+                    commitment_bytes.data(), commitment_bytes.size())) {
+                return SetError(error, "cannot encode PQ CT commitment");
+            }
+            converted.nNonce.SetNull();
+            converted.vchRangeproof = output.note;
         }
-        converted.nNonce.SetNull();
-        converted.vchRangeproof = output.note;
         converted.scriptPubKey = CScript(output.script_pubkey.begin(),
                                          output.script_pubkey.end());
         result.vout.push_back(std::move(converted));

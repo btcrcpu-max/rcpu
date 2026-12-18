@@ -1151,7 +1151,8 @@ bool CWallet::CreatePqctTransaction(const std::string& recipient,
                                     CTransactionRef& tx,
                                     CAmount& change,
                                     std::string& error,
-                                    bool use_v5)
+                                    bool use_v5,
+                                    bool withdraw)
 {
     LOCK(cs_wallet);
     error.clear();
@@ -1177,7 +1178,23 @@ bool CWallet::CreatePqctTransaction(const std::string& recipient,
     }
 
     pqct::PqctAddress recipient_address;
-    if (!pqct::DecodePqctAddressString(recipient, recipient_address)) {
+    CScript withdraw_script;
+    if (withdraw) {
+        if (!use_v5) {
+            error = "withdraw requires PQ CT v5";
+            return false;
+        }
+        const CTxDestination destination = DecodeDestination(recipient);
+        if (!IsValidDestination(destination)) {
+            error = "invalid transparent withdrawal address";
+            return false;
+        }
+        withdraw_script = GetScriptForDestination(destination);
+        if (withdraw_script.empty()) {
+            error = "transparent withdrawal script is empty";
+            return false;
+        }
+    } else if (!pqct::DecodePqctAddressString(recipient, recipient_address)) {
         error = "invalid PQ CT recipient address";
         return false;
     }
@@ -1310,7 +1327,16 @@ bool CWallet::CreatePqctTransaction(const std::string& recipient,
     };
 
     std::vector<pqct::PqctRecipient> recipients;
-    recipients.push_back(make_recipient(recipient_address, amount));
+    if (withdraw) {
+        pqct::PqctRecipient result;
+        result.transparent = true;
+        result.transparent_script.assign(withdraw_script.begin(), withdraw_script.end());
+        result.amount = pqct::Goldilocks::FromU64(static_cast<uint64_t>(amount));
+        result.blinding = pqct::Goldilocks::FromU64(0);
+        recipients.push_back(std::move(result));
+    } else {
+        recipients.push_back(make_recipient(recipient_address, amount));
+    }
     if (change > 0) {
         pqct::PqctAddress own_address;
         if (!pqct::DecodePqctAddressString(GetPQCTAddress(), own_address)) {

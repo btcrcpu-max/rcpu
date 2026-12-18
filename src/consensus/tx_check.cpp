@@ -131,6 +131,18 @@ bool CheckPqctV5TransactionShape(const CTransaction& tx, TxValidationState& stat
     }
     for (size_t i = 0; i < tx.vout.size(); ++i) {
         const CTxOut& output = tx.vout[i];
+        if (output.nValue.IsExplicit()) {
+            const CAmount amount = output.nValue.GetAmount();
+            if (amount <= 0 ||
+                static_cast<uint64_t>(amount) >= pqct::PQCT_MAX_AMOUNT ||
+                !output.nNonce.IsNull() || !output.vchRangeproof.empty() ||
+                output.scriptPubKey.empty()) {
+                return state.Invalid(TxValidationResult::TX_CONSENSUS,
+                    "bad-txns-pqct-transparent-output",
+                    strprintf("PQ CT output %d has an invalid transparent output", static_cast<int>(i)));
+            }
+            continue;
+        }
         unsigned char commitment[pqct::PQCT_COMMITMENT_BYTES] = {};
         pqct::Commitment parsed_commitment;
         if (!output.nValue.IsPqctCommitment() ||

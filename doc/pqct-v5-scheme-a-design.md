@@ -90,15 +90,16 @@ Implemented in the current Scheme A branch:
 - transaction version 5;
 - proof-in-witness (`vin[0].scriptWitness.stack[2]`) and base proof rejection;
 - v5 private-transfer construction, validation and regtest end-to-end test;
-- measured private-transfer weight 667,727 (about 5–6 per 4M block);
+- transparent output shape and zero-blinding commitment mapping;
+- `withdrawpqct` wallet/RPC and end-to-end regtest withdraw test;
+- measured private-transfer weight about 663k–668k and withdraw weight 656,063
+  (about 5–6 per 4M block);
 - `nPQCTV5ActivationHeight` gating, including v5-before-activation rejection and
   v4-after-v5 rejection.
 
 Still open:
 
-- transparent output shape and zero-blinding commitment mapping;
-- withdraw/exit wallet and RPC;
-- end-to-end regtest withdraw test;
 - target-hardware cost measurement after withdraw;
+- policy hardening and review of transparent-output standardness;
 - AI-assisted internal review and project risk acceptance;
 - no mainnet activation until the above is complete.

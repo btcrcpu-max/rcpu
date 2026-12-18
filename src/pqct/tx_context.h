@@ -10,6 +10,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 namespace pqct {
@@ -40,6 +41,10 @@ struct PqctTxOutput {
     Commitment commitment{};
     std::vector<unsigned char> script_pubkey;
     std::vector<unsigned char> note;
+    // Set for a v5 transparent exit output. The commitment is
+    // CommitAmount(amount, 0); the amount is explicit on the wire and is not
+    // a secret. This field is in-memory only and is not part of PQCTTX02.
+    std::optional<uint64_t> transparent_amount;
 };
 
 /**

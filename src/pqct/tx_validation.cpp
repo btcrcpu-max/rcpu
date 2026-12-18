@@ -73,6 +73,13 @@ bool ValidatePqctTransaction(const PqctTransaction& tx,
         }
     }
     for (const PqctTxOutput& output : tx.outputs) {
+        if (output.transparent_amount.has_value()) {
+            if (*output.transparent_amount == 0 ||
+                *output.transparent_amount >= PQCT_MAX_AMOUNT) {
+                return fail("invalid PQ CT transparent output amount");
+            }
+            continue;
+        }
         PqctAddress output_address;
         if (!ParsePqctScriptPubKey(output.script_pubkey.data(),
                                    output.script_pubkey.size(),
