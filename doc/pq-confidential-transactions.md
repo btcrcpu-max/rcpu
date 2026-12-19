@@ -37,13 +37,14 @@ refuse on mainnet with "not scheduled"; `getpqinfo` reports the `INT_MAX`
 activation height. v2.0.10 and earlier still activate v4 at 40000 and must be
 upgraded before that height.
 
-**v5 proof-format candidate (v2.0.11+ work):** `PQCTSTK5` is implemented as two
+**v5 Scheme A candidate (v2.0.11+ work):** `PQCTSTK5` is implemented as two
 independent `PQCTSTK4` instances with separate masks, transcripts and FRI
-domains. v5 keeps transaction version 4, addresses and commitments, so v4
-outputs can be spent with v5 proofs after a future v5 activation; no separate
-bridge is required. `nPQCTV5ActivationHeight` is `INT_MAX` on mainnet/testnet;
-regtest uses `600` for a local rehearsal. The candidate is unscheduled on public
-networks. See [pqct-v5-design.md](pqct-v5-design.md).
+domains. v5 uses transaction version 5, carries the proof in the first input's
+witness, preserves the address/commitment format, and adds a transparent
+withdraw/exit path. The v4 transaction family remains historical after
+activation. `nPQCTV5ActivationHeight` is `INT_MAX` on mainnet, `40000` on
+testnet and `600` on regtest. Mainnet activation remains unscheduled. See
+[pqct-v5-scheme-a-design.md](pqct-v5-scheme-a-design.md).
 
 ## 1. Why this exists
 

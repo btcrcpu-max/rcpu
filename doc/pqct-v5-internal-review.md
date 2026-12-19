@@ -7,7 +7,8 @@ independent external audit and not a formal cryptographic proof.
 
 ## Scope
 
-Reviewed the unscheduled v5 candidate on top of v2.0.11:
+Reviewed the v5 candidate on top of v2.0.11; testnet activation was later
+scheduled at 40000, while mainnet remains unscheduled:
 
 - `PQCTSTK5` two-instance proof construction and domain separation;
 - v4/v5 proof serialization and validation;
@@ -26,11 +27,12 @@ review, production hardware measurements, and general Bitcoin Core auditing.
 - `PQCTSTK5` contains two `PQCTSTK4` proofs. Each instance uses an independently
   derived mask seed and distinct transcript/FRI domains. Reusing the first proof
   in the second slot is rejected by the domain-reuse regression test.
-- Before `nPQCTV5ActivationHeight`, a v4 proof is required. At and after the
-  height, a v5 proof is required; v4 proofs are rejected.
-- `nPQCTActivationHeight` still gates the PQ CT transaction family. Mainnet
-  remains `INT_MAX` for v4; testnet v4 remains at 35000; regtest v4 is 500 and
-  regtest v5 rehearsal is 600.
+- Before `nPQCTV5ActivationHeight`, v4 transaction history is valid. At and
+  after the height, transaction version 5 is required and v4 transactions are
+  rejected. v5 carries the `PQCTSTK5` proof in the first input witness.
+- `nPQCTActivationHeight` gates the v4 transaction family. Mainnet remains
+  `INT_MAX` for v4; testnet v4 remains at 35000; regtest v4 is 500. Testnet v5
+  is scheduled at 40000 and regtest v5 remains at 600.
 - v5 proof validation is wired through `CheckTxInputs`, the standalone
   transaction validator, the UTXO-set path and the mempool height checks.
 - `sendpqct` selects v5 when the next block reaches the configured v5 height.
@@ -61,13 +63,13 @@ review, production hardware measurements, and general Bitcoin Core auditing.
    `getblockchaininfo` now reports `PQCTSTK5` when the next block reaches
    `nPQCTV5ActivationHeight`, and startup logging lists both formats. The
    regtest functional test asserts v4 before and v5 at the rehearsal height.
-5. **Medium, open — mainnet activation configuration.** v5 is unscheduled.
-   A future release must set both mainnet `nPQCTActivationHeight` and
-   `nPQCTV5ActivationHeight`; setting only the v5 proof-format height will not
-   open the v4-version transaction family.
+5. **Medium, open — mainnet activation configuration.** Mainnet v5 remains
+   unscheduled. Testnet v5 is scheduled at 40000. A future mainnet release
+   must set `nPQCTV5ActivationHeight`; mainnet `nPQCTActivationHeight` remains
+   `INT_MAX` so v4 never opens.
 6. **Medium, open — transition wallet support.** After v5 activation, v4
-   proofs are rejected. Old wallets, GUI builds, explorers and pool software
-   must upgrade; no v4-proof grace period is currently specified.
+   transactions are rejected. Old wallets, GUI builds, explorers and pool
+   software must upgrade; no v4 grace period is currently specified.
 7. **Low — public security wording.** The target is approximately 128-bit
    classical parallel repetition. The underlying field remains 64-bit
    Goldilocks; no 128-bit quantum-security claim is supported.

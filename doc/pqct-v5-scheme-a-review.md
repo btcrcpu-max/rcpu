@@ -16,8 +16,8 @@ unscheduled.
   existing AIR, with explicit output amounts reconstructed by the verifier;
 - `withdrawpqct` wallet/RPC construction;
 - standard-script and dust policy checks for v5 transparent outputs;
-- `nPQCTV5ActivationHeight` gating, with mainnet/testnet left at `INT_MAX` and
-  regtest rehearsal at 600.
+- `nPQCTV5ActivationHeight` gating, with mainnet left at `INT_MAX`, testnet
+  rehearsal at 40000, and regtest rehearsal at 600.
 
 ## Evidence
 
@@ -51,6 +51,7 @@ unscheduled.
 
 ## Activation position
 
-Mainnet v4 remains disabled, mainnet/testnet v5 remain unscheduled, and the
-regtest v5 rehearsal is fixed at 600. No public activation should occur until
-the residual findings above are accepted or resolved.
+Mainnet v4 remains disabled; mainnet v5 remains unscheduled. Testnet v5 is
+scheduled at 40000, and the regtest v5 rehearsal remains fixed at 600. Mainnet
+activation should not occur until the residual findings above are accepted or
+resolved.

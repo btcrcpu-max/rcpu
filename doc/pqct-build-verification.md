@@ -352,7 +352,8 @@ transaction version 4, addresses and commitments. The MSYS2 candidate build
 succeeded (`build-msys2/build-v5-consensus-3.log`); the v5 proof/builder and
 consensus activation tests passed, including the expected 633,584-byte proof
 size (`build-msys2/src/v5-consensus-tests.log`). `nPQCTV5ActivationHeight`
-remains `INT_MAX` on mainnet/testnet; regtest uses 600 as a local rehearsal.
+remains `INT_MAX` on mainnet; testnet is scheduled at 40000 and regtest uses
+600 as a local rehearsal.
 The `wallet_pqct_v5.py` functional test passed: at height 600 the wallet
 switched to a v5 proof, broadcast and confirmed a PQCTSTK5 spend, and the
 receiver saw the expected balance. This is a candidate only: the current route

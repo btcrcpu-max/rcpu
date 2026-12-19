@@ -363,6 +363,8 @@ BOOST_AUTO_TEST_CASE(testnet_schedule_at_35000)
     BOOST_CHECK_EQUAL(consensus.nPQActivationHeight, 35000);
     BOOST_CHECK_EQUAL(consensus.nCTSunsetHeight, 35000);
     BOOST_CHECK_EQUAL(consensus.nECDSASunsetHeight, 45000);
+    BOOST_CHECK_EQUAL(consensus.nPQCTActivationHeight, 35000);
+    BOOST_CHECK_EQUAL(consensus.nPQCTV5ActivationHeight, 40000);
 
     const CBlockIndex* tip = m_node.chainman->ActiveChain().Tip();
     BOOST_REQUIRE(tip != nullptr);
