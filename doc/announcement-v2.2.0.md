@@ -4,7 +4,7 @@
 
 【RCPU Core v2.2.0：主网 PQ CT v5 计划在区块 60000 激活】
 
-RCPU Core v2.2.0 已发布。主网 PQ CT v5（Scheme A）计划在**区块 60000**激活；testnet v5 仍为 **40000**，regtest 为 600。主网 v4 继续禁用。
+RCPU Core v2.2.0 即将发布。主网 PQ CT v5（Scheme A）计划在**区块 60000**激活；testnet v5 仍为 **40000**，regtest 为 600。主网 v4 继续禁用。
 
 v5 要点：
 
@@ -27,7 +27,7 @@ release 页：https://github.com/btcrcpu-max/rcpu/releases/tag/v2.2.0
 
 [RCPU Core v2.2.0: mainnet PQ CT v5 planned for block 60000]
 
-RCPU Core v2.2.0 is released. Mainnet PQ CT v5 (Scheme A) is scheduled at height **60000**; testnet v5 remains at **40000** and regtest at 600. Mainnet v4 remains disabled.
+RCPU Core v2.2.0 is upcoming. Mainnet PQ CT v5 (Scheme A) is scheduled at height **60000**; testnet v5 remains at **40000** and regtest at 600. Mainnet v4 remains disabled.
 
 v5 highlights:
 
