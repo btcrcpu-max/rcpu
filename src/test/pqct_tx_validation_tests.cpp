@@ -871,7 +871,7 @@ BOOST_AUTO_TEST_CASE(v5_consensus_rejects_transparent_nvalue_tampering)
     CAmount bad_fee = 0;
     TxValidationState bad_state;
     BOOST_CHECK(!check_inputs(bad_ctx, bad_state, 100, bad_fee));
-    BOOST_CHECK(!bad_state.GetRejectReason().empty());
+    BOOST_CHECK_EQUAL(bad_state.GetRejectReason(), "bad-txns-pqct-invalid");
 }
 
 BOOST_AUTO_TEST_SUITE_END()

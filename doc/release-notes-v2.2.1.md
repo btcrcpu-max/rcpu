@@ -19,7 +19,11 @@ format, address/commitment format, or activation schedule:
   activation, matching the full `CheckTxInputs` behavior.
 - The mempool PQ-opcode standardness scan now skips PQCT transactions, avoiding
   false `too-many-pq-checks` rejection when proof bytes in the v5 witness item
-  happen to look like `OP_CHECKPQCSIG` opcodes.
+  happen to look like `OP_CHECKPQCSIG` opcodes. This was a relay-policy
+  liveness issue, not a consensus invalidity; v5 blocks remained consensus-valid.
+  The rejection was proof-byte dependent, not universal (v2.2.0 CI ran the v5
+  functional tests and passed, while a later seven-transfer run observed 11
+  opcodes in one proof).
 - Added v5 transparent-output tamper tests, dual-proof tamper/swap tests, and a
   seven-transfer block-capacity/weight-eviction test.
 - Added the second-role AI red-team report and follow-up record to the
