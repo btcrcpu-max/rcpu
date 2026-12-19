@@ -1116,11 +1116,13 @@ bool MemPoolAccept::PolicyScriptChecks(const ATMPArgs& args, Workspace& ws)
     // execute the opcode (and multiple copies of it) while IsPQWitnessSpend
     // only recognizes the exact template.
     unsigned int pq_checks{0};
-    for (const CTxIn& txin : tx.vin) {
-        if (txin.scriptWitness.stack.empty()) continue;
-        const auto& witness_script = txin.scriptWitness.stack.back();
-        pq_checks += static_cast<unsigned int>(pq::CountPQCheckOpcodes(
-            CScript(witness_script.begin(), witness_script.end())));
+    if (!IsPqctVersion(tx.nVersion)) {
+        for (const CTxIn& txin : tx.vin) {
+            if (txin.scriptWitness.stack.empty()) continue;
+            const auto& witness_script = txin.scriptWitness.stack.back();
+            pq_checks += static_cast<unsigned int>(pq::CountPQCheckOpcodes(
+                CScript(witness_script.begin(), witness_script.end())));
+        }
     }
     if (pq_checks > MAX_STANDARD_PQ_CHECKS) {
         return state.Invalid(TxValidationResult::TX_NOT_STANDARD, "too-many-pq-checks",

@@ -40,6 +40,10 @@ tamper/swap, and a loose block-capacity assertion. The report's
    `commitment == CommitAmount(transparent_amount, 0)` for v5 transparent
    outputs.
 8. Added `nPqctFee <= MAX_MONEY` to the v4/v5 consensus shape checks.
+9. Fixed the mempool standardness PQ-opcode scan to skip PQ CT transactions:
+   v5 stores the proof in the first input's witness stack, and the legacy
+   `stack.back()` scan could misinterpret proof bytes as a witness script and
+   randomly reject valid v5 transactions with `too-many-pq-checks`.
 
 ## Verification
 

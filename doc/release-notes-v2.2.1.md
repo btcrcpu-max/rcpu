@@ -17,6 +17,9 @@ format, address/commitment format, or activation schedule:
   in addition to the existing `PQCT_MAX_FEE` bound.
 - `AcceptToMemoryPool` fast pre-check now rejects v4 transactions after v5
   activation, matching the full `CheckTxInputs` behavior.
+- The mempool PQ-opcode standardness scan now skips PQCT transactions, avoiding
+  false `too-many-pq-checks` rejection when proof bytes in the v5 witness item
+  happen to look like `OP_CHECKPQCSIG` opcodes.
 - Added v5 transparent-output tamper tests, dual-proof tamper/swap tests, and a
   seven-transfer block-capacity/weight-eviction test.
 - Added the second-role AI red-team report and follow-up record to the
