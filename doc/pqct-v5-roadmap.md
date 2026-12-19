@@ -1,9 +1,9 @@
 # PQ CT v5 roadmap
 
-Status: **testnet rehearsal scheduled at 40000; mainnet unscheduled**. Regtest
-rehearsal is at height 600. This roadmap records the current AI-assisted
-internal review route and the remaining work; it is not a mainnet activation
-announcement.
+Status: **testnet rehearsal scheduled at 40000; mainnet unscheduled; shipped in
+v2.1.0**. Regtest rehearsal is at height 600. This roadmap records the current
+AI-assisted internal review route and the remaining work; it is not a mainnet
+activation announcement.
 
 ## Current review route
 
