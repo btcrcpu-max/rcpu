@@ -1,9 +1,10 @@
 # PQ CT v5 Scheme A implementation review
 
-Status: **AI-assisted internal review, 2026-12-18**. This is not an independent
-audit or a human cryptography review. Testnet is scheduled at 40000; mainnet
-activation remains unscheduled. The testnet rehearsal does not satisfy the
-formal soundness/ZK review condition and is not evidence of it.
+Status: **AI-assisted internal audit completed, 2026-12-19**. This is not an
+independent audit or a human cryptography review. Testnet is scheduled at
+40000; mainnet v5 is scheduled at 60000. The testnet rehearsal does not satisfy
+the formal soundness/ZK proof condition; the project owner accepted the
+internal-audit route and residual formal-proof gaps when scheduling mainnet v5.
 
 ## Implemented
 
@@ -17,7 +18,7 @@ formal soundness/ZK review condition and is not evidence of it.
   existing AIR, with explicit output amounts reconstructed by the verifier;
 - `withdrawpqct` wallet/RPC construction;
 - standard-script and dust policy checks for v5 transparent outputs;
-- `nPQCTV5ActivationHeight` gating, with mainnet left at `INT_MAX`, testnet
+- `nPQCTV5ActivationHeight` gating, with mainnet scheduled at 60000, testnet
   rehearsal at 40000, and regtest rehearsal at 600.
 
 ## Evidence
@@ -56,7 +57,8 @@ formal soundness/ZK review condition and is not evidence of it.
 
 ## Activation position
 
-Mainnet v4 remains disabled; mainnet v5 remains unscheduled. Testnet v5 is
-scheduled at 40000, and the regtest v5 rehearsal remains fixed at 600. Mainnet
-activation should not occur until the residual findings above are accepted or
-resolved.
+Mainnet v4 remains disabled; mainnet v5 is scheduled at 60000. Testnet v5 is
+scheduled at 40000, and the regtest v5 rehearsal remains fixed at 600. The
+project owner accepted the internal-audit route and residual formal-proof gaps
+when scheduling mainnet; a release containing the mainnet height and node
+upgrade coordination are still required.

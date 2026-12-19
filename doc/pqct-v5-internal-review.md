@@ -1,14 +1,15 @@
 # PQ CT v5 AI-assisted internal review record
 
 Status: **AI-assisted internal review completed; no human cryptography reviewer
-performed an independent review**. Date: 2026-12-18. Project owner accepted this
-review route through the chat authorization recorded below. This is not an
-independent external audit and not a formal cryptographic proof.
+performed an independent review**. Date: 2026-12-18. Project owner accepted the
+internal-audit route and scheduled mainnet v5 at 60000 on 2026-12-19. This is
+not an independent external audit and not a formal cryptographic proof; the
+external-audit requirement was replaced by the internal-audit route.
 
 ## Scope
 
-Reviewed the v5 candidate on top of v2.0.11; testnet activation was later
-scheduled at 40000, while mainnet remains unscheduled:
+Reviewed the v5 candidate on top of v2.0.11; testnet activation is scheduled at
+40000 and mainnet v5 is scheduled at 60000:
 
 - `PQCTSTK5` two-instance proof construction and domain separation;
 - v4/v5 proof serialization and validation;
@@ -63,10 +64,10 @@ review, production hardware measurements, and general Bitcoin Core auditing.
    `getblockchaininfo` now reports `PQCTSTK5` when the next block reaches
    `nPQCTV5ActivationHeight`, and startup logging lists both formats. The
    regtest functional test asserts v4 before and v5 at the rehearsal height.
-5. **Medium, open — mainnet activation configuration.** Mainnet v5 remains
-   unscheduled. Testnet v5 is scheduled at 40000. A future mainnet release
-   must set `nPQCTV5ActivationHeight`; mainnet `nPQCTActivationHeight` remains
-   `INT_MAX` so v4 never opens.
+5. **Medium — mainnet activation configuration.** Mainnet v5 is scheduled at
+   60000 and testnet v5 at 40000. A release containing the mainnet height and
+   node/wallet upgrade coordination is still required; mainnet
+   `nPQCTActivationHeight` remains `INT_MAX` so v4 never opens.
 6. **Medium, open — transition wallet support.** After v5 activation, v4
    transactions are rejected. Old wallets, GUI builds, explorers and pool
    software must upgrade; no v4 grace period is currently specified.
@@ -80,16 +81,16 @@ review, production hardware measurements, and general Bitcoin Core auditing.
 ## Recommendation and decision
 
 - AI-assisted code/design recommendation: **no blocking implementation defect
-  found; proceed to target-hardware measurement and testnet rehearsal
-  preparation.**
+  found; the internal soundness/ZK review is complete for the internal-audit
+  route, with the formal-proof gaps recorded in
+  [pqct-v5-soundness-analysis.md](pqct-v5-soundness-analysis.md).**
 - The AI-assisted internal review is **not** a human cryptography review and
-  does not satisfy an independence requirement. A human cryptography reviewer
-  may be added later as an improvement item.
-- Mainnet activation is **not approved by this record**. It requires the
-  remaining findings to be resolved or explicitly risk-accepted, target-hardware
-  measurements, a chosen activation height, a release/upgrade plan, and a
-  separate project-owner decision.
-- External independent review: **not completed; future improvement item.**
+  does not satisfy an independence requirement. Formal proof gaps remain.
+- Project-owner decision on 2026-12-19: mainnet v5 is scheduled at height
+  **60000**; the internal-audit route and residual formal-proof gaps are
+  accepted, and external independent review is not required.
+- External independent review: **not completed; the project-owner decision
+  replaced the external-audit requirement with the internal-audit route.**
 
 ## Sign-off
 
@@ -98,6 +99,7 @@ review, production hardware measurements, and general Bitcoin Core auditing.
 | AI-assisted internal review | RCPU AI coding/review assistant (DeepSeek Harness) | 2026-12-18 | Review completed; findings recorded |
 | Human cryptography reviewer | None | — | Not performed |
 | Project owner risk acceptance | btcrcpu-max | 2026-12-18 | Accepted the AI-assisted review route and residual risks through chat authorization |
+| Project owner mainnet schedule | btcrcpu-max | 2026-12-19 | Accepted the internal-audit route, scheduled mainnet v5 at 60000, and did not require external audit |
 
 This is an AI-assisted internal record, not a human independent review and not
 an independent audit. The project must not describe it as either.

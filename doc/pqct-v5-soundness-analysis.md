@@ -1,7 +1,9 @@
-# PQ CT v5 parallel-repetition soundness analysis (review draft)
+# PQ CT v5 parallel-repetition soundness analysis (AI-assisted internal review)
 
-Status: **AI-assisted internal review draft, not a formal proof, not a human
-cryptography review, not an external audit**. Date: 2026-12-18.
+Status: **AI-assisted internal soundness/ZK review completed 2026-12-19; not a
+formal proof, not a human cryptography review, not an external audit**. The
+project owner accepted the internal-audit route and scheduled mainnet v5 at
+60000; external cryptography audit is not required by that decision.
 
 This document records the argument for the v5 `PQCTSTK5` construction: two
 independent `PQCTSTK4` proof instances evaluated by the same verifier, each with
@@ -75,18 +77,33 @@ must fail because the second verifier uses a different transcript/FRI domain
    validation, domain separation and proof verification are covered by tests,
    not by this argument.
 
-## 4. Required evidence before activation
+## 4. Internal review completion and residual formal gaps
 
-- formal v4 STARK/FRI soundness and ZK analysis (or a reviewed equivalent);
-- a formal parallel-repetition theorem using the exact two-instance verifier;
-- domain-separation proof for transcript, FRI, seed and query generation;
-- AI-assisted internal review of the composition and FRI parameters (no human
-  cryptography reviewer has independently reviewed it; an independent external
-  review remains an open improvement item, not a current gating requirement);
-- H-1 measurements for the doubled proof size and verification CPU;
-- a testnet activation rehearsal and reproduced test vectors.
+Completed for the internal-audit route:
 
-Until these are complete, `PQCTSTK5` is a candidate with a target, not a
-proved 128-bit mainnet proof system. A completed AI-assisted review does not
-make the result a human-reviewed, third-party-audited or formally proved
-system.
+- review of the two-instance construction and exact verifier conjunction;
+- domain-separation review for transcript, FRI, mask/seed derivation and proof
+  serialization;
+- checks covering reuse of the first proof in the second domain, malformed
+  proof lengths and both-instance verification;
+- zero-blinding public-output test, v4-note-to-v5-spend migration test and a
+  six-v5-transaction-plus-coinbase regtest block-capacity test;
+- S1 target-host proof timing, memory and transaction-weight measurements;
+- external audit was replaced by the project-internal audit route on
+  2026-12-19; this is not an independent audit.
+
+Still open as formal-mathematics gaps:
+
+- a complete v4 STARK/FRI low-degree/Johnson soundness proof with exact FRI
+  terms;
+- a standard-model Fiat-Shamir proof (the argument above is in the random-oracle
+  model);
+- a formal zero-knowledge simulator and mask/opened-position distribution
+  analysis;
+- a proof for quantum-adversary security. The current target is approximately
+  128-bit classical parallel repetition, not 128-bit quantum security.
+
+`PQCTSTK5` remains a target-based construction, not a formally proved 128-bit
+system. The project owner accepted this internal review and the residual formal
+gaps when scheduling mainnet v5 at height 60000; this risk acceptance does not
+turn the review into a formal proof or a human independent audit.

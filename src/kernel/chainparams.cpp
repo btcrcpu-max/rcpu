@@ -331,9 +331,10 @@ consensus.fPowRandomX = true;
         // upgrade before 40000 because v2.0.10 and earlier still activate v4.
         consensus.nPQCTActivationHeight = std::numeric_limits<int>::max();
         // v5 transaction-format activation is independent of v4. Mainnet v5 is
-        // not scheduled. Setting this height does not open the v4 transaction
-        // family; mainnet nPQCTActivationHeight remains INT_MAX.
-        consensus.nPQCTV5ActivationHeight = std::numeric_limits<int>::max();
+        // scheduled at 60000 (selected 2026-12-19; testnet v5 rehearsal is at
+        // 40000). Setting this height does not open the v4 transaction family;
+        // mainnet nPQCTActivationHeight remains INT_MAX.
+        consensus.nPQCTV5ActivationHeight = 60000;
         // RCPU (P1-1): canonical hash domain is byte-identical to the live
         // raw-memory domain (static_asserts in primitives/block.h), so no
         // consensus change occurs at this height; it is the versioning guard
