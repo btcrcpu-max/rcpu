@@ -33,6 +33,7 @@ extern "C" {
 #include <limits>
 #include <map>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -725,8 +726,8 @@ BOOST_AUTO_TEST_CASE(v5_transparent_output_tampering_is_rejected)
     //     should reject before the STARK proof is even considered.
     {
         pqct::PqctTransaction tx = valid.tx;
-        auto& commitment_data = tx.outputs[1].commitment.data;
-        commitment_data[0] ^= 0x01;
+        tx.outputs[1].commitment = pqct::CommitAmount(
+            pqct::Goldilocks::FromU64(140), pqct::Goldilocks::FromU64(0));
         BOOST_CHECK(!pqct::ValidatePqctTransaction(tx, valid.chain_id,
                                                      valid.spent, &error,
                                                      /*use_v5=*/true));
@@ -789,11 +790,7 @@ BOOST_AUTO_TEST_CASE(v5_double_proof_tampering_is_rejected)
     {
         pqct::PqctStarkProofV5 proof_v5;
         BOOST_REQUIRE(deserialize(proof_v5));
-        if (!proof_v5.first.data.empty()) {
-            proof_v5.first.data[0] ^= 0x01;
-        } else {
-            proof_v5.first.transcript[0] ^= 0x01;
-        }
+        proof_v5.first.trace_root[0] ^= 0x01;
         pqct::PqctTransaction tx = valid.tx;
         tx.proof = pqct::SerializePqctStarkProofV5(proof_v5);
         BOOST_CHECK(!pqct::ValidatePqctTransaction(tx, valid.chain_id,
@@ -806,11 +803,7 @@ BOOST_AUTO_TEST_CASE(v5_double_proof_tampering_is_rejected)
     {
         pqct::PqctStarkProofV5 proof_v5;
         BOOST_REQUIRE(deserialize(proof_v5));
-        if (!proof_v5.second.data.empty()) {
-            proof_v5.second.data[0] ^= 0x01;
-        } else {
-            proof_v5.second.transcript[0] ^= 0x01;
-        }
+        proof_v5.second.trace_root[0] ^= 0x01;
         pqct::PqctTransaction tx = valid.tx;
         tx.proof = pqct::SerializePqctStarkProofV5(proof_v5);
         BOOST_CHECK(!pqct::ValidatePqctTransaction(tx, valid.chain_id,
@@ -861,13 +854,14 @@ BOOST_AUTO_TEST_CASE(v5_consensus_rejects_transparent_nvalue_tampering)
                             CAmount& fee) {
         return Consensus::CheckTxInputs(candidate, state, view, height, fee,
             /*nCTActivationHeight=*/0,
-            /*nECDSASunsetHeight=*/std::numeric_limits<int>::max(),
-            /*nECDSAPQActivationHeight=*/std::numeric_limits<int>::max(),
+            /*nBanPathAHeight=*/std::numeric_limits<int>::max(),
+            /*nCTStrictRulesHeight=*/std::numeric_limits<int>::max(),
+            /*nCTSunsetHeight=*/std::numeric_limits<int>::max(),
             /*nPQActivationHeight=*/0,
+            /*nECDSASunsetHeight=*/std::numeric_limits<int>::max(),
             /*nPQCTActivationHeight=*/std::numeric_limits<int>::max(),
-            /*nPQCTV5ActivationHeight=*/100,
-            /*nLegacyActivationHeight=*/std::numeric_limits<int>::max(),
-            chain_id);
+            chain_id,
+            /*nPQCTV5ActivationHeight=*/100);
     };
 
     CAmount fee = 0;
