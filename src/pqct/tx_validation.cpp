@@ -78,6 +78,11 @@ bool ValidatePqctTransaction(const PqctTransaction& tx,
                 *output.transparent_amount >= PQCT_MAX_AMOUNT) {
                 return fail("invalid PQ CT transparent output amount");
             }
+            if (output.commitment != CommitAmount(
+                    Goldilocks::FromU64(*output.transparent_amount),
+                    Goldilocks::FromU64(0))) {
+                return fail("PQ CT transparent output commitment mismatch");
+            }
             continue;
         }
         PqctAddress output_address;

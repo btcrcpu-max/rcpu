@@ -3,6 +3,7 @@
 RCPU Core release notes live in [doc/release-notes/](release-notes/) and
 `doc/release-notes-v*.md` for recent top-level release notes:
 
+- [v2.2.1](release-notes-v2.2.1.md) — PQ CT v5 red-team hardening: transparent commitment invariant, fee <= MAX_MONEY shape bound, fast-path v4-after-v5 rejection, and additional tamper/capacity tests; activation heights unchanged.
 - [v2.2.0](release-notes-v2.2.0.md) — Mainnet PQ CT v5 activation scheduled at height 60000; testnet v5 remains at 40000; AI-assisted internal audit route accepted; v4 remains disabled on mainnet.
 - [v2.1.0](release-notes-v2.1.0.md) — First release with PQ CT v5 Scheme A; testnet v5 rehearsal at height 40000; mainnet v5 was unscheduled in that release.
 - [v2.0.11](release-notes-v2.0.11.md) — Mainnet PQ CT v4 activation disabled (`nPQCTActivationHeight = INT_MAX`); transparent ML-DSA-65 activation and legacy CT sunset remain at block 40000; v4 remains on testnet/regtest; v5 is future, unscheduled work.

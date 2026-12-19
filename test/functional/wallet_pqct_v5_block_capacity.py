@@ -15,7 +15,7 @@ rejection).
 from decimal import Decimal
 
 from test_framework.test_framework import BitcoinTestFramework
-from test_framework.util import assert_equal, assert_greater_than_or_equal
+from test_framework.util import assert_greater_than_or_equal
 
 
 class WalletPqctV5BlockCapacityTest(BitcoinTestFramework):
@@ -69,7 +69,6 @@ class WalletPqctV5BlockCapacityTest(BitcoinTestFramework):
         blockhash = self.generatetoaddress(node, 1, mine)[0]
         block = node.getblock(blockhash)
         tx_ids_in_block = set(block["tx"])
-        coinbase_in_block = block["tx"][0]
         v5_in_block = [tid for tid in v5_txids if tid in tx_ids_in_block]
         v5_evicted = [tid for tid in v5_txids if tid not in tx_ids_in_block]
 

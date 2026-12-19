@@ -721,9 +721,9 @@ BOOST_AUTO_TEST_CASE(v5_transparent_output_tampering_is_rejected)
     const ValidCase valid = MakeValidCaseV5WithTransparentOutput();
     std::string error;
 
-    // (a) Tamper the transparent output's commitment. The statement was built
-    //     against the original commitment, so PqctContextMatchesStatement
-    //     should reject before the STARK proof is even considered.
+    // (a) Tamper the transparent output's commitment while leaving its
+    //     explicit amount unchanged. The inner validator rejects the
+    //     inconsistent pair before proof verification.
     {
         pqct::PqctTransaction tx = valid.tx;
         tx.outputs[1].commitment = pqct::CommitAmount(
@@ -731,32 +731,25 @@ BOOST_AUTO_TEST_CASE(v5_transparent_output_tampering_is_rejected)
         BOOST_CHECK(!pqct::ValidatePqctTransaction(tx, valid.chain_id,
                                                      valid.spent, &error,
                                                      /*use_v5=*/true));
-        BOOST_CHECK(!error.empty());
+        BOOST_CHECK_EQUAL(error, "PQ CT transparent output commitment mismatch");
     }
 
     // (b) Tamper the transparent output's script_pubkey. This changes the
-    //     context digest, which is bound into each input's ML-DSA signature.
+    //     context digest absorbed by the STARK transcript, so proof
+    //     verification rejects before ML-DSA signatures are checked.
     {
         pqct::PqctTransaction tx = valid.tx;
         tx.outputs[1].script_pubkey[0] ^= 0x01;
         BOOST_CHECK(!pqct::ValidatePqctTransaction(tx, valid.chain_id,
                                                      valid.spent, &error,
                                                      /*use_v5=*/true));
-        BOOST_CHECK(!error.empty());
+        BOOST_CHECK_EQUAL(error, "invalid PQ CT v5 STARK proof");
     }
 
     // (c) Tamper transparent_amount *and* recompute the matching commitment.
-    //     The context digest does NOT include transparent_amount directly;
-    //     it only includes the commitment. So changing transparent_amount
-    //     alone (with commitment still matching the old amount) passes the
-    //     PqctTransaction-level check because there is nothing to compare
-    //     against in the pure inner model. The consensus path catches this via
-    //     ConvertPqctTransaction on CTransaction, which rebuilds the commitment
-    //     from nValue and then PqctContextMatchesStatement fails.
-    //
-    //     To keep this test aligned with the pure inner path we show that
-    //     tampering both the transparent_amount *and* its commitment to a new
-    //     consistent (but proof-unrelated) pair causes rejection.
+    //     The consistent pair passes the inner commitment invariant, but the
+    //     changed commitment is absorbed by the STARK transcript, so the
+    //     existing proof no longer verifies.
     {
         using pqct::CommitAmount;
         using pqct::Goldilocks;
@@ -769,7 +762,7 @@ BOOST_AUTO_TEST_CASE(v5_transparent_output_tampering_is_rejected)
         BOOST_CHECK(!pqct::ValidatePqctTransaction(tx, valid.chain_id,
                                                      valid.spent, &error,
                                                      /*use_v5=*/true));
-        BOOST_CHECK(!error.empty());
+        BOOST_CHECK_EQUAL(error, "invalid PQ CT v5 STARK proof");
     }
 }
 
@@ -784,9 +777,8 @@ BOOST_AUTO_TEST_CASE(v5_double_proof_tampering_is_rejected)
                                                   valid.tx.proof.size(), out);
     };
 
-    // (a) Corrupt only proof.first. VerifyPqctStarkV5 will either reject the
-    //     STARK proof locally (faster path) or signature verification fails
-    //     because ComputePqctProofHash(serialized_bad) != proof_hash_used_to_sign.
+    // (a) Corrupt only proof.first. STARK proof verification rejects before
+    //     the ML-DSA signature path is reached.
     {
         pqct::PqctStarkProofV5 proof_v5;
         BOOST_REQUIRE(deserialize(proof_v5));
@@ -796,7 +788,7 @@ BOOST_AUTO_TEST_CASE(v5_double_proof_tampering_is_rejected)
         BOOST_CHECK(!pqct::ValidatePqctTransaction(tx, valid.chain_id,
                                                      valid.spent, &error,
                                                      /*use_v5=*/true));
-        BOOST_CHECK(!error.empty());
+        BOOST_CHECK_EQUAL(error, "invalid PQ CT v5 STARK proof");
     }
 
     // (b) Corrupt only proof.second. Same rejection paths.
@@ -809,7 +801,7 @@ BOOST_AUTO_TEST_CASE(v5_double_proof_tampering_is_rejected)
         BOOST_CHECK(!pqct::ValidatePqctTransaction(tx, valid.chain_id,
                                                      valid.spent, &error,
                                                      /*use_v5=*/true));
-        BOOST_CHECK(!error.empty());
+        BOOST_CHECK_EQUAL(error, "invalid PQ CT v5 STARK proof");
     }
 
     // (c) Swap the two subproofs. The domain separators differ (A vs B) so
@@ -823,7 +815,7 @@ BOOST_AUTO_TEST_CASE(v5_double_proof_tampering_is_rejected)
         BOOST_CHECK(!pqct::ValidatePqctTransaction(tx, valid.chain_id,
                                                      valid.spent, &error,
                                                      /*use_v5=*/true));
-        BOOST_CHECK(!error.empty());
+        BOOST_CHECK_EQUAL(error, "invalid PQ CT v5 STARK proof");
     }
 }
 

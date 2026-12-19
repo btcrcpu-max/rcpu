@@ -32,10 +32,18 @@ tamper/swap, and a loose block-capacity assertion. The report's
    with no consensus change.
 5. Corrected the new functional test imports to the helper names present in
    this repository.
+6. Fixed the second-role test API usage exposed by CI (`trace_root`, actual
+   `Commitment` assignment, and the current `CheckTxInputs` signature), and
+   corrected the tamper-test comments/assertions so rejection is checked for
+   the intended reason.
+7. Added the inner-validator invariant
+   `commitment == CommitAmount(transparent_amount, 0)` for v5 transparent
+   outputs.
+8. Added `nPqctFee <= MAX_MONEY` to the v4/v5 consensus shape checks.
 
 ## Verification
 
-- `pqct_tx_validation_tests` and `pqct_stark_proof_tests`: 21 test cases passed.
+- `pqct_tx_validation_tests` and `pqct_stark_proof_tests`: 24 test cases passed.
 - `wallet_pqct_v5_block_capacity.py`: passed; block weight 3,965,942 with seven
   block transactions (coinbase plus six v5) and one v5 left in mempool.
 - The prior v4-to-v5 migration test and v5 transfer/withdraw tests remain in
