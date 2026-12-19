@@ -1114,16 +1114,9 @@ bool MemPoolAccept::PolicyScriptChecks(const ATMPArgs& args, Workspace& ws)
     // standard transaction. Count OP_CHECKPQCSIG opcodes in every witness
     // script, not just canonical PQ inputs: a non-template P2WSH script can
     // execute the opcode (and multiple copies of it) while IsPQWitnessSpend
-    // only recognizes the exact template.
-    unsigned int pq_checks{0};
-    if (!IsPqctVersion(tx.nVersion)) {
-        for (const CTxIn& txin : tx.vin) {
-            if (txin.scriptWitness.stack.empty()) continue;
-            const auto& witness_script = txin.scriptWitness.stack.back();
-            pq_checks += static_cast<unsigned int>(pq::CountPQCheckOpcodes(
-                CScript(witness_script.begin(), witness_script.end())));
-        }
-    }
+    // only recognizes the exact template. PQCT transactions are exempt because
+    // their witness items are signature/public-key/proof bytes, not scripts.
+    unsigned int pq_checks{CountStandardPQChecks(tx)};
     if (pq_checks > MAX_STANDARD_PQ_CHECKS) {
         return state.Invalid(TxValidationResult::TX_NOT_STANDARD, "too-many-pq-checks",
             strprintf("%u OP_CHECKPQCSIG opcodes exceeds policy limit %u", pq_checks, MAX_STANDARD_PQ_CHECKS));
@@ -1693,6 +1686,22 @@ PackageMempoolAcceptResult MemPoolAccept::AcceptPackage(const Package& package, 
 }
 
 } // anon namespace
+
+unsigned int CountStandardPQChecks(const CTransaction& tx)
+{
+    // PQCT transactions carry a signature, public key and proof in witness
+    // items, not a witness script; CheckInputScripts() exempts them entirely.
+    if (IsPqctVersion(tx.nVersion)) return 0;
+
+    unsigned int pq_checks{0};
+    for (const CTxIn& txin : tx.vin) {
+        if (txin.scriptWitness.stack.empty()) continue;
+        const auto& witness_script = txin.scriptWitness.stack.back();
+        pq_checks += static_cast<unsigned int>(pq::CountPQCheckOpcodes(
+            CScript(witness_script.begin(), witness_script.end())));
+    }
+    return pq_checks;
+}
 
 MempoolAcceptResult AcceptToMemoryPool(Chainstate& active_chainstate, const CTransactionRef& tx,
                                        int64_t accept_time, bool bypass_limits, bool test_accept)

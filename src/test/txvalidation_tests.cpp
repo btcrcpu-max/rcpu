@@ -341,4 +341,20 @@ BOOST_FIXTURE_TEST_CASE(version3_tests, RegTestingSetup)
     // equivalent to the tx with multiple generations of ancestors.
 }
 
+BOOST_AUTO_TEST_CASE(pqct_proof_witness_is_not_scanned_as_pq_script)
+{
+    CMutableTransaction mtx;
+    mtx.nVersion = PQCT_V5_VERSION;
+    mtx.vin.resize(1);
+    // Twenty OP_CHECKPQCSIG bytes as the proof witness item. This would exceed
+    // MAX_STANDARD_PQ_CHECKS if the legacy witness-script scan were applied.
+    mtx.vin[0].scriptWitness.stack = {std::vector<unsigned char>(20, 0xbb)};
+
+    BOOST_CHECK_EQUAL(CountStandardPQChecks(CTransaction(mtx)), 0U);
+
+    // The same witness bytes on a non-PQCT transaction must still be counted.
+    mtx.nVersion = 2;
+    BOOST_CHECK_GT(CountStandardPQChecks(CTransaction(mtx)), MAX_STANDARD_PQ_CHECKS);
+}
+
 BOOST_AUTO_TEST_SUITE_END()

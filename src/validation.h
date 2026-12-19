@@ -1331,4 +1331,7 @@ bool IsBIP30Unspendable(const CBlockIndex& block_index);
  */
 bool IsForkPriorToCheckpoint(const CChain& active_chain, const CBlockIndex* pcheckpoint, int nHeight, const uint256& hash);
 
+/** Count legacy PQ-opcode checks in witness scripts for mempool standardness. PQCT transactions carry signatures/public keys/proofs in their witness, not scripts, and are exempt from the script layer, so they return zero. */
+unsigned int CountStandardPQChecks(const CTransaction& tx);
+
 #endif // BITCOIN_VALIDATION_H

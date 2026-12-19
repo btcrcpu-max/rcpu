@@ -45,9 +45,22 @@ tamper/swap, and a loose block-capacity assertion. The report's
    `stack.back()` scan could misinterpret proof bytes as a witness script and
    randomly reject valid v5 transactions with `too-many-pq-checks`.
 
+### Policy-scan scope note
+
+This is a relay-policy liveness issue, not a consensus invalidity: PQCT
+blocks remain consensus-valid. The failure is proof-byte dependent, not
+universal. The v2.2.0 main CI run 50454253357 executed the three v5 functional
+tests and passed; a later seven-transfer capacity run observed one proof with 11
+`OP_CHECKPQCSIG` bytes (policy limit 8). A 16-proof sample measured 0--4
+opcodes per proof. The fix is still required because it randomly removes valid
+v5 transactions from mempool relay.
+
 ## Verification
 
 - `pqct_tx_validation_tests` and `pqct_stark_proof_tests`: 24 test cases passed.
+- `txvalidation_tests/pqct_proof_witness_is_not_scanned_as_pq_script`:
+  passed; a 20-byte `0xbb` witness item is skipped for PQCT and counted for a
+  non-PQCT transaction.
 - `wallet_pqct_v5_block_capacity.py`: passed; block weight 3,965,942 with seven
   block transactions (coinbase plus six v5) and one v5 left in mempool.
 - The prior v4-to-v5 migration test and v5 transfer/withdraw tests remain in
