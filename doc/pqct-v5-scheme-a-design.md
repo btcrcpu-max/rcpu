@@ -1,7 +1,8 @@
 # PQ CT v5 Scheme A design
 
-Status: **implementation candidate, unscheduled, no mainnet activation**.
-This design supersedes the earlier proof-format-only v5 candidate.
+Status: **implementation complete for testnet rehearsal; testnet height 40000,
+mainnet unscheduled**. This design supersedes the earlier proof-format-only v5
+candidate.
 
 ## Scope
 
@@ -15,8 +16,8 @@ Scheme A makes v5 a new transaction format with:
   covered by the signed transaction context.
 
 Mainnet v4 remains disabled. Testnet/regtest keep v4 history and use
-`nPQCTV5ActivationHeight` for the v5 transition. Mainnet and testnet v5 heights
-remain `INT_MAX`.
+`nPQCTV5ActivationHeight` for the v5 transition. Testnet v5 is scheduled at
+**40000**; mainnet v5 remains `INT_MAX`.
 
 ## Proof placement in v5 witness
 
@@ -71,10 +72,11 @@ add a dedicated AIR for stronger output-type binding if review requires it.
 - New v5 transaction version is 5.
 - `nPQCTV5ActivationHeight` gates the v5 transaction version.
 - `nPQCTActivationHeight` still gates the v4 transaction family.
-- Mainnet v4 remains `INT_MAX`; public v5 activation remains unscheduled.
+- Mainnet v4 remains `INT_MAX`; mainnet v5 activation remains unscheduled.
+- Testnet v5 activation is scheduled at 40000.
 - Regtest v4 is 500 and the v5 rehearsal is 600.
 
-## Wallet and RPC (planned)
+## Wallet and RPC
 
 - `depositpqct`: transparent → PQCT (existing).
 - `sendpqct`: PQCT → PQCT (v5 private transfer).

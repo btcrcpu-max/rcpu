@@ -1,8 +1,9 @@
 # PQ CT v5 roadmap
 
-Status: **candidate, unscheduled on mainnet/testnet**. Regtest rehearsal is at
-height 600. This roadmap records the current AI-assisted internal review route
-and the remaining work; it is not an activation announcement.
+Status: **testnet rehearsal scheduled at 40000; mainnet unscheduled**. Regtest
+rehearsal is at height 600. This roadmap records the current AI-assisted
+internal review route and the remaining work; it is not a mainnet activation
+announcement.
 
 ## Current review route
 
@@ -17,10 +18,11 @@ and the remaining work; it is not an activation announcement.
 
 ## Stages
 
-1. **Proof format and validation implementation** — done as an unscheduled
-   candidate (`PQCTSTK5`, two independent STARK/FRI instances).
+1. **Proof format and transaction implementation** — done as transaction
+   version 5 with witness-carried `PQCTSTK5` (two independent STARK/FRI
+   instances) and transparent withdraw/exit support.
 2. **Regtest activation rehearsal** — done at height 600; `wallet_pqct_v5.py`
-   exercises v5 proof creation, broadcast, confirmation and receive.
+   exercises v5 proof creation, private transfer, withdraw and confirmation.
 3. **AI-assisted internal review** — completed and recorded in
    [pqct-v5-internal-review.md](pqct-v5-internal-review.md); no human
    cryptography reviewer performed an independent review. Project owner
@@ -33,8 +35,9 @@ and the remaining work; it is not an activation announcement.
    transaction, so a 4M block can hold about 5–6 v5 transactions. The
    withdraw/exit path is implemented in the Scheme A branch; P2P/mempool
    concurrent-load measurements remain open.
-5. **Testnet activation rehearsal** — after the review and measurement work;
-   requires a separately chosen testnet height.
+5. **Testnet activation rehearsal** — testnet height **40000** selected on
+   2026-12-19 while the testnet tip was 37124 (5-minute blocks, about ten days);
+   requires a release and testnet node/wallet coordination.
 6. **Mainnet activation** — unscheduled; requires a new consensus release,
    upgraded node/miner/wallet coordination and an explicit activation height.
 

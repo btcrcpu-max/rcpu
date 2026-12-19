@@ -491,8 +491,9 @@ consensus.fPowRandomX = true;
         consensus.nECDSASunsetHeight = 45000;
         // PQ CT v4 activates at the testnet PQ/CT-sunset height.
         consensus.nPQCTActivationHeight = 35000;
-        // v5 proof format remains unscheduled on testnet.
-        consensus.nPQCTV5ActivationHeight = std::numeric_limits<int>::max();
+        // PQ CT v5 transaction format rehearsal height (selected 2026-12-19;
+        // testnet tip was 37124, so activation is about ten days away).
+        consensus.nPQCTV5ActivationHeight = 40000;
         // RCPU (P1-1): testnet uses the canonical 112-byte hash domain from
         // genesis height (byte-identical to the legacy domain).
         g_isRandomX = true; // !RCPU: 112-byte RCPU header from genesis on
