@@ -1,8 +1,9 @@
 # PQ CT v5 Scheme A implementation review
 
 Status: **AI-assisted internal review, 2026-12-18**. This is not an independent
-audit or a human cryptography review. Public-network activation remains
-unscheduled.
+audit or a human cryptography review. Testnet is scheduled at 40000; mainnet
+activation remains unscheduled. The testnet rehearsal does not satisfy the
+formal soundness/ZK review condition and is not evidence of it.
 
 ## Implemented
 
@@ -23,6 +24,10 @@ unscheduled.
 
 - `wallet_pqct_v5.py` passes through deposit, v5 private transfer, and
   withdraw/exit; it asserts version 5 and the three-item first-input witness.
+- `wallet_pqct_v5_migration.py` creates a v4 confidential note before height
+  600 and spends it with a v5 transaction after activation.
+- `wallet_pqct_v5_block_capacity.py` confirms six v5 private transfers plus
+  coinbase fit in one regtest block.
 - `wallet_pqct_spend.py` (v4 history) passes.
 - 49 relevant PQCT and `tx_verify` unit tests pass, including the zero-blinding
   withdrawal AIR test.

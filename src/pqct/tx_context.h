@@ -43,7 +43,8 @@ struct PqctTxOutput {
     std::vector<unsigned char> note;
     // Set for a v5 transparent exit output. The commitment is
     // CommitAmount(amount, 0); the amount is explicit on the wire and is not
-    // a secret. This field is in-memory only and is not part of PQCTTX02.
+    // a secret. For v5 PQCTTX02 serialization this marker and amount are
+    // encoded per output; v4 PQCTTX02 streams retain their previous layout.
     std::optional<uint64_t> transparent_amount;
 };
 

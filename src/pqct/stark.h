@@ -54,7 +54,8 @@ struct PqctStarkProof {
  * A malicious prover must pass both independent 64-bit challenge sets, so the
  * intended soundness target is the product of the two v4 bounds (approximately
  * 128-bit). This is a parallel-repetition construction and still requires a
- * formal soundness/ZK review before it can be scheduled for consensus.
+ * formal soundness/ZK review before mainnet consensus activation; the testnet
+ * rehearsal is not a substitute for that review.
  */
 struct PqctStarkProofV5 {
     PqctStarkProof first;
