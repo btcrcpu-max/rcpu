@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <cstring>
 #include <string>
+#include <utility>
 
 namespace {
 
@@ -166,6 +167,11 @@ BOOST_AUTO_TEST_CASE(stark_v5_parallel_proof_and_serialization)
     auto duplicated = proof;
     duplicated.second = proof.first;
     BOOST_CHECK(!pqct::VerifyPqctStarkV5(fixture.statement, context, duplicated));
+
+    // Swapping the independent domains must also fail.
+    auto swapped = proof;
+    std::swap(swapped.first, swapped.second);
+    BOOST_CHECK(!pqct::VerifyPqctStarkV5(fixture.statement, context, swapped));
 
     auto bad_context = context;
     bad_context.chain_id[0] ^= 0x01;

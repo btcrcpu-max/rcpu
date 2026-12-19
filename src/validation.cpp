@@ -745,6 +745,12 @@ bool MemPoolAccept::PreChecks(ATMPArgs& args, Workspace& ws)
         return state.Invalid(TxValidationResult::TX_CONSENSUS, "bad-pqct-v5-before-activation",
             strprintf("PQ CT v5 transaction before activation height %d", m_active_chainstate.m_chainman.GetParams().GetConsensus().nPQCTV5ActivationHeight));
     }
+    // RCPU: fast-path mirror of the post-v5 rejection of v4 transactions.
+    if (tx.nVersion == PQCT_VERSION &&
+        m_active_chainstate.m_chain.Height() + 1 >= m_active_chainstate.m_chainman.GetParams().GetConsensus().nPQCTV5ActivationHeight) {
+        return state.Invalid(TxValidationResult::TX_CONSENSUS, "bad-pqct-v4-after-v5-activation",
+            "PQ CT v4 transaction after v5 activation");
+    }
 
     // RCPU: defense in depth - reject CT transactions if CT mode is not enabled.
     // This should never trigger on RCPU networks (CT is enabled by default), but provides

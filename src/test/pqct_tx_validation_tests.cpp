@@ -214,6 +214,124 @@ ValidCase MakeValidCase()
     return result;
 }
 
+/// Build a v5 transaction with one confidential PQCT output and one transparent
+/// output. The transparent output's commitment is CommitAmount(amount, 0) and
+/// its transparent_amount field holds the explicit amount. Both outputs are
+/// reflected in the statement with their commitments.
+ValidCase MakeValidCaseV5WithTransparentOutput()
+{
+    using pqct::CommitAmount;
+    using pqct::Goldilocks;
+
+    ValidCase result;
+    result.chain_id = HashText("pqct-v5-validation-chain");
+
+    std::vector<unsigned char> public_key_0;
+    std::vector<unsigned char> secret_key_0;
+    BOOST_REQUIRE(MakeKeyPair(public_key_0, secret_key_0));
+
+    std::vector<unsigned char> note_public_key;
+    std::vector<unsigned char> note_secret_key;
+    BOOST_REQUIRE(pq::MLKEM768KeyPair(note_public_key, note_secret_key));
+
+    const pqct::PqctAddress input_address = MakeAddress(public_key_0, note_public_key);
+    const std::vector<unsigned char> input_script =
+        pqct::SerializePqctScriptPubKey(input_address);
+
+    // Two inputs, both confidential PQCT commitments.
+    const uint64_t in0_amount = 1000;
+    const uint64_t in1_amount = 2000;
+    const uint64_t fee = 10;
+    const uint64_t pqct_out_amount = 800;       // stays in privacy pool
+    const uint64_t transparent_out_amount = 2190; // transparent exit
+
+    result.statement.fee = fee;
+    result.statement.inputs.push_back(
+        CommitAmount(Goldilocks::FromU64(in0_amount), Goldilocks::FromU64(11)));
+    result.statement.inputs.push_back(
+        CommitAmount(Goldilocks::FromU64(in1_amount), Goldilocks::FromU64(12)));
+    // Output 0: confidential commitment.
+    result.statement.outputs.push_back(
+        CommitAmount(Goldilocks::FromU64(pqct_out_amount), Goldilocks::FromU64(13)));
+    // Output 1: transparent exit → commitment has blinding = 0.
+    result.statement.outputs.push_back(
+        CommitAmount(Goldilocks::FromU64(transparent_out_amount),
+                     Goldilocks::FromU64(0)));
+
+    result.witness.input_amounts = {Goldilocks::FromU64(in0_amount),
+                                    Goldilocks::FromU64(in1_amount)};
+    result.witness.input_blindings = {Goldilocks::FromU64(11),
+                                     Goldilocks::FromU64(12)};
+    result.witness.output_amounts = {Goldilocks::FromU64(pqct_out_amount),
+                                     Goldilocks::FromU64(transparent_out_amount)};
+    result.witness.output_blindings = {Goldilocks::FromU64(13),
+                                       Goldilocks::FromU64(0)};
+
+    result.tx.version = pqct::PQCT_V5_TX_VERSION;
+    result.tx.lock_time = 7;
+    result.tx.fee = result.statement.fee;
+
+    // Two PQCT inputs.
+    pqct::PqctTxInput input_0;
+    input_0.outpoint.txid = HashText("pqct-v5-input-0");
+    input_0.outpoint.vout = 1;
+    input_0.sequence = 0xFFFFFFFEU;
+    input_0.public_key = public_key_0;
+    result.tx.inputs.push_back(input_0);
+
+    pqct::PqctTxInput input_1;
+    input_1.outpoint.txid = HashText("pqct-v5-input-1");
+    input_1.outpoint.vout = 2;
+    input_1.sequence = 0xFFFFFFFFU;
+    input_1.public_key = public_key_0;
+    result.tx.inputs.push_back(input_1);
+
+    // Output 0: confidential PQCT output (commitment + note).
+    pqct::PqctAddress pqct_output_address = MakeAddress(public_key_0,
+                                                        note_public_key);
+    pqct::PqctTxOutput pqct_out;
+    pqct_out.commitment = result.statement.outputs[0];
+    pqct_out.script_pubkey = pqct::SerializePqctScriptPubKey(pqct_output_address);
+    pqct_out.note.assign(pqct::PQCT_NOTE_CIPHERTEXT_SIZE, 0x5A);
+    pqct_out.note[0] = pqct::PQCT_NOTE_VERSION;
+    result.tx.outputs.push_back(std::move(pqct_out));
+
+    // Output 1: transparent exit (commitment with blinding=0,
+    // transparent_amount field carries the explicit amount, no note).
+    pqct::PqctTxOutput transparent_out;
+    transparent_out.commitment = result.statement.outputs[1];
+    transparent_out.script_pubkey.assign("v5-transparent-pk",
+                                        "v5-transparent-pk" + 14);
+    transparent_out.note.clear();
+    transparent_out.transparent_amount = transparent_out_amount;
+    result.tx.outputs.push_back(std::move(transparent_out));
+
+    const pqct::PqctTxContext context = pqct::BuildPqctTxContext(result.tx,
+                                                                 result.chain_id);
+    pqct::PqctStarkProofV5 proof_v5;
+    BOOST_REQUIRE(pqct::ProvePqctStarkV5(result.statement, result.witness,
+                                          context, TestSeed(), proof_v5));
+    result.tx.proof = pqct::SerializePqctStarkProofV5(proof_v5);
+    BOOST_REQUIRE(!result.tx.proof.empty());
+
+    const pqct::Hash256 proof_hash = pqct::ComputePqctProofHash(result.tx.proof);
+    BOOST_REQUIRE(pq::SignPqctInputSignature(
+        Span<const unsigned char>{secret_key_0.data(), secret_key_0.size()},
+        context, proof_hash, 0, result.tx.inputs[0].signature));
+    BOOST_REQUIRE(pq::SignPqctInputSignature(
+        Span<const unsigned char>{secret_key_0.data(), secret_key_0.size()},
+        context, proof_hash, 1, result.tx.inputs[1].signature));
+
+    result.spent.resize(2);
+    result.spent[0].outpoint = result.tx.inputs[0].outpoint;
+    result.spent[0].commitment = result.statement.inputs[0];
+    result.spent[0].script_pubkey = input_script;
+    result.spent[1].outpoint = result.tx.inputs[1].outpoint;
+    result.spent[1].commitment = result.statement.inputs[1];
+    result.spent[1].script_pubkey = input_script;
+    return result;
+}
+
 } // namespace
 
 BOOST_AUTO_TEST_SUITE(pqct_tx_validation_tests)
@@ -569,6 +687,205 @@ BOOST_AUTO_TEST_CASE(block_applies_atomically_and_rejects_double_spend)
     pqct::PqctBlock empty;
     BOOST_CHECK(pqct::ValidateAndApplyBlock(empty, valid.chain_id, utxo, &error));
     BOOST_CHECK_EQUAL(utxo.Size(), valid.tx.outputs.size());
+}
+
+// ---------------------------------------------------------------------------
+// v5 specific tests (new in this audit pass)
+// ---------------------------------------------------------------------------
+
+BOOST_AUTO_TEST_CASE(v5_valid_transaction_with_transparent_output_passes)
+{
+    const ValidCase valid = MakeValidCaseV5WithTransparentOutput();
+    std::string error;
+    BOOST_CHECK_EQUAL(valid.tx.version, pqct::PQCT_V5_TX_VERSION);
+    BOOST_CHECK_EQUAL(valid.tx.outputs.size(), 2u);
+    BOOST_CHECK(valid.tx.outputs[1].transparent_amount.has_value());
+
+    pqct::PqctUtxoSet utxo;
+    for (const pqct::PqctSpentOutput& spent : valid.spent) {
+        pqct::PqctCoin coin;
+        coin.commitment = spent.commitment;
+        coin.script_pubkey = spent.script_pubkey;
+        BOOST_REQUIRE(utxo.AddCoin(spent.outpoint, coin));
+    }
+
+    BOOST_CHECK(pqct::ValidatePqctTransaction(valid.tx, valid.chain_id,
+                                               valid.spent, &error,
+                                               /*use_v5=*/true));
+    BOOST_CHECK(error.empty());
+}
+
+BOOST_AUTO_TEST_CASE(v5_transparent_output_tampering_is_rejected)
+{
+    const ValidCase valid = MakeValidCaseV5WithTransparentOutput();
+    std::string error;
+
+    // (a) Tamper the transparent output's commitment. The statement was built
+    //     against the original commitment, so PqctContextMatchesStatement
+    //     should reject before the STARK proof is even considered.
+    {
+        pqct::PqctTransaction tx = valid.tx;
+        auto& commitment_data = tx.outputs[1].commitment.data;
+        commitment_data[0] ^= 0x01;
+        BOOST_CHECK(!pqct::ValidatePqctTransaction(tx, valid.chain_id,
+                                                     valid.spent, &error,
+                                                     /*use_v5=*/true));
+        BOOST_CHECK(!error.empty());
+    }
+
+    // (b) Tamper the transparent output's script_pubkey. This changes the
+    //     context digest, which is bound into each input's ML-DSA signature.
+    {
+        pqct::PqctTransaction tx = valid.tx;
+        tx.outputs[1].script_pubkey[0] ^= 0x01;
+        BOOST_CHECK(!pqct::ValidatePqctTransaction(tx, valid.chain_id,
+                                                     valid.spent, &error,
+                                                     /*use_v5=*/true));
+        BOOST_CHECK(!error.empty());
+    }
+
+    // (c) Tamper transparent_amount *and* recompute the matching commitment.
+    //     The context digest does NOT include transparent_amount directly;
+    //     it only includes the commitment. So changing transparent_amount
+    //     alone (with commitment still matching the old amount) passes the
+    //     PqctTransaction-level check because there is nothing to compare
+    //     against in the pure inner model. The consensus path catches this via
+    //     ConvertPqctTransaction on CTransaction, which rebuilds the commitment
+    //     from nValue and then PqctContextMatchesStatement fails.
+    //
+    //     To keep this test aligned with the pure inner path we show that
+    //     tampering both the transparent_amount *and* its commitment to a new
+    //     consistent (but proof-unrelated) pair causes rejection.
+    {
+        using pqct::CommitAmount;
+        using pqct::Goldilocks;
+        pqct::PqctTransaction tx = valid.tx;
+        const uint64_t new_amount = 999;
+        tx.outputs[1].transparent_amount = new_amount;
+        tx.outputs[1].commitment =
+            CommitAmount(Goldilocks::FromU64(new_amount),
+                         Goldilocks::FromU64(0));
+        BOOST_CHECK(!pqct::ValidatePqctTransaction(tx, valid.chain_id,
+                                                     valid.spent, &error,
+                                                     /*use_v5=*/true));
+        BOOST_CHECK(!error.empty());
+    }
+}
+
+BOOST_AUTO_TEST_CASE(v5_double_proof_tampering_is_rejected)
+{
+    const ValidCase valid = MakeValidCaseV5WithTransparentOutput();
+    std::string error;
+
+    // Deserialize -> tamper one subproof -> re-serialize.
+    auto deserialize = [&](pqct::PqctStarkProofV5& out) {
+        return pqct::DeserializePqctStarkProofV5(valid.tx.proof.data(),
+                                                  valid.tx.proof.size(), out);
+    };
+
+    // (a) Corrupt only proof.first. VerifyPqctStarkV5 will either reject the
+    //     STARK proof locally (faster path) or signature verification fails
+    //     because ComputePqctProofHash(serialized_bad) != proof_hash_used_to_sign.
+    {
+        pqct::PqctStarkProofV5 proof_v5;
+        BOOST_REQUIRE(deserialize(proof_v5));
+        if (!proof_v5.first.data.empty()) {
+            proof_v5.first.data[0] ^= 0x01;
+        } else {
+            proof_v5.first.transcript[0] ^= 0x01;
+        }
+        pqct::PqctTransaction tx = valid.tx;
+        tx.proof = pqct::SerializePqctStarkProofV5(proof_v5);
+        BOOST_CHECK(!pqct::ValidatePqctTransaction(tx, valid.chain_id,
+                                                     valid.spent, &error,
+                                                     /*use_v5=*/true));
+        BOOST_CHECK(!error.empty());
+    }
+
+    // (b) Corrupt only proof.second. Same rejection paths.
+    {
+        pqct::PqctStarkProofV5 proof_v5;
+        BOOST_REQUIRE(deserialize(proof_v5));
+        if (!proof_v5.second.data.empty()) {
+            proof_v5.second.data[0] ^= 0x01;
+        } else {
+            proof_v5.second.transcript[0] ^= 0x01;
+        }
+        pqct::PqctTransaction tx = valid.tx;
+        tx.proof = pqct::SerializePqctStarkProofV5(proof_v5);
+        BOOST_CHECK(!pqct::ValidatePqctTransaction(tx, valid.chain_id,
+                                                     valid.spent, &error,
+                                                     /*use_v5=*/true));
+        BOOST_CHECK(!error.empty());
+    }
+
+    // (c) Swap the two subproofs. The domain separators differ (A vs B) so
+    //     VerifyPqctStarkWithDomains will reject on the wrong domain for each.
+    {
+        pqct::PqctStarkProofV5 proof_v5;
+        BOOST_REQUIRE(deserialize(proof_v5));
+        std::swap(proof_v5.first, proof_v5.second);
+        pqct::PqctTransaction tx = valid.tx;
+        tx.proof = pqct::SerializePqctStarkProofV5(proof_v5);
+        BOOST_CHECK(!pqct::ValidatePqctTransaction(tx, valid.chain_id,
+                                                     valid.spent, &error,
+                                                     /*use_v5=*/true));
+        BOOST_CHECK(!error.empty());
+    }
+}
+
+BOOST_AUTO_TEST_CASE(v5_consensus_rejects_transparent_nvalue_tampering)
+{
+    const ValidCase valid = MakeValidCaseV5WithTransparentOutput();
+    std::string error;
+
+    CMutableTransaction mutable_tx;
+    BOOST_REQUIRE(pqct::ConvertPqctTransaction(valid.tx, mutable_tx, &error));
+    mutable_tx.nVersion = 5;
+    const CTransaction tx(mutable_tx);
+
+    TxValidationState tx_state;
+    BOOST_CHECK(CheckTransaction(tx, tx_state));
+
+    PqctCoinsView base;
+    for (size_t i = 0; i < valid.spent.size(); ++i) {
+        base.Add(tx.vin[i].prevout, MakePqctCoin(valid.spent[i]));
+    }
+    CCoinsViewCache view{&base};
+
+    const uint256 chain_id{Span<const unsigned char>{
+        valid.chain_id.data(), valid.chain_id.size()}};
+    auto check_inputs = [&](const CTransaction& candidate,
+                            TxValidationState& state,
+                            int height,
+                            CAmount& fee) {
+        return Consensus::CheckTxInputs(candidate, state, view, height, fee,
+            /*nCTActivationHeight=*/0,
+            /*nECDSASunsetHeight=*/std::numeric_limits<int>::max(),
+            /*nECDSAPQActivationHeight=*/std::numeric_limits<int>::max(),
+            /*nPQActivationHeight=*/0,
+            /*nPQCTActivationHeight=*/std::numeric_limits<int>::max(),
+            /*nPQCTV5ActivationHeight=*/100,
+            /*nLegacyActivationHeight=*/std::numeric_limits<int>::max(),
+            chain_id);
+    };
+
+    CAmount fee = 0;
+    TxValidationState pass_state;
+    BOOST_REQUIRE(check_inputs(tx, pass_state, 100, fee));
+
+    // Tamper nValue of the transparent vout. ConvertPqctTransaction rebuilds
+    // the commitment from nValue, producing CommitAmount(new_amount, 0), which
+    // no longer matches the proof statement's CommitAmount(old_amount, 0).
+    CMutableTransaction bad_tx = mutable_tx;
+    const CAmount tampered = bad_tx.vout[1].nValue.GetAmount() + 50;
+    bad_tx.vout[1].nValue.SetToAmount(tampered);
+    const CTransaction bad_ctx(bad_tx);
+
+    CAmount bad_fee = 0;
+    TxValidationState bad_state;
+    BOOST_CHECK(!check_inputs(bad_ctx, bad_state, 100, bad_fee));
+    BOOST_CHECK(!bad_state.GetRejectReason().empty());
 }
 
 BOOST_AUTO_TEST_SUITE_END()
