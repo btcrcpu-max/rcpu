@@ -1,8 +1,8 @@
 # PQ CT v5 Scheme A design
 
 Status: **implementation complete for testnet rehearsal; testnet height 40000,
-mainnet unscheduled**. This design supersedes the earlier proof-format-only v5
-candidate.
+mainnet unscheduled; shipped in v2.1.0**. This design supersedes the earlier
+proof-format-only v5 candidate.
 
 ## Scope
 
