@@ -3,7 +3,11 @@
 ## Mainnet PQ CT v5 activation at 60000
 
 v2.2.0 schedules the PQ CT v5 Scheme A transaction format on mainnet at height
-**60000** (selected 2026-12-19). The testnet v5 rehearsal height remains
+**60000** (selected 2026-12-19). The public schedule is **planned no earlier
+than 60000**; a go/no-go review will be performed at height 60000 - 2016. If
+the testnet rehearsal requires a wire-format change or the go/no-go review
+fails, the mainnet height will be re-scheduled in a later release and all
+operators must upgrade again. The testnet v5 rehearsal height remains
 **40000**; regtest remains **600**.
 
 - Mainnet `nPQCTV5ActivationHeight = 60000`.
@@ -21,13 +25,18 @@ v2.2.0 schedules the PQ CT v5 Scheme A transaction format on mainnet at height
   **AI-assisted internal audit** route.
 - The internal soundness/ZK review is recorded in
   [pqct-v5-soundness-analysis.md](pqct-v5-soundness-analysis.md) and
-  [pqct-v5-internal-review.md](pqct-v5-internal-review.md).
-- This is not a human cryptography review and not a formally proved system.
-  The formal FRI low-degree/Johnson proof, standard-model Fiat-Shamir proof,
-  formal ZK simulator and quantum-security analysis remain formally open; the
-  project owner accepted those residual risks when scheduling mainnet v5.
-- No independent external audit was performed and none is required by this
-  release's review decision.
+  [pqct-v5-internal-review.md](pqct-v5-internal-review.md). It is a
+  constructive parallel-repetition argument plus an internal adversarial review;
+  the underlying v5 target is approximately 128-bit **classical**, not 128-bit
+  quantum security.
+- This is not a human cryptography review, not an independent third-party
+  review and not a formally proved system. The formal FRI low-degree/Johnson
+  proof, standard-model Fiat-Shamir proof, formal ZK simulator and
+  quantum-security analysis remain formally open; the project owner accepted
+  those residual risks when scheduling mainnet v5.
+- Treat v5 as an experimental privacy feature under observation; no independent
+  external audit was performed and none is required by this release's review
+  decision.
 
 ## Included v5 changes
 
