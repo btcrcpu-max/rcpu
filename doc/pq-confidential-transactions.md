@@ -42,9 +42,8 @@ independent `PQCTSTK4` instances with separate masks, transcripts and FRI
 domains. v5 uses transaction version 5, carries the proof in the first input's
 witness, preserves the address/commitment format, and adds a transparent
 withdraw/exit path. The v4 transaction family remains historical after
-activation. `nPQCTV5ActivationHeight` is `INT_MAX` on mainnet, `40000` on
-testnet and `600` on regtest. Mainnet activation remains unscheduled. See
-[pqct-v5-scheme-a-design.md](pqct-v5-scheme-a-design.md).
+activation. `nPQCTV5ActivationHeight` is `60000` on mainnet, `40000` on testnet
+and `600` on regtest. See [pqct-v5-scheme-a-design.md](pqct-v5-scheme-a-design.md).
 
 ## 1. Why this exists
 

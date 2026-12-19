@@ -3,6 +3,8 @@
 RCPU Core release notes live in [doc/release-notes/](release-notes/) and
 `doc/release-notes-v*.md` for recent top-level release notes:
 
+- [v2.2.0](release-notes-v2.2.0.md) — Mainnet PQ CT v5 activation scheduled at height 60000; testnet v5 remains at 40000; AI-assisted internal audit route accepted; v4 remains disabled on mainnet.
+- [v2.1.0](release-notes-v2.1.0.md) — First release with PQ CT v5 Scheme A; testnet v5 rehearsal at height 40000; mainnet v5 was unscheduled in that release.
 - [v2.0.11](release-notes-v2.0.11.md) — Mainnet PQ CT v4 activation disabled (`nPQCTActivationHeight = INT_MAX`); transparent ML-DSA-65 activation and legacy CT sunset remain at block 40000; v4 remains on testnet/regtest; v5 is future, unscheduled work.
 - [v2.0.10](release-notes-v2.0.10.md) — N-12 receive/send sunset protection: `getnewaddress` defaults to PQ after activation and rejects ECDSA types at sunset, transaction creation rejects ECDSA-only outputs, `getrawchangeaddress`/transaction defaults aligned, N-14 parameter split, N-15 release-note correction, and N-16/N-17 audit response; no consensus-parameter change.
 - [v2.0.9](release-notes-v2.0.9.md) — Test-only release: includes the `getblockchaininfo` expected-key update for the new `pqct_proof_format` field, so main and the release tag have green CI; runtime code is unchanged from v2.0.8.

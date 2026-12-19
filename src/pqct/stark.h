@@ -53,9 +53,10 @@ struct PqctStarkProof {
  * The two proofs use independent mask seeds, transcripts and FRI domains.
  * A malicious prover must pass both independent 64-bit challenge sets, so the
  * intended soundness target is the product of the two v4 bounds (approximately
- * 128-bit). This is a parallel-repetition construction and still requires a
- * formal soundness/ZK review before mainnet consensus activation; the testnet
- * rehearsal is not a substitute for that review.
+ * 128-bit). This is a parallel-repetition construction. The current review is
+ * an AI-assisted internal soundness/ZK review, not a formal proof; the testnet
+ * rehearsal is not a substitute for the internal review or for a later formal
+ * proof. Mainnet v5 at 60000 is a project-owner risk-accepted schedule.
  */
 struct PqctStarkProofV5 {
     PqctStarkProof first;

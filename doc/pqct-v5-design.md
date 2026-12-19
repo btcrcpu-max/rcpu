@@ -4,7 +4,7 @@ Status: **historical proof-format design; superseded by Scheme A**. The current
 v5 implementation is described in
 [pqct-v5-scheme-a-design.md](pqct-v5-scheme-a-design.md): transaction version 5,
 witness-carried proof and transparent withdraw/exit. Testnet is scheduled at
-40000; mainnet remains unscheduled. This document records the earlier v5
+40000 and mainnet v5 at 60000. This document records the earlier v5
 proof-format work started after v2.0.11. The current review route remains
 **AI-assisted internal review** plus project risk acceptance; no human
 cryptography reviewer has independently reviewed it, and an independent external
@@ -56,16 +56,16 @@ budget and block-weight behavior have only been checked against v4.
 
 ## Activation semantics
 
-- `nPQCTV5ActivationHeight` is `INT_MAX` on mainnet, `40000` on testnet and
+- `nPQCTV5ActivationHeight` is `60000` on mainnet, `40000` on testnet and
   `600` on regtest.
 - Regtest sets it to `600` for a local rehearsal: v4 is active at 500, and v5
   becomes mandatory at 600.
 - Below the height, PQ CT proof format `PQCTSTK4` is required.
 - At and above the height, `PQCTSTK5` is required; v4 proofs are rejected.
 - `nPQCTActivationHeight` still gates the PQ CT transaction family.
-- Mainnet keeps `nPQCTActivationHeight = INT_MAX`; testnet v5 at 40000 is a
-  rehearsal, not a mainnet schedule.
-- Testnet retains its existing v4 history; v5 is not scheduled there.
+- Mainnet keeps `nPQCTActivationHeight = INT_MAX`; mainnet v5 is scheduled at
+  60000, while testnet v5 is scheduled at 40000.
+- Testnet retains its existing v4 history; v5 is scheduled there at 40000.
 
 ## Validation and wallet surface
 
@@ -113,7 +113,7 @@ The first internal reduction sketch is in
 [pqct-v5-soundness-analysis.md](pqct-v5-soundness-analysis.md); the first
 single-host cost measurement is in [pqct-v5-cost.md](pqct-v5-cost.md). Neither
 is a formal proof or a third-party audit; they are inputs to the internal
-review gate. Testnet rehearsal is at height 40000, regtest at 600, and mainnet
-remains unscheduled. See [pqct-v5-roadmap.md](pqct-v5-roadmap.md),
+review gate. Testnet rehearsal is at height 40000, mainnet v5 at 60000, and
+regtest at 600. See [pqct-v5-roadmap.md](pqct-v5-roadmap.md),
 [pqct-v5-internal-review.md](pqct-v5-internal-review.md) and
 [announcement-v5-template.md](announcement-v5-template.md).
