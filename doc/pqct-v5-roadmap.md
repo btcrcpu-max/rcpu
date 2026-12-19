@@ -1,9 +1,9 @@
 # PQ CT v5 roadmap
 
 Status: **testnet rehearsal scheduled at 40000; mainnet v5 scheduled at 60000;
-shipped in v2.1.0 and scheduled for the next release**. Regtest rehearsal is at
-height 600. This roadmap records the current internal-audit route and the
-remaining work.
+shipped in v2.1.0 (testnet) and v2.2.0 (mainnet schedule); red-team hardening in
+v2.2.1**. Regtest rehearsal is at height 600. This roadmap records the current
+internal-audit route and the remaining work.
 
 ## Current review route
 
@@ -41,7 +41,7 @@ remaining work.
    2026-12-19 while the testnet tip was 37124 (5-minute blocks, about ten days);
    requires a release and testnet node/wallet coordination.
 6. **Mainnet activation** — mainnet height **60000** selected on 2026-12-19;
-   requires the next release and upgraded node/miner/wallet coordination
+   requires v2.2.0/v2.2.1 rollout and upgraded node/miner/wallet coordination
    before that height.
 
 ## Future improvement item

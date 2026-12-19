@@ -1,8 +1,8 @@
 # PQ CT v5 Scheme A design
 
 Status: **implementation complete; testnet height 40000, mainnet height 60000;
-shipped in v2.1.0 and scheduled for the next release**. This design supersedes
-the earlier proof-format-only v5 candidate.
+shipped in v2.1.0 and v2.2.0; red-team hardening in v2.2.1**. This design
+supersedes the earlier proof-format-only v5 candidate.
 
 ## Scope
 

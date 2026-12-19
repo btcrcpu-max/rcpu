@@ -30,7 +30,8 @@ bool CheckPqctTransactionShape(const CTransaction& tx, TxValidationState& state)
             "bad-txns-pqct-shape", "PQ CT transaction has invalid input/output counts");
     }
     if (tx.nPqctFee < 0 ||
-        static_cast<uint64_t>(tx.nPqctFee) >= pqct::PQCT_MAX_FEE) {
+        static_cast<uint64_t>(tx.nPqctFee) >= pqct::PQCT_MAX_FEE ||
+        tx.nPqctFee > MAX_MONEY) {
         return state.Invalid(TxValidationResult::TX_CONSENSUS,
             "bad-txns-pqct-fee", "PQ CT fee is out of range");
     }
@@ -99,7 +100,8 @@ bool CheckPqctV5TransactionShape(const CTransaction& tx, TxValidationState& stat
             "bad-txns-pqct-shape", "PQ CT transaction has invalid input/output counts");
     }
     if (tx.nPqctFee < 0 ||
-        static_cast<uint64_t>(tx.nPqctFee) >= pqct::PQCT_MAX_FEE) {
+        static_cast<uint64_t>(tx.nPqctFee) >= pqct::PQCT_MAX_FEE ||
+        tx.nPqctFee > MAX_MONEY) {
         return state.Invalid(TxValidationResult::TX_CONSENSUS,
             "bad-txns-pqct-fee", "PQ CT fee is out of range");
     }
