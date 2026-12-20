@@ -1158,7 +1158,9 @@ static util::Result<CreatedTransactionResult> CreateTransactionInternal(
     const bool has_conf_recipient = std::any_of(vecSend.begin(), vecSend.end(),
         [](const CRecipient& r) { return std::get_if<ConfidentialKeyHash>(&r.dest) != nullptr; });
     const auto& consensus = Params().GetConsensus();
-    const int spend_height = wallet.GetLastBlockHeightOrZero() + 1;
+    const std::optional<int> chain_height = wallet.chain().getHeight();
+    const int spend_height = std::max(wallet.GetLastBlockHeightOrZero(),
+                                      chain_height.value_or(0)) + 1;
     const bool ct_sunset = spend_height >= consensus.nCTSunsetHeight;
     const bool ct_sunset_blocked = ct_sunset ||
         (!coin_control.m_force_ct_sunset &&

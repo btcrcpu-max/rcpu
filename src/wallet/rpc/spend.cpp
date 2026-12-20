@@ -1999,30 +1999,40 @@ RPCHelpMan sweepct()
             }
             const CTxDestination dest = DecodeDestination(addr);
             if (!IsValidDestination(dest)) throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, "Invalid address");
-            const CAmount total = GetConfidentialBalance(*pwallet);
-            if (total <= 0) throw JSONRPCError(RPC_WALLET_INSUFFICIENT_FUNDS, "No confidential balance");
+            const int64_t fee_rate = request.params[1].getInt<int64_t>();
+            if (fee_rate <= 0 || fee_rate > std::numeric_limits<CAmount>::max() / 1000) {
+                throw JSONRPCError(RPC_INVALID_PARAMETER, "fee_rate is out of range");
+            }
 
             wallet::CCoinControl coin_control;
             coin_control.m_allow_other_inputs = false;
             coin_control.m_include_unsafe_inputs = false;
-            coin_control.m_feerate = CFeeRate(static_cast<CAmount>(request.params[1].getInt<int64_t>() * 1000));
+            coin_control.m_feerate = CFeeRate(static_cast<CAmount>(fee_rate * 1000));
             coin_control.m_signal_bip125_rbf = false;
             coin_control.m_change_type = OutputType::BECH32;
 
+            CAmount total{0};
             int selected{0};
             for (const auto& [coins_dest, coins] : ListCoins(*pwallet)) {
                 for (const auto& coin : coins) {
-                    if (coin.depth < 1 || coin.txout.nValue.IsExplicit()) continue;
+                    if (coin.depth < 1 || !coin.txout.nValue.IsCommitment()) continue;
                     if (pwallet->IsLockedCoin(coin.outpoint)) continue;
+                    const CTOutputInfo info = GetCTOutputInfo(*pwallet, coin.txout);
+                    if (!info.amount) continue;
                     coin_control.Select(coin.outpoint);
+                    total += *info.amount;
                     ++selected;
                 }
             }
-            if (selected == 0) throw JSONRPCError(RPC_WALLET_INSUFFICIENT_FUNDS, "No confirmed spendable confidential outputs");
+            if (selected == 0 || total <= 0) {
+                throw JSONRPCError(RPC_WALLET_INSUFFICIENT_FUNDS, "No confirmed spendable confidential outputs");
+            }
 
             const bool dry_run = request.params.size() > 2 && request.params[2].get_bool();
             const bool force = request.params.size() > 3 && request.params[3].get_bool();
-            const int spend_height = pwallet->GetLastBlockHeightOrZero() + 1;
+            const std::optional<int> chain_height = pwallet->chain().getHeight();
+            const int spend_height = std::max(pwallet->GetLastBlockHeightOrZero(),
+                                              chain_height.value_or(0)) + 1;
             const auto& consensus = Params().GetConsensus();
             const int blocks_remaining = consensus.nCTSunsetHeight == std::numeric_limits<int>::max()
                 ? -1
@@ -2041,6 +2051,17 @@ RPCHelpMan sweepct()
             CAmount fee{0};
             auto created = CreateTransaction(*pwallet, recipients, std::nullopt, coin_control, /*sign=*/true);
             if (!created) throw JSONRPCError(RPC_WALLET_ERROR, util::ErrorString(created).original);
+            // M-3: a v3 CT migration may need a zero-value confidential
+            // balancing output, but must never silently leave positive value
+            // behind after the user asked to sweep everything.
+            for (const CTxOut& out : created->tx->vout) {
+                if (!out.nValue.IsCommitment()) continue;
+                const CTOutputInfo info = GetCTOutputInfo(*pwallet, out);
+                if (!info.amount || *info.amount > 0) {
+                    throw JSONRPCError(RPC_WALLET_ERROR,
+                        "sweepct would leave a positive confidential change output; refusing to broadcast");
+                }
+            }
             fee = created->fee;
             if (!dry_run) {
                 if (auto err = pwallet->CommitTransaction(created->tx, {}, {}); err) {
