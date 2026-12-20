@@ -18,6 +18,10 @@ AI-assisted read-only audit report, not an independent audit.
 - **M-5** is fixed by using the connected chain tip for wallet sunset gates.
 - The v2.2.2 functional regression test covers locked and unconfirmed CT
   outputs during `sweepct`.
+- **R-1/R-2** (from the updated audit): v2.2.3 refuses to sweep when any
+  confirmed, unlocked legacy-CT output cannot be spent or unblinded, instead of
+  silently skipping it; the functional test now asserts the exact transparent
+  amount received.
 
 ## Corrected / qualified
 
@@ -36,6 +40,6 @@ AI-assisted read-only audit report, not an independent audit.
 
 ## Scope
 
-v2.2.2 is a wallet patch. It changes no consensus rule, v5 wire format or
-activation height. Mainnet CT sunset remains 40000 and the wallet migration
+v2.2.2/v2.2.3 are wallet patches. They change no consensus rule, v5 wire format
+or activation height. Mainnet CT sunset remains 40000 and the wallet migration
 cutoff remains 38560.

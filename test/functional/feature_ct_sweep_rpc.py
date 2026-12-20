@@ -61,6 +61,9 @@ class CTSweepRPCTest(BitcoinTestFramework):
         assert_equal(len(after_ct), 2)
         assert_equal(sum(Decimal(str(u["amount"])) for u in after_ct), Decimal("1.5"))
 
+        pre_transparent = sum(
+            Decimal(str(u["amount"])) for u in receiver.listunspent()
+            if u.get("ct_status") in (None, "explicit"))
         result = receiver.sweepct(transparent, 5, False)
         assert_equal(result["broadcast"], True)
         self.generatetoaddress(node, 1, source.getnewaddress("", "bech32"))
@@ -70,7 +73,11 @@ class CTSweepRPCTest(BitcoinTestFramework):
         transparent_after = [u for u in receiver.listunspent()
                              if u.get("ct_status") in (None, "explicit") and u.get("amount") == Decimal("0.1")]
         assert_equal(len(transparent_after), 1)
-        assert receiver.getbalances()["mine"]["trusted"] > Decimal("0")
+        post_transparent = sum(
+            Decimal(str(u["amount"])) for u in receiver.listunspent()
+            if u.get("ct_status") in (None, "explicit"))
+        assert_equal(post_transparent,
+                     pre_transparent + Decimal("1.5") - Decimal(str(result["fee"])))
 
         source.sendtoaddress(receiver.getnewaddress("", "confidential"), Decimal("0.2"))
         self.generatetoaddress(node, 1, source.getnewaddress("", "bech32"))

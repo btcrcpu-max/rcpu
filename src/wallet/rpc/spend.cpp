@@ -2013,16 +2013,28 @@ RPCHelpMan sweepct()
 
             CAmount total{0};
             int selected{0};
+            size_t unreadable{0};
             for (const auto& [coins_dest, coins] : ListCoins(*pwallet)) {
                 for (const auto& coin : coins) {
                     if (coin.depth < 1 || !coin.txout.nValue.IsCommitment()) continue;
                     if (pwallet->IsLockedCoin(coin.outpoint)) continue;
+                    if (!coin.spendable) {
+                        ++unreadable;
+                        continue;
+                    }
                     const CTOutputInfo info = GetCTOutputInfo(*pwallet, coin.txout);
-                    if (!info.amount) continue;
+                    if (!info.amount) {
+                        ++unreadable;
+                        continue;
+                    }
                     coin_control.Select(coin.outpoint);
                     total += *info.amount;
                     ++selected;
                 }
+            }
+            if (unreadable > 0) {
+                throw JSONRPCError(RPC_WALLET_ERROR,
+                    strprintf("%u confirmed confidential output(s) cannot be spent or unblinded; refusing sweep", unreadable));
             }
             if (selected == 0 || total <= 0) {
                 throw JSONRPCError(RPC_WALLET_INSUFFICIENT_FUNDS, "No confirmed spendable confidential outputs");
