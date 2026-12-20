@@ -1972,20 +1972,29 @@ RPCHelpMan sweepct()
 {
     return RPCHelpMan{"sweepct",
         "Move all confirmed confidential outputs to one transparent address.\n"
-        "This is a sunset helper: the transaction cannot use RBF.",
+        "This is a sunset helper: the transaction cannot use RBF, but it includes a small transparent CPFP anchor owned by this wallet.",
         {
             {"address", RPCArg::Type::STR, RPCArg::Optional::NO, "Transparent rcpu1... destination address"},
             {"fee_rate", RPCArg::Type::NUM, RPCArg::Default{5}, "Fee rate in sat/vB"},
             {"dry_run", RPCArg::Type::BOOL, RPCArg::Default{false}, "Build and sign but do not broadcast"},
             {"force", RPCArg::Type::BOOL, RPCArg::Default{false}, "Allow migration after the 5-day stop height but before the consensus sunset (emergency override)"},
+            {"skip_unreadable", RPCArg::Type::BOOL, RPCArg::Default{true}, "Skip confirmed outputs that cannot be spent or unblinded and report them; false refuses the sweep"},
         },
         RPCResult{RPCResult::Type::OBJ, "", "",
             {
                 {RPCResult::Type::STR_HEX, "txid", "transaction id"},
                 {RPCResult::Type::STR_HEX, "hex", "raw transaction"},
                 {RPCResult::Type::STR_AMOUNT, "fee", "fee paid"},
+                {RPCResult::Type::STR_AMOUNT, "anchor", "transparent CPFP anchor paid back to this wallet"},
                 {RPCResult::Type::BOOL, "broadcast", "whether broadcast"},
                 {RPCResult::Type::NUM, "blocks_remaining", "Blocks until the consensus CT sunset, or -1 when no sunset is configured"},
+                {RPCResult::Type::NUM, "skipped_unconfirmed", "confirmed-outputs-only sweep skipped this many unconfirmed confidential outputs"},
+                {RPCResult::Type::NUM, "skipped_locked", "this many locked confidential outputs were skipped"},
+                {RPCResult::Type::NUM, "skipped_unreadable", "this many confirmed outputs could not be spent or unblinded"},
+                {RPCResult::Type::ARR, "skipped_unreadable_outpoints", "outpoints (txid:vout) that were skipped as unreadable",
+                {
+                    {RPCResult::Type::STR, "", "outpoint"},
+                }},
             }},
         RPCExamples{HelpExampleCli("sweepct", "\"rcpu1...\" 5 false")},
         [&](const RPCHelpMan& self, const JSONRPCRequest& request) -> UniValue {
@@ -2011,20 +2020,43 @@ RPCHelpMan sweepct()
             coin_control.m_signal_bip125_rbf = false;
             coin_control.m_change_type = OutputType::BECH32;
 
+            const bool skip_unreadable = request.params.size() <= 4 || request.params[4].get_bool();
+            const size_t skipped_unconfirmed = [&]() {
+                size_t count{0};
+                for (const auto& entry : pwallet->mapWallet) {
+                    const CWalletTx& wtx = entry.second;
+                    if (pwallet->GetTxDepthInMainChain(wtx) != 0) continue;
+                    for (unsigned int i = 0; i < wtx.tx->vout.size(); ++i) {
+                        const CTxOut& out = wtx.tx->vout[i];
+                        if (!out.nValue.IsCommitment() || !pwallet->IsMine(out)) continue;
+                        if (pwallet->IsSpent(COutPoint(wtx.GetHash(), i))) continue;
+                        ++count;
+                    }
+                }
+                return count;
+            }();
             CAmount total{0};
             int selected{0};
+            size_t skipped_locked{0};
             size_t unreadable{0};
+            std::vector<std::string> unreadable_outpoints;
             for (const auto& [coins_dest, coins] : ListCoins(*pwallet)) {
                 for (const auto& coin : coins) {
-                    if (coin.depth < 1 || !coin.txout.nValue.IsCommitment()) continue;
-                    if (pwallet->IsLockedCoin(coin.outpoint)) continue;
+                    if (!coin.txout.nValue.IsCommitment()) continue;
+                    if (coin.depth < 1) continue;
+                    if (pwallet->IsLockedCoin(coin.outpoint)) {
+                        ++skipped_locked;
+                        continue;
+                    }
                     if (!coin.spendable) {
                         ++unreadable;
+                        unreadable_outpoints.emplace_back(strprintf("%s:%u", coin.outpoint.hash.ToString(), coin.outpoint.n));
                         continue;
                     }
                     const CTOutputInfo info = GetCTOutputInfo(*pwallet, coin.txout);
                     if (!info.amount) {
                         ++unreadable;
+                        unreadable_outpoints.emplace_back(strprintf("%s:%u", coin.outpoint.hash.ToString(), coin.outpoint.n));
                         continue;
                     }
                     coin_control.Select(coin.outpoint);
@@ -2032,7 +2064,7 @@ RPCHelpMan sweepct()
                     ++selected;
                 }
             }
-            if (unreadable > 0) {
+            if (!skip_unreadable && unreadable > 0) {
                 throw JSONRPCError(RPC_WALLET_ERROR,
                     strprintf("%u confirmed confidential output(s) cannot be spent or unblinded; refusing sweep", unreadable));
             }
@@ -2058,7 +2090,21 @@ RPCHelpMan sweepct()
             }
             coin_control.m_force_ct_sunset = force;
 
-            std::vector<wallet::CRecipient> recipients{{dest, total, true}};
+            // P0-2: RBF is disabled on mainnet. Leave a small transparent
+            // output owned by this wallet so a stuck sweep can be CPFP-bumped.
+            const CAmount anchor_amount{1000};
+            if (total <= anchor_amount) {
+                throw JSONRPCError(RPC_WALLET_INSUFFICIENT_FUNDS,
+                    "Confidential balance is too small to leave a CPFP anchor");
+            }
+            auto anchor_dest = pwallet->GetNewDestination(OutputType::BECH32, "sweepct-cpfp-anchor");
+            if (!anchor_dest) {
+                throw JSONRPCError(RPC_WALLET_KEYPOOL_RAN_OUT, util::ErrorString(anchor_dest).original);
+            }
+
+            std::vector<wallet::CRecipient> recipients{
+                {dest, total - anchor_amount, true},
+                {*anchor_dest, anchor_amount, false}};
             int change_pos{-1};
             CAmount fee{0};
             auto created = CreateTransaction(*pwallet, recipients, std::nullopt, coin_control, /*sign=*/true);
@@ -2084,8 +2130,17 @@ RPCHelpMan sweepct()
             result.pushKV("txid", created->tx->GetHash().GetHex());
             result.pushKV("hex", EncodeHexTx(*created->tx));
             result.pushKV("fee", ValueFromAmount(fee));
+            result.pushKV("anchor", ValueFromAmount(anchor_amount));
             result.pushKV("broadcast", !dry_run);
             result.pushKV("blocks_remaining", blocks_remaining);
+            result.pushKV("skipped_unconfirmed", static_cast<uint64_t>(skipped_unconfirmed));
+            result.pushKV("skipped_locked", static_cast<uint64_t>(skipped_locked));
+            result.pushKV("skipped_unreadable", static_cast<uint64_t>(unreadable));
+            UniValue skipped_outpoints{UniValue::VARR};
+            for (const std::string& outpoint : unreadable_outpoints) {
+                skipped_outpoints.push_back(outpoint);
+            }
+            result.pushKV("skipped_unreadable_outpoints", skipped_outpoints);
             return result;
         }};
 }

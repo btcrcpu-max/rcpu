@@ -318,6 +318,15 @@ bool Consensus::CheckTxInputs(const CTransaction& tx, TxValidationState& state, 
                 "bad-txns-pqct-invalid",
                 validation_error.empty() ? "PQ CT proof or signature validation failed" : validation_error);
         }
+        if (v5 && nSpendHeight >= nPQActivationHeight) {
+            for (const CTxOut& out : tx.vout) {
+                if (out.nValue.IsExplicit() && IsLegacyHighRiskOutput(out.scriptPubKey)) {
+                    return state.Invalid(TxValidationResult::TX_CONSENSUS,
+                        "bad-pq-legacy-output",
+                        "legacy P2PK/P2TR output created by a v5 transaction after PQ activation");
+                }
+            }
+        }
         txfee = tx.nPqctFee;
         return true;
     }

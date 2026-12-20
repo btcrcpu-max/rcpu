@@ -3,6 +3,7 @@
 RCPU Core release notes live in [doc/release-notes/](release-notes/) and
 `doc/release-notes-v*.md` for recent top-level release notes:
 
+- [v2.2.4](release-notes-v2.2.4.md) — CT migration hardening: skip/report unreadable outputs instead of blocking, CPFP anchor, skipped-output counters, v5 opaque-output consistency; no activation-height change.
 - [v2.2.3](release-notes-v2.2.3.md) — CT `sweepct` follow-up: refuse confirmed unspendable/unblindable CT outputs, exact received-amount regression assertion; consensus and activation heights unchanged.
 - [v2.2.2](release-notes-v2.2.2.md) — CT migration wallet patch: `sweepct` uses selected confirmed inputs, rejects residual positive confidential change, validates fee rate and uses chain-tip sunset height; consensus and activation heights unchanged.
 - [v2.2.1](release-notes-v2.2.1.md) — PQ CT v5 red-team hardening: transparent commitment invariant, fee <= MAX_MONEY shape bound, fast-path v4-after-v5 rejection, and additional tamper/capacity tests; activation heights unchanged.

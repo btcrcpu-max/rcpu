@@ -314,9 +314,9 @@ consensus.fPowRandomX = true;
         // activation 2026-11-15). Recompute on release day if tip moves:
         // H = final_tip + 2016.
         consensus.nCTStrictRulesHeight = 27326;
-        // PQ schedule: H=40000 (tip at schedule time was 33177; ~47 days at
-        // 10-minute blocks). CT freezes at H; ECDSA gets the full two-year
-        // window, 105120 blocks, so ECDSA freezes at 145120.
+        // PQ schedule: H=40000 (tip at schedule time was 33177; about 24 days
+        // at the current ~5-minute block cadence). CT freezes at H; ECDSA gets
+        // the full two-year window, 105120 blocks, so ECDSA freezes at 145120.
         // This is a hard deadline: if the ML-DSA audit or wallet work is not
         // ready, move H forward before the chain reaches it.
         consensus.nPQActivationHeight = 40000;

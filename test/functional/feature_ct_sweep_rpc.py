@@ -49,6 +49,8 @@ class CTSweepRPCTest(BitcoinTestFramework):
         receiver.lockunspent(False, [locked_ct])
         dry_locked = receiver.sweepct(transparent, 5, True)
         assert_equal(dry_locked["broadcast"], False)
+        assert_equal(dry_locked["skipped_locked"], 1)
+        assert_equal(dry_locked["anchor"], Decimal("0.00001"))
         receiver.lockunspent(True, [locked_ct])
 
         before = receiver.getbalances()
@@ -66,7 +68,12 @@ class CTSweepRPCTest(BitcoinTestFramework):
             if u.get("ct_status") in (None, "explicit"))
         result = receiver.sweepct(transparent, 5, False)
         assert_equal(result["broadcast"], True)
+        assert_equal(result["anchor"], Decimal("0.00001"))
         self.generatetoaddress(node, 1, source.getnewaddress("", "bech32"))
+        anchors = [u for u in receiver.listunspent()
+                   if u.get("ct_status") in (None, "explicit")
+                   and u.get("amount") == Decimal("0.00001")]
+        assert_equal(len(anchors), 1)
 
         remaining_ct = [u for u in receiver.listunspent() if u.get("ct_status") not in (None, "explicit")]
         assert_equal(len(remaining_ct), 0)
@@ -85,8 +92,10 @@ class CTSweepRPCTest(BitcoinTestFramework):
         # H-2 regression: an unconfirmed confidential output must not inflate the
         # sweep amount beyond the confirmed inputs actually selected.
         source.sendtoaddress(receiver.getnewaddress("", "confidential"), Decimal("0.25"))
+        node.syncwithvalidationinterfacequeue()
         dry_unconfirmed = receiver.sweepct(transparent, 5, True)
         assert_equal(dry_unconfirmed["broadcast"], False)
+        assert_equal(dry_unconfirmed["skipped_unconfirmed"], 1)
         self.generatetoaddress(node, 1, source.getnewaddress("", "bech32"))
 
         force_dest = receiver.getnewaddress("", "bech32")

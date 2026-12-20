@@ -219,7 +219,8 @@ ValidCase MakeValidCase()
 /// output. The transparent output's commitment is CommitAmount(amount, 0) and
 /// its transparent_amount field holds the explicit amount. Both outputs are
 /// reflected in the statement with their commitments.
-ValidCase MakeValidCaseV5WithTransparentOutput()
+ValidCase MakeValidCaseV5WithTransparentOutput(
+    const std::vector<unsigned char>& transparent_script = {})
 {
     using pqct::CommitAmount;
     using pqct::Goldilocks;
@@ -301,8 +302,12 @@ ValidCase MakeValidCaseV5WithTransparentOutput()
     // transparent_amount field carries the explicit amount, no note).
     pqct::PqctTxOutput transparent_out;
     transparent_out.commitment = result.statement.outputs[1];
-    transparent_out.script_pubkey.assign("v5-transparent-pk",
-                                        "v5-transparent-pk" + 14);
+    if (transparent_script.empty()) {
+        transparent_out.script_pubkey.assign("v5-transparent-pk",
+                                            "v5-transparent-pk" + 14);
+    } else {
+        transparent_out.script_pubkey = transparent_script;
+    }
     transparent_out.note.clear();
     transparent_out.transparent_amount = transparent_out_amount;
     result.tx.outputs.push_back(std::move(transparent_out));
@@ -872,6 +877,36 @@ BOOST_AUTO_TEST_CASE(v5_consensus_rejects_transparent_nvalue_tampering)
     TxValidationState bad_state;
     BOOST_CHECK(!check_inputs(bad_ctx, bad_state, 100, bad_fee));
     BOOST_CHECK_EQUAL(bad_state.GetRejectReason(), "bad-txns-pqct-invalid");
+
+    // v5 transparent outputs must obey the same post-PQ legacy P2PK/P2TR ban.
+    CScript p2tr;
+    p2tr << OP_1 << std::vector<unsigned char>(32, 0);
+    const std::vector<unsigned char> p2tr_bytes(p2tr.begin(), p2tr.end());
+    const ValidCase p2tr_valid = MakeValidCaseV5WithTransparentOutput(p2tr_bytes);
+    CMutableTransaction p2tr_mutable;
+    BOOST_REQUIRE(pqct::ConvertPqctTransaction(p2tr_valid.tx, p2tr_mutable, &error));
+    const CTransaction p2tr_tx(p2tr_mutable);
+    PqctCoinsView p2tr_base;
+    for (size_t i = 0; i < p2tr_valid.spent.size(); ++i) {
+        p2tr_base.Add(p2tr_tx.vin[i].prevout, MakePqctCoin(p2tr_valid.spent[i]));
+    }
+    CCoinsViewCache p2tr_view{&p2tr_base};
+    const uint256 p2tr_chain_id{Span<const unsigned char>{
+        p2tr_valid.chain_id.data(), p2tr_valid.chain_id.size()}};
+    CAmount p2tr_fee = 0;
+    TxValidationState p2tr_state;
+    BOOST_CHECK(!Consensus::CheckTxInputs(
+        p2tr_tx, p2tr_state, p2tr_view, 100, p2tr_fee,
+        /*nCTActivationHeight=*/0,
+        /*nBanPathAHeight=*/std::numeric_limits<int>::max(),
+        /*nCTStrictRulesHeight=*/std::numeric_limits<int>::max(),
+        /*nCTSunsetHeight=*/std::numeric_limits<int>::max(),
+        /*nPQActivationHeight=*/0,
+        /*nECDSASunsetHeight=*/std::numeric_limits<int>::max(),
+        /*nPQCTActivationHeight=*/std::numeric_limits<int>::max(),
+        p2tr_chain_id,
+        /*nPQCTV5ActivationHeight=*/100));
+    BOOST_CHECK_EQUAL(p2tr_state.GetRejectReason(), "bad-pq-legacy-output");
 }
 
 BOOST_AUTO_TEST_SUITE_END()
