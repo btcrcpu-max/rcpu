@@ -39,6 +39,18 @@ class CTSweepRPCTest(BitcoinTestFramework):
                              if u.get("ct_status") in (None, "explicit") and u.get("amount") == Decimal("0.1")]
         assert_equal(len(transparent_utxos), 1)
 
+        # M-4: fee_rate must be positive.
+        assert_raises_rpc_error(-8, "fee_rate is out of range", receiver.sweepct, transparent, 0, True)
+        assert_raises_rpc_error(-8, "fee_rate is out of range", receiver.sweepct, transparent, -1, True)
+
+        # H-2 regression: a locked confidential output must not inflate the sweep
+        # amount beyond the confirmed unlocked inputs actually selected.
+        locked_ct = {"txid": ct_utxos[0]["txid"], "vout": ct_utxos[0]["vout"]}
+        receiver.lockunspent(False, [locked_ct])
+        dry_locked = receiver.sweepct(transparent, 5, True)
+        assert_equal(dry_locked["broadcast"], False)
+        receiver.lockunspent(True, [locked_ct])
+
         before = receiver.getbalances()
         dry = receiver.sweepct(transparent, 5, True)
         assert_equal(dry["broadcast"], False)
@@ -62,10 +74,18 @@ class CTSweepRPCTest(BitcoinTestFramework):
 
         source.sendtoaddress(receiver.getnewaddress("", "confidential"), Decimal("0.2"))
         self.generatetoaddress(node, 1, source.getnewaddress("", "bech32"))
+
+        # H-2 regression: an unconfirmed confidential output must not inflate the
+        # sweep amount beyond the confirmed inputs actually selected.
+        source.sendtoaddress(receiver.getnewaddress("", "confidential"), Decimal("0.25"))
+        dry_unconfirmed = receiver.sweepct(transparent, 5, True)
+        assert_equal(dry_unconfirmed["broadcast"], False)
+        self.generatetoaddress(node, 1, source.getnewaddress("", "bech32"))
+
         force_dest = receiver.getnewaddress("", "bech32")
-        # Split the 383-block advance; a single generatetoaddress call exceeds
-        # the 30-second RPC timeout on CI.
-        for count in (100, 100, 100, 83):
+        # Split the 382-block advance to height 488; a single generatetoaddress
+        # call exceeds the 30-second RPC timeout on CI.
+        for count in (100, 100, 100, 82):
             self.generatetoaddress(node, count, source.getnewaddress("", "bech32"))
         assert_equal(node.getblockcount(), 488)
         assert_raises_rpc_error(-4, "migration window closed", receiver.sweepct, force_dest, 5, False, False)
