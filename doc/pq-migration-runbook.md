@@ -1,9 +1,12 @@
 # RCPU PQ migration runbook (transparent UTXOs)
 
-**PQ is not yet wallet-custodied.** The official wallet can send to a PQ P2WSH
-address, but it cannot spend from one. The encrypted PQ key file produced by
-`rcpu-pq-tool` is the only spending credential. Back it up, test recovery, and
-do not migrate funds you cannot afford to manage with an expert tool.
+**PQ is wallet-custodied in current releases.** The official wallet can create
+PQ receive/change keys, send to PQ P2WSH addresses, and spend PQ outputs through
+the normal wallet path (`getpqaddress`, `sendtoaddress`). The encrypted key file
+produced by `rcpu-pq-tool` remains supported for external or offline signing;
+back it up and test recovery before relying on it. The manual sweep script below
+is retained for operators who explicitly want the external-key workflow, not
+because the wallet lacks PQ spending support.
 
 This is a pre-activation runbook, not an automatic wallet migration. It only
 covers transparent P2PKH/P2WPKH/P2SH UTXOs. Confidential (CT) UTXOs need the

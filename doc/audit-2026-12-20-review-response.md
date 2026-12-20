@@ -18,10 +18,19 @@ AI-assisted read-only audit report, not an independent audit.
 - **M-5** is fixed by using the connected chain tip for wallet sunset gates.
 - The v2.2.2 functional regression test covers locked and unconfirmed CT
   outputs during `sweepct`.
-- **R-1/R-2** (from the updated audit): v2.2.3 refuses to sweep when any
-  confirmed, unlocked legacy-CT output cannot be spent or unblinded, instead of
-  silently skipping it; the functional test now asserts the exact transparent
-  amount received.
+- **R-1/R-2** (from the updated audit): v2.2.3 refused to sweep when any
+  confirmed, unlocked legacy-CT output could not be spent or unblinded. The
+  next audit correctly showed this is a denial-of-service vector (one dust
+  output can block everything). v2.2.4 therefore skips such outputs by default
+  and reports them in `skipped_unreadable` / `skipped_unreadable_outpoints`;
+  `skip_unreadable=false` retains the fail-closed behavior.
+- **P0-2** is addressed by adding a 1000-sat transparent CPFP anchor output to
+  the sending wallet; RBF remains disabled, but a stuck sweep can now be
+  fee-bumped by a child transaction.
+- **P1-1** is addressed: v5 transparent outputs now obey the post-PQ
+  P2PK/P2TR legacy-output ban.
+- **P2-1** is partially addressed: `sweepct` reports `skipped_unconfirmed` and
+  `skipped_locked` counts in its result.
 
 ## Corrected / qualified
 
@@ -40,6 +49,7 @@ AI-assisted read-only audit report, not an independent audit.
 
 ## Scope
 
-v2.2.2/v2.2.3 are wallet patches. They change no consensus rule, v5 wire format
-or activation height. Mainnet CT sunset remains 40000 and the wallet migration
-cutoff remains 38560.
+v2.2.2/v2.2.3 are wallet patches. v2.2.4 adds the v5 transparent-output
+high-risk ban (consensus rule, before v5 activation) plus wallet migration
+hardening. No v5 wire format or activation height changes. Mainnet CT sunset
+remains 40000 and the wallet migration cutoff remains 38560.
