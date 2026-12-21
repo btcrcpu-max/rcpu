@@ -358,7 +358,7 @@ jobs:
           # B-1/B-9: make the tarball self-describing. The signed checksum for
           # this tarball is still published separately as SHA256SUMS.txt.asc.
           cp README.md COPYING RCPU-DEV-GPG-KEY.asc "$STAGE/"
-          cp "doc/release-notes-${PKGVER}.md" "$STAGE/RELEASE-NOTES.md"
+          cp "doc/release-notes-v${PKGVER}.md" "$STAGE/RELEASE-NOTES.md"
           (cd "$STAGE" && sha256sum rcpud rcpu-qt rcpu-cli rcpu-tx rcpu-wallet \
             README.md COPYING RELEASE-NOTES.md RCPU-DEV-GPG-KEY.asc > SHA256SUMS)
           tar -C "$(dirname "$STAGE")" -czf \
