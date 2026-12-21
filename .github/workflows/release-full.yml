@@ -340,10 +340,27 @@ jobs:
                 "$PREFIX/bin/rcpu-cli" "$PREFIX/bin/rcpu-tx" \
                 "$PREFIX/bin/rcpu-wallet" "$STAGE/"
           # Never sign/package a partial or empty tarball: fail if any required
-          # binary is missing or zero-length.
+          # binary is missing or zero-length. Strip debug information and
+          # assert the resulting ELF hardening (B-2/B-3 in the 2026-12-21
+          # release-artifact audit).
           for f in rcpud rcpu-qt rcpu-cli rcpu-tx rcpu-wallet; do
             test -s "$STAGE/$f" || { echo "ERROR: missing or empty $STAGE/$f"; exit 1; }
+            strip --strip-all "$STAGE/$f"
+            if readelf -SW "$STAGE/$f" | grep -q '\.debug_'; then
+              echo "ERROR: $f still contains debug sections after strip"
+              exit 1
+            fi
+            if readelf -lW "$STAGE/$f" | awk '$1=="GNU_STACK" {print $7}' | grep -q 'X'; then
+              echo "ERROR: $f has an executable stack (GNU_STACK has X)"
+              exit 1
+            fi
           done
+          # B-1/B-9: make the tarball self-describing. The signed checksum for
+          # this tarball is still published separately as SHA256SUMS.txt.asc.
+          cp README.md COPYING RCPU-DEV-GPG-KEY.asc "$STAGE/"
+          cp "doc/release-notes-${PKGVER}.md" "$STAGE/RELEASE-NOTES.md"
+          (cd "$STAGE" && sha256sum rcpud rcpu-qt rcpu-cli rcpu-tx rcpu-wallet \
+            README.md COPYING RELEASE-NOTES.md RCPU-DEV-GPG-KEY.asc > SHA256SUMS)
           tar -C "$(dirname "$STAGE")" -czf \
             "rcpu-${PKGVER}-x86_64-linux-gnu.tgz" \
             "$(basename "$STAGE")"

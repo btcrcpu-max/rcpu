@@ -8,7 +8,7 @@ define(_COPYRIGHT_HOLDERS_SUBSTITUTION,[[RCPU Core]])
 dnl !RCPU
 define(_RCPU_CLIENT_VERSION_MAJOR, 2)
 define(_RCPU_CLIENT_VERSION_MINOR, 2)
-define(_RCPU_CLIENT_VERSION_BUILD, 4)
+define(_RCPU_CLIENT_VERSION_BUILD, 5)
 AC_INIT([rcpu],m4_join([.], _RCPU_CLIENT_VERSION_MAJOR, _RCPU_CLIENT_VERSION_MINOR, _RCPU_CLIENT_VERSION_BUILD)m4_if(_CLIENT_VERSION_RC, [0], [], [rc]_CLIENT_VERSION_RC),[https://github.com/btcrcpu-max/rcpu/issues],[rcpu],[https://github.com/btcrcpu-max/rcpu])
 dnl !RCPU END
 
@@ -968,6 +968,9 @@ if test "$use_hardening" != "no"; then
   AX_CHECK_LINK_FLAG([-Wl,-z,relro], [HARDENED_LDFLAGS="$HARDENED_LDFLAGS -Wl,-z,relro"], [], [$LDFLAG_WERROR])
   AX_CHECK_LINK_FLAG([-Wl,-z,now], [HARDENED_LDFLAGS="$HARDENED_LDFLAGS -Wl,-z,now"], [], [$LDFLAG_WERROR])
   AX_CHECK_LINK_FLAG([-Wl,-z,separate-code], [HARDENED_LDFLAGS="$HARDENED_LDFLAGS -Wl,-z,separate-code"], [], [$LDFLAG_WERROR])
+  dnl B-3: force a non-executable stack even if a static dependency (RandomX)
+  dnl lacks a .note.GNU-stack section.
+  AX_CHECK_LINK_FLAG([-Wl,-z,noexecstack], [HARDENED_LDFLAGS="$HARDENED_LDFLAGS -Wl,-z,noexecstack"], [], [$LDFLAG_WERROR])
   AX_CHECK_LINK_FLAG([-fPIE -pie], [PIE_FLAGS="-fPIE"; HARDENED_LDFLAGS="$HARDENED_LDFLAGS -pie"], [], [$CXXFLAG_WERROR])
 fi
 
