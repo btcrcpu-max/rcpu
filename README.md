@@ -10,7 +10,7 @@ ASIC resistance, and has used Pedersen commitments since genesis. From block
 alongside RandomX.
 
 **Repository**: https://github.com/btcrcpu-max/rcpu  
-**Current release**: **v2.2.6**
+**Current release**: **v2.2.7**
 
 ## Release hygiene
 
@@ -30,11 +30,12 @@ full workflow's `tag-reject` job deletes the just-pushed tag. See
 `doc/release-process.md` for the one-command flow.
 
 Every release publishes `SHA256SUMS.txt` and its detached signature
-`SHA256SUMS.txt.asc`. Verify the signature with the key in
+`SHA256SUMS.txt.asc`. Release key fingerprint:
+`934D5BC95DD4B3ACFEF521B9547633501FE4B8EE`. Verify the signature with the key in
 `RCPU-DEV-GPG-KEY.asc`, then verify the downloaded assets with
 `sha256sum -c SHA256SUMS.txt`. The Linux tarball is self-describing: it includes
-an inner `SHA256SUMS`, this README, `COPYING`, the release notes and the public
-release key.
+an inner `SHA256SUMS` and `SHA256SUMS.asc`, this README, `COPYING`, the release
+notes and the public release key.
 
 ---
 
