@@ -93,7 +93,8 @@ Hash256 FriLeafHash(const Goldilocks& value)
 FriProof FriProve(const std::vector<Goldilocks>& evaluations,
                   size_t degree_bound,
                   size_t num_queries,
-                  const std::string& domain)
+                  const std::string& domain,
+                  const std::optional<Hash256>& statement_binding)
 {
     const size_t domain_size = evaluations.size();
     assert(IsPowerOfTwo(domain_size));
@@ -112,6 +113,9 @@ FriProof FriProve(const std::vector<Goldilocks>& evaluations,
     proof.queries.reserve(num_queries);
 
     Transcript transcript(domain);
+    if (statement_binding.has_value()) {
+        transcript.Absorb(*statement_binding);
+    }
     std::vector<std::vector<Goldilocks>> layers;
     std::vector<MerkleTree> trees;
     layers.reserve(rounds);
@@ -160,7 +164,9 @@ FriProof FriProve(const std::vector<Goldilocks>& evaluations,
     return proof;
 }
 
-bool FriVerify(const FriProof& proof, const std::string& domain)
+bool FriVerify(const FriProof& proof,
+               const std::string& domain,
+               const std::optional<Hash256>& statement_binding)
 {
     if (!IsPowerOfTwo(proof.domain_size) || !IsPowerOfTwo(proof.degree_bound)) {
         return false;
@@ -182,6 +188,9 @@ bool FriVerify(const FriProof& proof, const std::string& domain)
     }
 
     Transcript transcript(domain);
+    if (statement_binding.has_value()) {
+        transcript.Absorb(*statement_binding);
+    }
     std::vector<Goldilocks> challenges;
     challenges.reserve(rounds);
     for (const Hash256& root : proof.roots) {

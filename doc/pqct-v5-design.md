@@ -38,7 +38,10 @@ requirements.
    `pqct-stark-v5-fri-a`;
 2. proof B uses transcript domain `pqct-stark-v5-b` and FRI domain
    `pqct-stark-v5-fri-b`;
-3. the two proofs receive independently derived mask/randomizer seeds.
+3. the two proofs receive independently derived mask/randomizer seeds;
+4. each FRI transcript absorbs a digest of its outer STARK transcript, binding
+   the FRI query challenge to the statement, context, constraint weights and
+   trace/quotient/l commitments.
 
 A false statement must pass both independent 64-bit challenge sets. Under a
 parallel-repetition soundness argument, the intended target is the product of

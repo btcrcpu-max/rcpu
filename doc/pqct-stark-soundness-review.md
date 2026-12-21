@@ -31,12 +31,16 @@ Reviewed:
 The STARK binds `proof.fri.roots[0]` to `proof.l_root` and requires the exact
 trace length, domain size, degree bound and query count. The FRI transcript
 absorbs every layer root, the final-layer commitment root, and the final
-value; query indices are derived from that transcript. The terminal layer is
+value; query indices are derived from that transcript. For v5 the FRI
+transcript additionally absorbs a digest squeezed from the outer STARK
+transcript after the l_root, so query indices are bound to the statement,
+context, weights and trace/quotient/l commitments. The terminal layer is
 committed and every value is checked against `proof.final_value`, so the
 old "32 terminal positions with only 26 queried" gap is closed. Each FRI query
 opens both `x` and `-x` at every layer, checks both Merkle paths, checks the
 folding challenge chain, and compares the final folded value with
-`proof.final_value`.
+`proof.final_value`. The outer binding does not by itself remove all
+mask/l_root grinding; that remains a formal-analysis item.
 
 ## Code review observations
 

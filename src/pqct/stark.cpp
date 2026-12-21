@@ -75,6 +75,7 @@ static constexpr const char* STARK_V5_SECOND_FRI_DOMAIN = "pqct-stark-v5-fri-b";
 static constexpr const char* STARK_WEIGHT_LABEL = "pqct-stark-constraint-v1";
 static constexpr const char* STARK_LINCOMB_LABEL = "pqct-stark-lincomb-v1";
 static constexpr const char* STARK_MASK_DOMAIN = "pqct-stark-mask-v1";
+static constexpr const char* STARK_FRI_BINDING_LABEL = "pqct-stark-fri-binding-v1";
 static constexpr const char* STARK_MASK_LABEL = "pqct-stark-mask-field-v1";
 static constexpr const char* STARK_QUOTIENT_MASK_LABEL = "pqct-stark-quotient-mask-v1";
 
@@ -378,6 +379,7 @@ static bool ProvePqctStarkWithDomains(const PqctStatement& statement,
                                       const Hash256& randomness_seed,
                                       const char* transcript_domain,
                                       const char* fri_domain,
+                                      bool bind_fri,
                                       PqctStarkProof& proof)
 {
     if (!PqctContextMatchesStatement(context, statement)) {
@@ -535,7 +537,11 @@ static bool ProvePqctStarkWithDomains(const PqctStatement& statement,
     proof.quotient_root = quotient_root;
     proof.l_root = l_root;
 
-    proof.fri = FriProve(l_values, degree_bound, STARK_FRI_QUERIES, fri_domain);
+    std::optional<Hash256> fri_binding;
+    if (bind_fri) {
+        fri_binding = transcript.SqueezeHash(STARK_FRI_BINDING_LABEL);
+    }
+    proof.fri = FriProve(l_values, degree_bound, STARK_FRI_QUERIES, fri_domain, fri_binding);
     if (proof.fri.roots.empty() || proof.fri.roots[0] != l_root) {
         return false;
     }
@@ -564,7 +570,8 @@ static bool VerifyPqctStarkWithDomains(const PqctStatement& statement,
                                        const PqctTxContext& context,
                                        const PqctStarkProof& proof,
                                        const char* transcript_domain,
-                                       const char* fri_domain)
+                                       const char* fri_domain,
+                                       bool bind_fri)
 {
     if (!PqctContextMatchesStatement(context, statement)) {
         return false;
@@ -612,7 +619,11 @@ static bool VerifyPqctStarkWithDomains(const PqctStatement& statement,
     if (proof.fri.roots.empty() || proof.fri.roots[0] != proof.l_root) {
         return false;
     }
-    if (!FriVerify(proof.fri, fri_domain)) {
+    std::optional<Hash256> fri_binding;
+    if (bind_fri) {
+        fri_binding = transcript.SqueezeHash(STARK_FRI_BINDING_LABEL);
+    }
+    if (!FriVerify(proof.fri, fri_domain, fri_binding)) {
         return false;
     }
 
@@ -705,7 +716,7 @@ bool ProvePqctStark(const PqctStatement& statement,
                     PqctStarkProof& proof)
 {
     return ProvePqctStarkWithDomains(statement, witness, context, randomness_seed,
-                                     STARK_TRANSCRIPT_DOMAIN, STARK_FRI_DOMAIN, proof);
+                                     STARK_TRANSCRIPT_DOMAIN, STARK_FRI_DOMAIN, false, proof);
 }
 
 bool VerifyPqctStark(const PqctStatement& statement,
@@ -713,7 +724,7 @@ bool VerifyPqctStark(const PqctStatement& statement,
                      const PqctStarkProof& proof)
 {
     return VerifyPqctStarkWithDomains(statement, context, proof,
-                                      STARK_TRANSCRIPT_DOMAIN, STARK_FRI_DOMAIN);
+                                      STARK_TRANSCRIPT_DOMAIN, STARK_FRI_DOMAIN, false);
 }
 
 bool ProvePqctStarkV5(const PqctStatement& statement,
@@ -729,12 +740,12 @@ bool ProvePqctStarkV5(const PqctStatement& statement,
 
     if (!ProvePqctStarkWithDomains(statement, witness, context, first_seed,
                                    STARK_V5_FIRST_TRANSCRIPT_DOMAIN,
-                                   STARK_V5_FIRST_FRI_DOMAIN, proof.first)) {
+                                   STARK_V5_FIRST_FRI_DOMAIN, true, proof.first)) {
         return false;
     }
     return ProvePqctStarkWithDomains(statement, witness, context, second_seed,
                                      STARK_V5_SECOND_TRANSCRIPT_DOMAIN,
-                                     STARK_V5_SECOND_FRI_DOMAIN, proof.second);
+                                     STARK_V5_SECOND_FRI_DOMAIN, true, proof.second);
 }
 
 bool VerifyPqctStarkV5(const PqctStatement& statement,
@@ -746,10 +757,10 @@ bool VerifyPqctStarkV5(const PqctStatement& statement,
     }
     return VerifyPqctStarkWithDomains(statement, context, proof.first,
                                       STARK_V5_FIRST_TRANSCRIPT_DOMAIN,
-                                      STARK_V5_FIRST_FRI_DOMAIN) &&
+                                      STARK_V5_FIRST_FRI_DOMAIN, true) &&
            VerifyPqctStarkWithDomains(statement, context, proof.second,
                                       STARK_V5_SECOND_TRANSCRIPT_DOMAIN,
-                                      STARK_V5_SECOND_FRI_DOMAIN);
+                                      STARK_V5_SECOND_FRI_DOMAIN, true);
 }
 
 } // namespace pqct
