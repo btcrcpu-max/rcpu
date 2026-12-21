@@ -12,6 +12,8 @@ audit. The report's static analysis of the tar contents is largely accurate.
 - **B-9 / B-1 package metadata**: the Linux tarball now contains `README.md`,
   `COPYING`, `RELEASE-NOTES.md`, `RCPU-DEV-GPG-KEY.asc` and an inner
   `SHA256SUMS` manifest, in addition to the five binaries.
+- **B-1 inner signature**: v2.2.7 adds `SHA256SUMS.asc`, a detached signature
+  of the inner manifest, and publishes the release-key fingerprint in README.
 
 ## Qualification on B-1
 

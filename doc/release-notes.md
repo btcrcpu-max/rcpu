@@ -3,6 +3,7 @@
 RCPU Core release notes live in [doc/release-notes/](release-notes/) and
 `doc/release-notes-v*.md` for recent top-level release notes:
 
+- [v2.2.7](release-notes-v2.2.7.md) — Self-verifying Linux tarball: inner SHA256SUMS.asc signature and published release-key fingerprint; no consensus change.
 - [v2.2.6](release-notes-v2.2.6.md) — Reissue of release artifact hardening after a packaging release-notes path typo; stripped binaries, noexecstack assertion, self-describing tarball; no consensus change.
 - [v2.2.5](release-notes-v2.2.5.md) — Release artifact hardening: stripped binaries, noexecstack CI assertion, self-describing Linux tarball with README/COPYING/release notes/public key/inner SHA256SUMS; no consensus change.
 - [v2.2.4](release-notes-v2.2.4.md) — CT migration hardening: skip/report unreadable outputs instead of blocking, CPFP anchor, skipped-output counters, v5 opaque-output consistency; no activation-height change.
