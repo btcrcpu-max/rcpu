@@ -8,6 +8,7 @@
 #include <pqct/merkle.h>
 
 #include <cstddef>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -61,18 +62,26 @@ struct FriProof {
  *
  * `degree_bound` and `domain_size` must be powers of two, degree_bound > 1,
  * and domain_size must be a multiple of degree_bound.
+ *
+ * `statement_binding` is an optional exact digest of the outer STARK
+ * transcript. v5 supplies it so the FRI query challenge is attached to the
+ * statement, context and trace/L commitments. Legacy v4 callers leave it
+ * empty, preserving the old proof format.
  */
 FriProof FriProve(const std::vector<Goldilocks>& evaluations,
                   size_t degree_bound,
                   size_t num_queries,
-                  const std::string& domain);
+                  const std::string& domain,
+                  const std::optional<Hash256>& statement_binding = std::nullopt);
 
 /**
  * Verify a FRI proof. The caller must separately check that
  * `proof.roots[0]` is the commitment it expects and that the parameters are
  * the ones mandated by the protocol.
  */
-bool FriVerify(const FriProof& proof, const std::string& domain);
+bool FriVerify(const FriProof& proof,
+               const std::string& domain,
+               const std::optional<Hash256>& statement_binding = std::nullopt);
 
 } // namespace pqct
 

@@ -200,6 +200,34 @@ BOOST_AUTO_TEST_CASE(fri_accepts_low_degree_polynomial)
     BOOST_REQUIRE(FriVerify(proof, "pqct-fri-test"));
 }
 
+BOOST_AUTO_TEST_CASE(fri_binds_statement_digest)
+{
+    using pqct::FriProve;
+    using pqct::FriVerify;
+    using pqct::Goldilocks;
+    using pqct::Hash256;
+
+    constexpr size_t domain_size = 64;
+    constexpr size_t degree_bound = 8;
+    constexpr size_t query_count = 8;
+
+    std::vector<Goldilocks> coefficients(degree_bound);
+    for (size_t i = 0; i < coefficients.size(); ++i) {
+        coefficients[i] = Goldilocks::FromU64(i + 1);
+    }
+    const std::vector<Goldilocks> evaluations = EvaluatePolynomial(coefficients, domain_size);
+
+    Hash256 first{};
+    first[0] = 0x01;
+    Hash256 second{};
+    second[0] = 0x02;
+
+    const auto proof = FriProve(evaluations, degree_bound, query_count, "pqct-fri-test", first);
+    BOOST_CHECK(FriVerify(proof, "pqct-fri-test", first));
+    BOOST_CHECK(!FriVerify(proof, "pqct-fri-test"));
+    BOOST_CHECK(!FriVerify(proof, "pqct-fri-test", second));
+}
+
 BOOST_AUTO_TEST_CASE(fri_rejects_tampering)
 {
     using pqct::FriProof;
