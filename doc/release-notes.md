@@ -3,6 +3,7 @@
 RCPU Core release notes live in [doc/release-notes/](release-notes/) and
 `doc/release-notes-v*.md` for recent top-level release notes:
 
+- [v2.2.12](release-notes-v2.2.12.md) — CT min-relay floor applies to v3, Etchash over-target precheck before cache, PQ negative-amount guard, FRI static-assert wording; no consensus change.
 - [v2.2.11](release-notes-v2.2.11.md) — ML-DSA/ML-KEM temporary-secret cleansing, CT v3 no longer automatically RBF, Etchash cache logs moved to debug; no consensus change.
 - [v2.2.10](release-notes-v2.2.10.md) — Failed PQCT wallet-key deserialization cleanses secret vectors; dual-algo parameter guard rejects reachable legacy Etchash endian branch; no consensus change.
 - [v2.2.9](release-notes-v2.2.9.md) — PQCT wallet v4/v5 activation fix, P2TR/P2PK wallet and GBT policy checks, withdraw destination validation, getpqinfo activation reporting; no consensus change.
