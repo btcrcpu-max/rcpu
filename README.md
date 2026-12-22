@@ -10,7 +10,7 @@ ASIC resistance, and has used Pedersen commitments since genesis. From block
 alongside RandomX.
 
 **Repository**: https://github.com/btcrcpu-max/rcpu  
-**Current release**: **v2.2.9**
+**Current release**: **v2.2.10**
 
 ## Release hygiene
 

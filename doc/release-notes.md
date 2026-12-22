@@ -3,6 +3,7 @@
 RCPU Core release notes live in [doc/release-notes/](release-notes/) and
 `doc/release-notes-v*.md` for recent top-level release notes:
 
+- [v2.2.10](release-notes-v2.2.10.md) — Failed PQCT wallet-key deserialization cleanses secret vectors; dual-algo parameter guard rejects reachable legacy Etchash endian branch; no consensus change.
 - [v2.2.9](release-notes-v2.2.9.md) — PQCT wallet v4/v5 activation fix, P2TR/P2PK wallet and GBT policy checks, withdraw destination validation, getpqinfo activation reporting; no consensus change.
 - [v2.2.8](release-notes-v2.2.8.md) — PQCT v5 FRI transcript binds the outer STARK digest for both proof instances; no activation-height or CT sunset change.
 - [v2.2.7](release-notes-v2.2.7.md) — Self-verifying Linux tarball: inner SHA256SUMS.asc signature and published release-key fingerprint; no consensus change.
