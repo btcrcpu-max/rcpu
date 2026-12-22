@@ -183,6 +183,20 @@ std::unique_ptr<CBlockTemplate> BlockAssembler::CreateNewBlock(const CScript& sc
             LogPrintf("WARNING: %s\n", pblocktemplate->coinbase_pq_warning);
         }
     }
+    // RCPU: from PQ activation, P2PK/P2TR coinbase outputs are consensus
+    // invalid. Give the miner/pool an explicit warning instead of letting it
+    // discover the rejection only after hashing a block.
+    if (nHeight >= chainparams.GetConsensus().nPQActivationHeight) {
+        std::vector<std::vector<unsigned char>> solutions;
+        const TxoutType payout_type = Solver(scriptPubKeyIn, solutions);
+        if (payout_type == TxoutType::PUBKEY || payout_type == TxoutType::WITNESS_V1_TAPROOT) {
+            pblocktemplate->coinbase_pq_warning = strprintf(
+                "coinbase payout script is %s and is rejected by consensus from block %d; use a transparent SegWit or PQ P2WSH payout address",
+                payout_type == TxoutType::PUBKEY ? "P2PK" : "P2TR",
+                chainparams.GetConsensus().nPQActivationHeight);
+            LogPrintf("WARNING: %s\n", pblocktemplate->coinbase_pq_warning);
+        }
+    }
     coinbaseTx.vin[0].scriptSig = CScript() << nHeight << OP_0;
     pblock->vtx[0] = MakeTransactionRef(std::move(coinbaseTx));
     pblocktemplate->vchCoinbaseCommitment = m_chainstate.m_chainman.GenerateCoinbaseCommitment(*pblock, pindexPrev);
