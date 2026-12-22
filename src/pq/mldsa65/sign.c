@@ -6,7 +6,17 @@
 #include "randombytes.h"
 #include "sign.h"
 #include "symmetric.h"
+#include <stddef.h>
 #include <stdint.h>
+
+static void wipe_secret(void *ptr, size_t len)
+{
+    volatile unsigned char *p = (volatile unsigned char *)ptr;
+    while (len > 0) {
+        *p++ = 0;
+        --len;
+    }
+}
 
 /*************************************************
 * Name:        PQCLEAN_MLDSA65_CLEAN_crypto_sign_keypair
@@ -30,6 +40,7 @@ int PQCLEAN_MLDSA65_CLEAN_crypto_sign_keypair(uint8_t *pk, uint8_t *sk) {
 
     /* Get randomness for rho, rhoprime and key */
     if (randombytes(seedbuf, SEEDBYTES) != 0) {
+        wipe_secret(seedbuf, sizeof(seedbuf));
         return -1;
     }
     seedbuf[SEEDBYTES + 0] = K;
@@ -65,6 +76,14 @@ int PQCLEAN_MLDSA65_CLEAN_crypto_sign_keypair(uint8_t *pk, uint8_t *sk) {
     shake256(tr, TRBYTES, pk, PQCLEAN_MLDSA65_CLEAN_CRYPTO_PUBLICKEYBYTES);
     PQCLEAN_MLDSA65_CLEAN_pack_sk(sk, rho, tr, key, &t0, &s1, &s2);
 
+    wipe_secret(seedbuf, sizeof(seedbuf));
+    wipe_secret(tr, sizeof(tr));
+    wipe_secret(mat, sizeof(mat));
+    wipe_secret(&s1, sizeof(s1));
+    wipe_secret(&s1hat, sizeof(s1hat));
+    wipe_secret(&s2, sizeof(s2));
+    wipe_secret(&t1, sizeof(t1));
+    wipe_secret(&t0, sizeof(t0));
     return 0;
 }
 
@@ -98,6 +117,7 @@ int PQCLEAN_MLDSA65_CLEAN_crypto_sign_signature_ctx(uint8_t *sig,
     polyveck t0, s2, w1, w0, h;
     poly cp;
     shake256incctx state;
+    int ret = 0;
 
     if (ctxlen > 255) {
         return -1;
@@ -124,7 +144,8 @@ int PQCLEAN_MLDSA65_CLEAN_crypto_sign_signature_ctx(uint8_t *sig,
     shake256_inc_ctx_release(&state);
 
     if (randombytes(rnd, RNDBYTES) != 0) {
-        return -1;
+        ret = -1;
+        goto cleanup;
     }
     shake256(rhoprime, CRHBYTES, key, SEEDBYTES + RNDBYTES + CRHBYTES);
 
@@ -195,7 +216,20 @@ rej:
     /* Write signature */
     PQCLEAN_MLDSA65_CLEAN_pack_sig(sig, sig, &z, &h);
     *siglen = PQCLEAN_MLDSA65_CLEAN_CRYPTO_BYTES;
-    return 0;
+
+cleanup:
+    wipe_secret(seedbuf, sizeof(seedbuf));
+    wipe_secret(mat, sizeof(mat));
+    wipe_secret(&s1, sizeof(s1));
+    wipe_secret(&s2, sizeof(s2));
+    wipe_secret(&t0, sizeof(t0));
+    wipe_secret(&y, sizeof(y));
+    wipe_secret(&z, sizeof(z));
+    wipe_secret(&w0, sizeof(w0));
+    wipe_secret(&w1, sizeof(w1));
+    wipe_secret(&h, sizeof(h));
+    wipe_secret(&cp, sizeof(cp));
+    return ret;
 }
 
 /*************************************************

@@ -1338,10 +1338,10 @@ std::shared_ptr<EtchashCacheEntry> GetEtchashCache(int64_t epoch, const uint256&
     auto entry = std::make_shared<EtchashCacheEntry>();
     entry->size = etchash::CalcCacheSize(uint64_t(epoch));
     const auto start{SteadyClock::now()};
-    LogPrintf("etchash: generating verification cache for epoch %d (%u bytes)...\n",
+    LogDebug(BCLog::VALIDATION, "etchash: generating verification cache for epoch %d (%u bytes)...\n",
               epoch, entry->size);
     entry->words = etchash::GenerateCache(entry->size, seed);
-    LogPrintf("etchash: epoch %d cache generated in %dms\n",
+    LogDebug(BCLog::VALIDATION, "etchash: epoch %d cache generated in %dms\n",
               epoch, Ticks<std::chrono::milliseconds>(SteadyClock::now() - start));
     g_etchash_caches.insert(epoch, entry);
     return entry;
