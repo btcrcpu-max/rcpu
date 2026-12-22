@@ -748,7 +748,7 @@ static RPCHelpMan getblocktemplate()
                     {RPCResult::Type::STR_HEX, "key", "values must be in the coinbase (keys may be ignored)"},
                 }},
                 {RPCResult::Type::NUM, "coinbasevalue", "maximum allowable input to coinbase transaction, including the generation award and transaction fees (in satoshis)"},
-                {RPCResult::Type::STR, "coinbase_pq_warning", /*optional=*/true, "RCPU: coinbase payout is ECDSA-only and cannot be spent after the ECDSA sunset"},
+                {RPCResult::Type::STR, "coinbase_pq_warning", /*optional=*/true, "RCPU: coinbase payout script is rejected or becomes unspendable under the scheduled PQ/ECDSA rules"},
                 {RPCResult::Type::STR, "longpollid", "an id to include with a request to longpoll on an update to this template"},
                 {RPCResult::Type::STR, "target", "The hash target"},
                 {RPCResult::Type::NUM_TIME, "mintime", "The minimum timestamp appropriate for the next block time, expressed in " + UNIX_EPOCH_TIME},

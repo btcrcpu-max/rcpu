@@ -61,6 +61,19 @@ bool IsEcdsaOnlyDestination(const CTxDestination& dest)
            std::holds_alternative<ConfidentialKeyHash>(dest);
 }
 
+bool IsPqLegacyHighRiskDestination(const CTxDestination& dest)
+{
+    return std::holds_alternative<PubKeyDestination>(dest) ||
+           std::holds_alternative<WitnessV1Taproot>(dest);
+}
+
+bool IsPqLegacyHighRiskScript(const CScript& script)
+{
+    std::vector<std::vector<unsigned char>> solutions;
+    const TxoutType type = Solver(script, solutions);
+    return type == TxoutType::PUBKEY || type == TxoutType::WITNESS_V1_TAPROOT;
+}
+
 bool IsEcdsaOnlyScript(const CScript& script)
 {
     std::vector<std::vector<unsigned char>> solutions;
@@ -1225,6 +1238,28 @@ static util::Result<CreatedTransactionResult> CreateTransactionInternal(
                               spend_height >= consensus.nECDSASunsetHeight;
     const bool pq_active = consensus.nPQActivationHeight != std::numeric_limits<int>::max() &&
                            spend_height >= consensus.nPQActivationHeight;
+    if (pq_active) {
+        if (custom_change && IsPqLegacyHighRiskDestination(coin_control.destChange)) {
+            return util::Error{strprintf(_("P2TR/P2PK outputs are disabled from block %d; use a transparent SegWit or PQ address"), consensus.nPQActivationHeight)};
+        }
+        for (const CRecipient& recipient : vecSend) {
+            if (IsPqLegacyHighRiskDestination(recipient.dest) ||
+                (recipient.scriptPubKey && !recipient.scriptPubKey->empty() &&
+                 IsPqLegacyHighRiskScript(*recipient.scriptPubKey))) {
+                return util::Error{strprintf(_("P2TR/P2PK outputs are disabled from block %d; use a transparent SegWit or PQ address"), consensus.nPQActivationHeight)};
+            }
+        }
+        if (change_type == OutputType::BECH32M) {
+            if (coin_control.m_change_type && *coin_control.m_change_type == OutputType::BECH32M) {
+                return util::Error{strprintf(_("P2TR change is disabled from block %d"), consensus.nPQActivationHeight)};
+            }
+            if (wallet.GetScriptPubKeyMan(OutputType::BECH32, /*internal=*/true)) {
+                change_type = OutputType::BECH32;
+            } else {
+                return util::Error{strprintf(_("P2TR/P2PK outputs are disabled from block %d and this wallet has no SegWit change key"), consensus.nPQActivationHeight)};
+            }
+        }
+    }
     bool use_pq_change = false;
     if (ecdsa_sunset && !custom_change && coin_control.m_change_type) {
         return util::Error{strprintf(_("ECDSA sunset at block %d: ECDSA change types are disabled; use a PQ change address"), consensus.nECDSASunsetHeight)};

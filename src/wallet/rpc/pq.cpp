@@ -3,6 +3,7 @@
 
 #include <chainparams.h>
 #include <core_io.h>
+#include <key_io.h>
 #include <pqct/address.h>
 #include <rpc/util.h>
 #include <univalue.h>
@@ -24,10 +25,18 @@ static bool PQActiveForWallet(const CWallet& wallet, int& height, int& activatio
     return Params().GetChainType() == ChainType::RCPUREGTEST || height >= activation;
 }
 
+static int PQCTEffectiveActivationHeight()
+{
+    const auto& consensus = Params().GetConsensus();
+    return consensus.nPQCTActivationHeight < consensus.nPQCTV5ActivationHeight
+        ? consensus.nPQCTActivationHeight
+        : consensus.nPQCTV5ActivationHeight;
+}
+
 static bool PQCTActiveForWallet(const CWallet& wallet, int& height, int& activation)
 {
     height = wallet.GetLastBlockHeight();
-    activation = Params().GetConsensus().nPQCTActivationHeight;
+    activation = PQCTEffectiveActivationHeight();
     return Params().GetChainType() == ChainType::RCPUREGTEST || height >= activation;
 }
 
@@ -250,7 +259,7 @@ RPCHelpMan sendpqct()
 
             LOCK(wallet->cs_wallet);
             const int height = wallet->GetLastBlockHeight();
-            const int activation = Params().GetConsensus().nPQCTActivationHeight;
+            const int activation = PQCTEffectiveActivationHeight();
             if (height + 1 < activation) {
                 throw JSONRPCError(RPC_WALLET_ERROR, PQCTNotActiveMessage(activation, height));
             }
@@ -288,6 +297,16 @@ RPCHelpMan withdrawpqct()
             const std::string address = request.params[0].get_str();
             const CAmount amount = AmountFromValue(request.params[1]);
             const CAmount fee = AmountFromValue(request.params[2]);
+
+            const CTxDestination dest = DecodeDestination(address);
+            if (!IsValidDestination(dest)) {
+                throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, "Invalid address");
+            }
+            if (std::holds_alternative<WitnessV1Taproot>(dest) ||
+                std::holds_alternative<PubKeyDestination>(dest)) {
+                throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY,
+                    "Withdraw destination cannot be a P2TR/P2PK output after PQ activation");
+            }
 
             LOCK(wallet->cs_wallet);
             const int height = wallet->GetLastBlockHeight();
@@ -331,7 +350,7 @@ RPCHelpMan getpqinfo()
                 {RPCResult::Type::BOOL, "encrypted", "whether the stored secret is encrypted"},
                 {RPCResult::Type::BOOL, "has_pqct_key", "whether an ML-KEM note key is stored"},
                 {RPCResult::Type::STR, "pqct_address", /*optional=*/true, "PQ CT v2 receive address, if a note key exists"},
-                {RPCResult::Type::NUM, "pqct_activation_height", "PQ CT activation height (INT_MAX means not scheduled)"},
+                {RPCResult::Type::NUM, "pqct_activation_height", "Effective PQCT activation height, the earlier of v4 and v5 (INT_MAX means not scheduled)"},
                 {RPCResult::Type::BOOL, "pqct_activated", "whether PQ CT is active for this chain at the current height"},
                 {RPCResult::Type::NUM, "pqct_v5_activation_height", "PQ CT v5 transaction-format activation height (INT_MAX means not scheduled)"},
                 {RPCResult::Type::BOOL, "pqct_v5_activated", "whether the v5 transaction format is required at the current height"},
