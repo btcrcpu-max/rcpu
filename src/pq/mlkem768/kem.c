@@ -7,6 +7,15 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
+
+static void wipe_secret(void *ptr, size_t len)
+{
+    volatile unsigned char *p = (volatile unsigned char *)ptr;
+    while (len > 0) {
+        *p++ = 0;
+        --len;
+    }
+}
 /*************************************************
 * Name:        PQCLEAN_MLKEM768_CLEAN_crypto_kem_keypair_derand
 *
@@ -50,9 +59,11 @@ int PQCLEAN_MLKEM768_CLEAN_crypto_kem_keypair(uint8_t *pk,
         uint8_t *sk) {
     uint8_t coins[2 * KYBER_SYMBYTES];
     if (randombytes(coins, 2 * KYBER_SYMBYTES) != 0) {
+        wipe_secret(coins, sizeof(coins));
         return -1;
     }
     PQCLEAN_MLKEM768_CLEAN_crypto_kem_keypair_derand(pk, sk, coins);
+    wipe_secret(coins, sizeof(coins));
     return 0;
 }
 
@@ -91,6 +102,8 @@ int PQCLEAN_MLKEM768_CLEAN_crypto_kem_enc_derand(uint8_t *ct,
     PQCLEAN_MLKEM768_CLEAN_indcpa_enc(ct, buf, pk, kr + KYBER_SYMBYTES);
 
     memcpy(ss, kr, KYBER_SYMBYTES);
+    wipe_secret(buf, sizeof(buf));
+    wipe_secret(kr, sizeof(kr));
     return 0;
 }
 
@@ -114,9 +127,11 @@ int PQCLEAN_MLKEM768_CLEAN_crypto_kem_enc(uint8_t *ct,
         const uint8_t *pk) {
     uint8_t coins[KYBER_SYMBYTES];
     if (randombytes(coins, KYBER_SYMBYTES) != 0) {
+        wipe_secret(coins, sizeof(coins));
         return -1;
     }
     PQCLEAN_MLKEM768_CLEAN_crypto_kem_enc_derand(ct, ss, pk, coins);
+    wipe_secret(coins, sizeof(coins));
     return 0;
 }
 
@@ -164,5 +179,8 @@ int PQCLEAN_MLKEM768_CLEAN_crypto_kem_dec(uint8_t *ss,
     /* Copy true key to return buffer if fail is false */
     PQCLEAN_MLKEM768_CLEAN_cmov(ss, kr, KYBER_SYMBYTES, (uint8_t) (1 - fail));
 
+    wipe_secret(buf, sizeof(buf));
+    wipe_secret(kr, sizeof(kr));
+    wipe_secret(cmp, sizeof(cmp));
     return 0;
 }
