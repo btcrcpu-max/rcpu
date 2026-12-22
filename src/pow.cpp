@@ -1416,6 +1416,24 @@ bool CheckProofOfWorkEtchash(const CBlockHeader& block, int64_t nHeight, const C
         return UintToArith256(block.hashRandomX) <= bnTarget;
     }
 
+    // The claimed result can be checked against the target before allocating
+    // or generating the epoch cache. Reject an obviously over-target claim
+    // without paying the cache-generation cost.
+    if (verifyMode == POW_VERIFY_FULL) {
+        if (block.hashRandomX.IsNull()) {
+            return false;
+        }
+        if (nHeight >= params.nEtchashBigEndianHeight) {
+            uint256 big_endian_claim;
+            std::reverse_copy(block.hashRandomX.begin(), block.hashRandomX.end(), big_endian_claim.begin());
+            if (UintToArith256(big_endian_claim) > bnTarget) {
+                return false;
+            }
+        } else if (UintToArith256(block.hashRandomX) > bnTarget) {
+            return false;
+        }
+    }
+
     const uint256 seed = etchash::SeedForEpoch(uint64_t(epoch));
     std::shared_ptr<EtchashCacheEntry> cache = GetEtchashCache(epoch, seed);
 

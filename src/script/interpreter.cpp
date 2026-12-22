@@ -1869,6 +1869,7 @@ bool GenericTransactionSignatureChecker<T>::CheckPQSignature(Span<const unsigned
     }
     static constexpr unsigned char context_bytes[]{"RCPU-PQ-TX-v1"};
     const Span<const unsigned char> context{context_bytes, sizeof(context_bytes) - 1};
+    if (amount < 0) return HandleMissingData(m_mdb);
     const uint256 sighash = SignatureHash(scriptCode, *txTo, nIn, SIGHASH_ALL, amount, sigversion, txdata, &m_sighash_cache);
     const Span<const unsigned char> message{sighash.begin(), sighash.size()};
     if (!pq::VerifyMLDSA65(pubkey, sig, message, context)) {

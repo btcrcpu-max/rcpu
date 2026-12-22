@@ -52,7 +52,7 @@ static constexpr size_t STARK_MASK_DEGREE = 128;
 // query (two rows per query). The field-size batching cap still applies.
 static_assert(STARK_EXTENSION_FACTOR / STARK_FRI_DEGREE_FACTOR == 32);
 static_assert(STARK_FRI_QUERIES * 5 >= 128,
-              "FRI query heuristic must retain at least a 128-bit margin");
+              "FRI query heuristic margin only; the 64-bit field caps algebraic soundness, not a 128-bit proof");
 static_assert(STARK_MASK_DEGREE > 2 * STARK_FRI_QUERIES,
               "mask degree must cover both opened trace rows per query");
 
