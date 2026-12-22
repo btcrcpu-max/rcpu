@@ -1013,6 +1013,7 @@ BOOST_AUTO_TEST_CASE(dual_algo_parameter_validation)
     params.fPowNoRetargeting = false;
     params.fPowAllowMinDifficultyBlocks = false;
     params.nDualAlgoActivationHeight = 21000;
+    params.nEtchashBigEndianHeight = 21000;
     params.nDualAlgoTargetSpacing = 600;
     params.nASERTHalfLife = 2 * 24 * 60 * 60;
     params.nDualAlgoReanchorGap = 12 * 60 * 60;
@@ -1044,6 +1045,13 @@ BOOST_AUTO_TEST_CASE(dual_algo_parameter_validation)
     BOOST_CHECK_THROW(bad.CheckDualAlgoConsistency(), std::runtime_error);
     bad = params;
     bad.nEtchashEpochLength = -1;
+    BOOST_CHECK_THROW(bad.CheckDualAlgoConsistency(), std::runtime_error);
+
+    // Etchash starts at nDualAlgoActivationHeight; its big-endian comparison
+    // must already be active there, otherwise the legacy little-endian branch
+    // is reachable.
+    bad = params;
+    bad.nEtchashBigEndianHeight = params.nDualAlgoActivationHeight + 1;
     BOOST_CHECK_THROW(bad.CheckDualAlgoConsistency(), std::runtime_error);
 
     // A cap below 1 ("at most 0x") is never intended.

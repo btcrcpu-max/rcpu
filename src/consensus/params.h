@@ -324,6 +324,13 @@ struct Params {
         // chain, including fPowNoRetargeting chains; a zero/negative value
         // would make every Etchash epoch invalid at runtime.
         if (nEtchashEpochLength <= 0) fail("nEtchashEpochLength must be > 0");
+        // The legacy pre-big-endian Etchash branch compares a stored uint256 in
+        // little-endian order. It must be unreachable on every dual-algo chain:
+        // Etchash blocks start at nDualAlgoActivationHeight, so the big-endian
+        // rule must activate no later than that height.
+        if (nEtchashBigEndianHeight > nDualAlgoActivationHeight) {
+            fail("nEtchashBigEndianHeight must be <= nDualAlgoActivationHeight");
+        }
         // The dual-algo difficulty path anchors on the activation block and
         // per-algorithm anchor heights; it does not consume
         // asertAnchorParams (the optional single-algo ASERT anchor), so that

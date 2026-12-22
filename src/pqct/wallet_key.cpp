@@ -46,6 +46,33 @@ void SetError(std::string* error, const char* message)
     }
 }
 
+void CleansePqctWalletKeySecrets(PqctWalletKey& key)
+{
+    if (!key.spend_secret_key.empty()) {
+        memory_cleanse(key.spend_secret_key.data(), key.spend_secret_key.size());
+    }
+    if (!key.note_key.secret_key.empty()) {
+        memory_cleanse(key.note_key.secret_key.data(), key.note_key.secret_key.size());
+    }
+}
+
+class PqctWalletKeySecretGuard
+{
+public:
+    explicit PqctWalletKeySecretGuard(PqctWalletKey& key) : m_key(key) {}
+    ~PqctWalletKeySecretGuard()
+    {
+        if (m_active) {
+            CleansePqctWalletKeySecrets(m_key);
+        }
+    }
+    void Release() { m_active = false; }
+
+private:
+    PqctWalletKey& m_key;
+    bool m_active{true};
+};
+
 bool CheckSpendKeyPair(const PqctWalletKey& key)
 {
     static constexpr unsigned char SELFCHECK_MESSAGE[] = "RCPU-PQCT-WALLET-SPEND-SELFCHECK";
@@ -198,6 +225,7 @@ bool DeserializePqctWalletKey(const unsigned char* data,
 
     size_t offset = sizeof(WALLET_KEY_MAGIC) + 1;
     PqctWalletKey parsed;
+    PqctWalletKeySecretGuard parsed_guard(parsed);
     parsed.spend_public_key.assign(data + offset, data + offset + pq::MLDSA65_PUBKEY_SIZE);
     offset += pq::MLDSA65_PUBKEY_SIZE;
     parsed.spend_secret_key.assign(
@@ -219,6 +247,7 @@ bool DeserializePqctWalletKey(const unsigned char* data,
         return false;
     }
     key = std::move(parsed);
+    parsed_guard.Release();
     return true;
 }
 
