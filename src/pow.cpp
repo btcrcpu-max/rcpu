@@ -7,6 +7,7 @@
 #include <pow.h>
 
 #include <algorithm>
+#include <atomic>
 #include <arith_uint256.h>
 #include <chain.h>
 #include <primitives/block.h>
@@ -1348,6 +1349,12 @@ std::set<int64_t> g_etchash_cache_building;
 /** Epochs a background prefetch worker has already been started for. */
 std::set<int64_t> g_etchash_cache_prefetching;
 
+/** H-1 instrumentation. Only ever read by the test hooks below; the build count
+ *  is the quantity the anti-DoS property is stated in ("bounded by the number of
+ *  distinct epochs, never by the number of verification requests"). */
+std::atomic<uint64_t> g_etchash_cache_builds{0};
+std::atomic<uint64_t> g_etchash_cache_disk_loads{0};
+
 /** Fixed on-disk format: magic, SHA-256 of the payload, payload. The checksum
  *  exists so a truncated or corrupted cache file is rebuilt instead of being
  *  trusted: a wrong cache would produce a wrong etchash verdict, i.e. a silent
@@ -1454,11 +1461,14 @@ std::shared_ptr<EtchashCacheEntry> GetEtchashCache(int64_t epoch, const uint256&
 
     auto entry = std::make_shared<EtchashCacheEntry>();
     entry->size = etchash::CalcCacheSize(uint64_t(epoch));
-    if (!LoadEtchashCacheFromDisk(epoch, entry->size, entry->words)) {
+    if (LoadEtchashCacheFromDisk(epoch, entry->size, entry->words)) {
+        g_etchash_cache_disk_loads.fetch_add(1, std::memory_order_relaxed);
+    } else {
         const auto start{SteadyClock::now()};
         LogDebug(BCLog::VALIDATION, "etchash: generating verification cache for epoch %d (%u bytes)...\n",
                  epoch, entry->size);
         entry->words = etchash::GenerateCache(entry->size, seed);
+        g_etchash_cache_builds.fetch_add(1, std::memory_order_relaxed);
         LogDebug(BCLog::VALIDATION, "etchash: epoch %d cache generated in %dms\n",
                  epoch, Ticks<std::chrono::milliseconds>(SteadyClock::now() - start));
         SaveEtchashCacheToDisk(epoch, entry->words);
@@ -1525,6 +1535,33 @@ void MaybePrefetchEtchashCache(int64_t nHeight, const Consensus::Params& params)
     const int64_t next_epoch = epoch + 1;
     if (EtchashCacheIsResident(next_epoch)) return;
     StartEtchashCachePrefetch(next_epoch, etchash::SeedForEpoch(uint64_t(next_epoch)));
+}
+
+void ClearEtchashCacheForTest()
+{
+    {
+        std::lock_guard<std::mutex> lock(g_etchash_cache_state_mutex);
+        g_etchash_caches.clear();
+        g_etchash_cache_building.clear();
+        g_etchash_cache_prefetching.clear();
+    }
+    g_etchash_cache_state_cv.notify_all();
+}
+
+void ResetEtchashCacheStatsForTest()
+{
+    g_etchash_cache_builds.store(0, std::memory_order_relaxed);
+    g_etchash_cache_disk_loads.store(0, std::memory_order_relaxed);
+}
+
+uint64_t EtchashCacheBuildCountForTest()
+{
+    return g_etchash_cache_builds.load(std::memory_order_relaxed);
+}
+
+uint64_t EtchashCacheDiskLoadCountForTest()
+{
+    return g_etchash_cache_disk_loads.load(std::memory_order_relaxed);
 }
 
 /**

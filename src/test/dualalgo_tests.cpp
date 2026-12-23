@@ -22,12 +22,14 @@
 #include <test/util/setup_common.h>
 #include <uint256.h>
 #include <util/chaintype.h>
+#include <util/fs.h>
 #include <util/strencodings.h>
 #include <validation.h>
 
 #include <array>
 #include <atomic>
 
+#include <cstdio>
 #include <memory>
 #include <algorithm>
 #include <cstring>
@@ -1486,6 +1488,135 @@ BOOST_AUTO_TEST_CASE(dual_algo_never_mined_is_scheduled_on_live_chains)
 
     const auto regtest = CreateChainParams(*m_node.args, ChainType::RCPUREGTEST);
     BOOST_CHECK_EQUAL(regtest->GetConsensus().nDualAlgoNeverMinedFixHeight, 0);
+}
+
+// !RCPU H-1 regression: an Etchash epoch cache must be generated at most once
+// per epoch, no matter how many verification requests target that epoch.
+//
+// Threat model: hashRandomX is an attacker-chosen header field, so a forged
+// header passes the cheap target pre-check and reaches the expensive per-epoch
+// hashimoto run for any epoch the attacker names. Before the fix the
+// verification path rebuilt a ~16 MiB cache every time the 4-entry LRU had
+// rotated, so a peer alternating five epochs re-burned the same CPU forever; a
+// forged block that referenced a stale parent did it while cs_main was held.
+//
+// The property asserted below is exactly the one the fix is specified in:
+// generations are bounded by the number of *distinct epochs*, and repeats are
+// served from the persisted per-epoch cache instead of being recomputed.
+namespace {
+struct EtchashForgedHeader {
+    // A header whose claim is forged but structurally acceptable: nBits is
+    // under powLimit and hashRandomX is a small attacker-chosen value, which is
+    // all the cheap pre-check looks at.
+    static CBlockHeader Make()
+    {
+        CBlockHeader h;
+        h.nVersion = 1 | BLOCK_VERSION_QHASH;
+        h.hashPrevBlock = uint256S("0x0000000000000000000000000000000000000000000000000000000000000001");
+        h.hashMerkleRoot = uint256S("0x0000000000000000000000000000000000000000000000000000000000000002");
+        h.nTime = 1710000000;
+        h.nBits = 0x207fffff;
+        h.nNonce = 1;
+        h.hashRandomX = uint256S("0x0000000000000000000000000000000000000000000000000000000000000001");
+        return h;
+    }
+};
+
+Consensus::Params EtchashCacheTestParams()
+{
+    Consensus::Params params;
+    params.powLimit = uint256S("0x7fffffff00000000000000000000000000000000000000000000000000000000");
+    params.nDualAlgoActivationHeight = 150;
+    params.nEtchashEpochLength = 10;
+    params.nEtchashBigEndianHeight = 0;
+    return params;
+}
+} // namespace
+
+BOOST_AUTO_TEST_CASE(etchash_cache_build_is_bounded_by_distinct_epochs)
+{
+    const Consensus::Params params = EtchashCacheTestParams();
+
+    // Five consecutive epochs: one more than the 4-entry in-memory LRU, i.e.
+    // the smallest shape that can rotate the whole resident cache set.
+    const std::vector<int64_t> heights{150, 160, 170, 180, 190};
+
+    ClearEtchashCacheForTest();
+    ResetEtchashCacheStatsForTest();
+
+    for (int sweep = 0; sweep < 3; ++sweep) {
+        for (const int64_t height : heights) {
+            // The claim is forged, so the verdict is false; the epoch cache is
+            // nevertheless built (first sweep) or loaded (later sweeps) on the
+            // way to the hashimoto comparison.
+            BOOST_CHECK(!CheckProofOfWorkEtchash(EtchashForgedHeader::Make(), height, params, POW_VERIFY_FULL));
+        }
+    }
+
+    // 15 verification requests over 5 distinct epochs -> exactly 5 generations.
+    BOOST_CHECK_EQUAL(EtchashCacheBuildCountForTest(), uint64_t{5});
+    // The remaining 10 requests are served from the on-disk cache. Without
+    // persistence they would be 10 more full rebuilds, which is the DoS.
+    BOOST_CHECK_EQUAL(EtchashCacheDiskLoadCountForTest(), uint64_t{10});
+}
+
+BOOST_AUTO_TEST_CASE(etchash_cache_single_flight_under_concurrency)
+{
+    const Consensus::Params params = EtchashCacheTestParams();
+
+    ClearEtchashCacheForTest();
+    ResetEtchashCacheStatsForTest();
+
+    // Many threads verifying forged headers of the SAME epoch must share one
+    // 16 MiB build, not one per thread.
+    std::atomic<int> rejected{0};
+    std::vector<std::thread> threads;
+    for (int i = 0; i < 8; ++i) {
+        threads.emplace_back([&params, &rejected]() {
+            if (!CheckProofOfWorkEtchash(EtchashForgedHeader::Make(), 150, params, POW_VERIFY_FULL)) {
+                rejected.fetch_add(1, std::memory_order_relaxed);
+            }
+        });
+    }
+    for (auto& t : threads) t.join();
+
+    BOOST_CHECK_EQUAL(rejected.load(), 8);
+    BOOST_CHECK_EQUAL(EtchashCacheBuildCountForTest(), uint64_t{1});
+}
+
+BOOST_AUTO_TEST_CASE(etchash_cache_disk_corruption_is_rebuilt_not_trusted)
+{
+    const Consensus::Params params = EtchashCacheTestParams();
+
+    ClearEtchashCacheForTest();
+    ResetEtchashCacheStatsForTest();
+    BOOST_REQUIRE(!CheckProofOfWorkEtchash(EtchashForgedHeader::Make(), 150, params, POW_VERIFY_FULL));
+    BOOST_REQUIRE_EQUAL(EtchashCacheBuildCountForTest(), uint64_t{1});
+
+    // Pins the on-disk layout: <datadir>/etchash_cache/<epoch>.bin.
+    const fs::path cache_file = gArgs.GetDataDirNet() / "etchash_cache" / "0.bin";
+    BOOST_REQUIRE(fs::exists(cache_file));
+
+    // Flip a payload byte. Offset 100 is past the magic+checksum header.
+    {
+        FILE* file = fsbridge::fopen(cache_file, "r+b");
+        BOOST_REQUIRE(file != nullptr);
+        BOOST_REQUIRE(std::fseek(file, 100, SEEK_SET) == 0);
+        const int byte = std::fgetc(file);
+        BOOST_REQUIRE(byte != EOF);
+        BOOST_REQUIRE(std::fseek(file, 100, SEEK_SET) == 0);
+        BOOST_REQUIRE(std::fputc(byte ^ 0x01, file) != EOF);
+        std::fclose(file);
+    }
+
+    // A corrupt cache must be detected and regenerated. Silently trusting it
+    // would make the node compute a different etchash verdict than the rest of
+    // the network, i.e. a consensus split caused by a local file.
+    ClearEtchashCacheForTest();
+    ResetEtchashCacheStatsForTest();
+    BOOST_CHECK(!CheckProofOfWorkEtchash(EtchashForgedHeader::Make(), 150, params, POW_VERIFY_FULL));
+    BOOST_CHECK_EQUAL(EtchashCacheBuildCountForTest(), uint64_t{1});
+    BOOST_CHECK_EQUAL(EtchashCacheDiskLoadCountForTest(), uint64_t{0});
 }
 
 BOOST_AUTO_TEST_SUITE_END()

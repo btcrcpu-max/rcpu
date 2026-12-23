@@ -149,6 +149,17 @@ int64_t GetEtchashEpoch(int64_t nHeight, const Consensus::Params& params);
  */
 void MaybePrefetchEtchashCache(int64_t nHeight, const Consensus::Params& params);
 
+// --- H-1 test hooks. Never used by consensus code. -------------------------
+/** Drop every in-memory epoch cache so the next verification runs cold. */
+void ClearEtchashCacheForTest();
+/** Reset the build/disk-load counters. */
+void ResetEtchashCacheStatsForTest();
+/** How many epoch caches were actually *generated* (not served from disk or
+ *  from memory) since the last reset. */
+uint64_t EtchashCacheBuildCountForTest();
+/** How many epoch caches were served from the on-disk cache. */
+uint64_t EtchashCacheDiskLoadCountForTest();
+
 /**
  * Serialize the canonical 112-byte RandomX hash-domain input for a header
  * (P1-1): fields in canonical order with hashRandomX nulled. Byte-identical
