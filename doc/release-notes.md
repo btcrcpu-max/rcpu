@@ -3,6 +3,7 @@
 RCPU Core release notes live in [doc/release-notes/](release-notes/) and
 `doc/release-notes-v*.md` for recent top-level release notes:
 
+- [v2.2.14](release-notes-v2.2.14.md) — Etchash cache persistence/single-flight/prefetch, 128-bit mulmod, signing isolation, CT sunset scanner; no consensus change.
 - [v2.2.13](release-notes-v2.2.13.md) — Etchash cache rate limit and LRU expansion, process-wide CT relay proof budget, pre-push published-tag guard; no consensus change.
 - [v2.2.12](release-notes-v2.2.12.md) — CT min-relay floor applies to v3, Etchash over-target precheck before cache, PQ negative-amount guard, FRI static-assert wording; no consensus change.
 - [v2.2.11](release-notes-v2.2.11.md) — ML-DSA/ML-KEM temporary-secret cleansing, CT v3 no longer automatically RBF, Etchash cache logs moved to debug; no consensus change.
