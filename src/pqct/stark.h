@@ -50,13 +50,22 @@ struct PqctStarkProof {
 /**
  * v5 candidate: two independent STARK/FRI proofs of the same statement.
  *
- * The two proofs use independent mask seeds, transcripts and FRI domains.
- * A malicious prover must pass both independent 64-bit challenge sets, so the
- * intended soundness target is the product of the two v4 bounds (approximately
- * 128-bit). This is a parallel-repetition construction. The current review is
- * an AI-assisted internal soundness/ZK review, not a formal proof; the testnet
- * rehearsal is not a substitute for the internal review or for a later formal
- * proof. Mainnet v5 at 60000 is a project-owner risk-accepted schedule.
+ * The two proofs use independent mask seeds, transcripts and FRI domains, and
+ * the verifier requires both to pass.
+ *
+ * No single security level is established here. Each instance is capped at
+ * roughly 2^-64 by the 64-bit Goldilocks field, as recorded with the parameter
+ * notes in stark.cpp; a second instance does not move that cap per instance.
+ * The ~2^-128 figure is the product of the two per-instance bounds *under a
+ * parallel-repetition assumption*, not a proven level: parallel repetition only
+ * composes if the underlying argument is round-by-round sound, which is the part
+ * the open FRI soundness analysis (H-2) has to establish. Do not cite v5 as
+ * "128-bit" until that analysis exists.
+ *
+ * The current review is an AI-assisted internal soundness/ZK review, not a
+ * formal proof; the testnet rehearsal is not a substitute for the internal
+ * review or for a later formal proof. Mainnet v5 at 60000 is a project-owner
+ * risk-accepted schedule.
  */
 struct PqctStarkProofV5 {
     PqctStarkProof first;

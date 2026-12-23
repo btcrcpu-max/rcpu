@@ -40,7 +40,10 @@ static constexpr size_t STARK_CONSTRAINT_COUNT =
 // Current risk-accepted 64-bit profile: degree/domain ratio 1/32 and 26 FRI
 // queries. The Goldilocks field is about 64 bits, so one batching/lincomb
 // challenge caps the algebraic soundness term at about 2^-64 regardless of the
-// query count. This is not a 128-bit claim. The FRI terminal layer is now
+// query count. This is not a 128-bit claim. The query term is at best
+// 26 * 5 = 130 bits under the optimistic gap-is-the-rate heuristic and about
+// 26 * 2.5 = 65 bits under the conservative list-decoding gap (sqrt(rate)), so
+// either way the 64-bit field term is what binds. The FRI terminal layer is
 // committed and checked constant; a formal FRI soundness/ZK analysis remains
 // open (H-2).
 static constexpr size_t STARK_FRI_QUERIES = 26;
