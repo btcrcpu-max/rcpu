@@ -122,16 +122,14 @@ class Reader:
 
 
 def read_confidential_value(r):
-    """CConfidentialValue -> prefix byte (payload bytes are consumed, not kept)."""
+    """CConfidentialValue -> (prefix, payload hex)."""
     prefix = r.read_u8()
     if prefix == VAL_NULL:
-        return prefix
+        return prefix, ""
     if prefix == VAL_EXPLICIT:
-        r.read(8)
-        return prefix
+        return prefix, r.read(8).hex()
     if prefix in (VAL_LEGACY_A, VAL_LEGACY_B, VAL_PQCT):
-        r.read(32)
-        return prefix
+        return prefix, r.read(32).hex()
     raise ParseError("unrecognized confidential value prefix 0x%02x" % prefix)
 
 
@@ -148,7 +146,7 @@ def read_confidential_nonce(r):
 
 def parse_tx(r):
     """Parse one transaction. Mirrors UnserializeTransaction() exactly."""
-    tx = {"version": None, "vin_value_prefixes": [], "vout": []}
+    tx = {"version": None, "vin_prevouts": [], "vin_value_prefixes": [], "vout": []}
     tx["version"] = r.read_i32()
     version = tx["version"]
     # Single decision point, copied from UnserializeTransaction(): the version
@@ -170,21 +168,27 @@ def parse_tx(r):
             have_vectors = False
 
     for _ in range(nin):
-        r.read(36)          # COutPoint
+        prev_hash = r.read(32)[::-1].hex()
+        prev_n = int.from_bytes(r.read(4), "little")
+        tx["vin_prevouts"].append((prev_hash, prev_n))
         r.read_var_bytes()  # scriptSig
         r.read(4)           # nSequence
-        tx["vin_value_prefixes"].append(read_confidential_value(r) if f_ct else None)
+        if f_ct:
+            value_prefix, _ = read_confidential_value(r)
+        else:
+            value_prefix = None
+        tx["vin_value_prefixes"].append(value_prefix)
 
     nout = r.read_compact_size() if have_vectors else 0
 
     for _ in range(nout):
-        out = {"value_prefix": None, "nonce_prefix": None, "script_pubkey_hex": ""}
+        out = {"value_prefix": None, "value_payload_hex": "", "nonce_prefix": None, "script_pubkey_hex": ""}
         if f_ct:
-            out["value_prefix"] = read_confidential_value(r)
+            out["value_prefix"], out["value_payload_hex"] = read_confidential_value(r)
             out["nonce_prefix"] = read_confidential_nonce(r)
             r.read_var_bytes()  # vchRangeproof
         else:
-            r.read(8)           # CAmount
+            out["value_payload_hex"] = r.read(8).hex()  # CAmount
         out["script_pubkey_hex"] = r.read_var_bytes().hex()
         tx["vout"].append(out)
 
@@ -298,6 +302,7 @@ def scan(args, rpc):
         "empty_scriptpubkey": new_bucket(),
         "legacy_nonce_02": new_bucket(),
         "legacy_commitment_outputs": new_bucket(),
+        "legacy_commitment_utxos": new_bucket() if getattr(args, "utxo_replay", False) else None,
         "pqct_commitment_outputs": 0,
         "tx_version_counts": {},
         "blocks_scanned": 0,
@@ -307,6 +312,8 @@ def scan(args, rpc):
     }
 
     header_size = None
+    spent_prevouts = set()
+    legacy_utxos = {}
 
     for height in range(args.start_height, args.end_height + 1):
         block_hash = rpc.call("getblockhash", height)
@@ -316,6 +323,11 @@ def scan(args, rpc):
         if args.cross_check:
             verbose = rpc.call("getblock", block_hash, 2)
             result["cross_checked_blocks"] += 1
+
+        txids = None
+        if getattr(args, "utxo_replay", False):
+            verbose1 = rpc.call("getblock", block_hash, 1)
+            txids = verbose1["tx"]
 
         if header_size is None:
             # Detect the header size once; the whole chain uses the same one.
@@ -333,6 +345,12 @@ def scan(args, rpc):
                 raise last_error
         else:
             txs = parse_block(raw, header_size)
+
+        if txids is not None and len(txids) != len(txs):
+            raise SystemExit(
+                "parser drift at height %d: %d txs parsed, verbosity-1 reports %d"
+                % (height, len(txs), len(txids))
+            )
 
         if verbose is not None:
             if len(verbose["tx"]) != len(txs):
@@ -357,6 +375,10 @@ def scan(args, rpc):
             key = str(version)
             result["tx_version_counts"][key] = result["tx_version_counts"].get(key, 0) + 1
             f_ct = version == CT_VERSION or version in (PQCT_VERSION, PQCT_V5_VERSION)
+            txid = txids[tx_index] if txids is not None else None
+            if getattr(args, "utxo_replay", False):
+                for prevout in tx["vin_prevouts"]:
+                    spent_prevouts.add(prevout)
 
             # Check 1: confidential inputs that state a value.
             if f_ct:
@@ -389,6 +411,14 @@ def scan(args, rpc):
                     record(result["legacy_commitment_outputs"],
                            {"height": height, "tx": tx_index, "vout": vout_index},
                            height)
+                    if getattr(args, "utxo_replay", False):
+                        if txid is None:
+                            raise SystemExit("missing txid for UTXO replay")
+                        legacy_utxos[(txid, vout_index)] = {
+                            "height": height,
+                            "value_prefix": "0x%02x" % out["value_prefix"],
+                            "commitment": out["value_payload_hex"],
+                        }
                 elif out["value_prefix"] == VAL_PQCT:
                     result["pqct_commitment_outputs"] += 1
 
@@ -404,6 +434,17 @@ def scan(args, rpc):
                    result["legacy_nonce_02"]["count"]),
                 file=sys.stderr,
             )
+
+    if getattr(args, "utxo_replay", False):
+        for (txid, vout_index), item in legacy_utxos.items():
+            if (txid, vout_index) not in spent_prevouts:
+                record(result["legacy_commitment_utxos"],
+                       {"height": item["height"], "txid": txid,
+                        "vout": vout_index, "prefix": item["value_prefix"],
+                        "commitment": item["commitment"]},
+                       item["height"])
+        result["utxo_spent_count"] = len(spent_prevouts)
+        result["utxo_legacy_output_count"] = len(legacy_utxos)
 
     return result, header_size
 
@@ -451,6 +492,15 @@ def evaluate(result, args):
              "nCTSunsetHeight=%d; %d legacy 0x08/0x09 commitment outputs, max height %s"
              % (sunset, legacy["count"], legacy["max_height"]))
 
+    if getattr(args, "utxo_replay", False):
+        utxos = result["legacy_commitment_utxos"]
+        gate("no_unspent_legacy_commitments", utxos["count"] == 0,
+             "%d legacy 0x08/0x09 commitment UTXOs remain unspent"
+             % utxos["count"])
+    else:
+        gate("no_unspent_legacy_commitments", None,
+             "skipped: pass --utxo-replay to evaluate", skipped=True)
+
     return verdicts
 
 
@@ -469,11 +519,15 @@ def main():
     parser.add_argument("--output", help="write the JSON report here (default: stdout)")
     parser.add_argument("--no-cross-check", dest="cross_check", action="store_false",
                         help="skip the verbosity-2 parser cross-check (faster, less safe)")
+    parser.add_argument("--utxo-replay", action="store_true",
+                        help="track spent outpoints and report unspent legacy commitment UTXOs (requires --start-height 0)")
     parser.add_argument("--progress-every", type=int, default=1000)
     args = parser.parse_args()
 
     if args.start_height < 0 or args.end_height < args.start_height:
         raise SystemExit("invalid height range")
+    if args.utxo_replay and args.start_height != 0:
+        raise SystemExit("--utxo-replay requires --start-height 0")
 
     url, user, password = resolve_credentials(args)
     rpc = Rpc(url, user, password)
@@ -510,6 +564,12 @@ def main():
             "legacy_nonce_02_max_height": result["legacy_nonce_02"]["max_height"],
             "legacy_commitment_outputs": result["legacy_commitment_outputs"]["count"],
             "legacy_commitment_max_height": result["legacy_commitment_outputs"]["max_height"],
+            "legacy_commitment_utxos": (result["legacy_commitment_utxos"]["count"]
+                                        if result["legacy_commitment_utxos"] is not None else None),
+            "legacy_commitment_utxos_max_height": (result["legacy_commitment_utxos"]["max_height"]
+                                                   if result["legacy_commitment_utxos"] is not None else None),
+            "utxo_spent_count": result.get("utxo_spent_count"),
+            "utxo_legacy_output_count": result.get("utxo_legacy_output_count"),
             "pqct_commitment_outputs": result["pqct_commitment_outputs"],
             "tx_version_counts": result["tx_version_counts"],
             "heights_with_findings": result["heights_with_findings"],
@@ -519,6 +579,8 @@ def main():
             "empty_scriptpubkey": result["empty_scriptpubkey"]["samples"],
             "legacy_nonce_02": result["legacy_nonce_02"]["samples"],
             "legacy_commitment_outputs": result["legacy_commitment_outputs"]["samples"],
+            "legacy_commitment_utxos": (result["legacy_commitment_utxos"]["samples"]
+                                        if result["legacy_commitment_utxos"] is not None else []),
         },
     }
 
