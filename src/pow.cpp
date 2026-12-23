@@ -26,6 +26,7 @@
 #include <logging.h>
 #include <condition_variable>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <list>
 #include <map>
@@ -1371,18 +1372,41 @@ fs::path EtchashCacheDir()
     return datadir / "etchash_cache";
 }
 
-fs::path EtchashCacheFile(int64_t epoch)
+fs::path EtchashCacheFile(int64_t epoch, const fs::path& cache_dir)
 {
-    const fs::path dir = EtchashCacheDir();
-    if (dir.empty()) return {};
-    return dir / fs::PathFromString(std::to_string(epoch) + ".bin");
+    if (cache_dir.empty()) return {};
+    return cache_dir / fs::PathFromString(std::to_string(epoch) + ".bin");
+}
+
+/** Bound the on-disk cache set: keep current-1 .. current+2 epochs and remove
+ *  older/future attacker-created epoch files. */
+void PruneEtchashCacheDir(int64_t current_epoch, const fs::path& cache_dir)
+{
+    if (cache_dir.empty()) return;
+    std::error_code ec;
+    for (std::filesystem::directory_iterator it(cache_dir, ec), end; !ec && it != end; it.increment(ec)) {
+        if (!it->is_regular_file(ec) || ec) {
+            ec.clear();
+            continue;
+        }
+        const std::string name = it->path().filename().string();
+        if (name.size() <= 4 || name.compare(name.size() - 4, 4, ".bin") != 0) continue;
+        const std::string stem = name.substr(0, name.size() - 4);
+        char* endptr = nullptr;
+        const long long parsed = std::strtoll(stem.c_str(), &endptr, 10);
+        if (endptr == nullptr || *endptr != '\0') continue;
+        if (parsed < current_epoch - 1 || parsed > current_epoch + 2) {
+            fs::remove(it->path(), ec);
+            ec.clear();
+        }
+    }
 }
 
 /** Load a persisted epoch cache. Any problem (missing, wrong size, bad magic,
  *  checksum mismatch, short read) returns false and the caller regenerates. */
-bool LoadEtchashCacheFromDisk(int64_t epoch, uint64_t expected_size, std::vector<uint32_t>& words)
+bool LoadEtchashCacheFromDisk(int64_t epoch, uint64_t expected_size, std::vector<uint32_t>& words, const fs::path& cache_dir)
 {
-    const fs::path path = EtchashCacheFile(epoch);
+    const fs::path path = EtchashCacheFile(epoch, cache_dir);
     if (path.empty()) return false;
     std::error_code ec;
     if (!fs::exists(path)) return false;
@@ -1409,9 +1433,9 @@ bool LoadEtchashCacheFromDisk(int64_t epoch, uint64_t expected_size, std::vector
 /** Persist an epoch cache. Best effort: a failure only costs a rebuild later.
  *  Called at most once per epoch (epochs are immutable), so the disk write is
  *  never repeated for the same data. */
-void SaveEtchashCacheToDisk(int64_t epoch, const std::vector<uint32_t>& words)
+void SaveEtchashCacheToDisk(int64_t epoch, const std::vector<uint32_t>& words, const fs::path& cache_dir)
 {
-    const fs::path path = EtchashCacheFile(epoch);
+    const fs::path path = EtchashCacheFile(epoch, cache_dir);
     if (path.empty()) return;
     std::error_code ec;
     fs::create_directories(path.parent_path());
@@ -1438,7 +1462,7 @@ void SaveEtchashCacheToDisk(int64_t epoch, const std::vector<uint32_t>& words)
     if (ec) fs::remove(tmp, ec);
 }
 
-std::shared_ptr<EtchashCacheEntry> GetEtchashCache(int64_t epoch, const uint256& seed)
+std::shared_ptr<EtchashCacheEntry> GetEtchashCache(int64_t epoch, const uint256& seed, const fs::path& cache_dir)
 {
     // Fast path: resident epoch, no state-machine involvement.
     {
@@ -1460,7 +1484,7 @@ std::shared_ptr<EtchashCacheEntry> GetEtchashCache(int64_t epoch, const uint256&
 
     auto entry = std::make_shared<EtchashCacheEntry>();
     entry->size = etchash::CalcCacheSize(uint64_t(epoch));
-    if (LoadEtchashCacheFromDisk(epoch, entry->size, entry->words)) {
+    if (LoadEtchashCacheFromDisk(epoch, entry->size, entry->words, cache_dir)) {
         g_etchash_cache_disk_loads.fetch_add(1, std::memory_order_relaxed);
     } else {
         const auto start{SteadyClock::now()};
@@ -1470,7 +1494,7 @@ std::shared_ptr<EtchashCacheEntry> GetEtchashCache(int64_t epoch, const uint256&
         g_etchash_cache_builds.fetch_add(1, std::memory_order_relaxed);
         LogDebug(BCLog::VALIDATION, "etchash: epoch %d cache generated in %dms\n",
                  epoch, Ticks<std::chrono::milliseconds>(SteadyClock::now() - start));
-        SaveEtchashCacheToDisk(epoch, entry->words);
+        SaveEtchashCacheToDisk(epoch, entry->words, cache_dir);
     }
 
     {
@@ -1490,7 +1514,7 @@ bool EtchashCacheIsResident(int64_t epoch)
 
 /** Start one background build for `epoch` unless it is already resident or a
  *  worker (build or prefetch) already covers it. */
-void StartEtchashCachePrefetch(int64_t epoch, const uint256& seed)
+void StartEtchashCachePrefetch(int64_t epoch, const uint256& seed, const fs::path& cache_dir)
 {
     {
         std::lock_guard<std::mutex> lock(g_etchash_cache_state_mutex);
@@ -1504,8 +1528,8 @@ void StartEtchashCachePrefetch(int64_t epoch, const uint256& seed)
     // Reuse the RandomX background-thread vector so Shutdown() joins this worker
     // too, before the static caches it touches are destroyed.
     LOCK(g_rx_threads_mutex);
-    g_rx_threads.emplace_back([epoch, seed]() {
-        GetEtchashCache(epoch, seed);
+    g_rx_threads.emplace_back([epoch, seed, cache_dir]() {
+        GetEtchashCache(epoch, seed, cache_dir);
         std::lock_guard<std::mutex> lock(g_etchash_cache_state_mutex);
         g_etchash_cache_prefetching.erase(epoch);
     });
@@ -1517,12 +1541,14 @@ void MaybePrefetchEtchashCache(int64_t nHeight, const Consensus::Params& params)
 {
     const int64_t epoch = GetEtchashEpoch(nHeight, params);
     if (epoch < 0) return;
+    const fs::path cache_dir = EtchashCacheDir();
+    PruneEtchashCacheDir(epoch, cache_dir);
 
     // The tip epoch is what the next block will be verified against. After a
     // restart it is cold; build it in the background now so the next block does
     // not have to generate it inside cs_main.
     if (!EtchashCacheIsResident(epoch)) {
-        StartEtchashCachePrefetch(epoch, etchash::SeedForEpoch(uint64_t(epoch)));
+        StartEtchashCachePrefetch(epoch, etchash::SeedForEpoch(uint64_t(epoch)), cache_dir);
     }
 
     // Pre-build the next epoch before the boundary so the hand-over never runs
@@ -1533,7 +1559,7 @@ void MaybePrefetchEtchashCache(int64_t nHeight, const Consensus::Params& params)
     if (params.nEtchashEpochLength - offset > PREFETCH_DISTANCE) return;
     const int64_t next_epoch = epoch + 1;
     if (EtchashCacheIsResident(next_epoch)) return;
-    StartEtchashCachePrefetch(next_epoch, etchash::SeedForEpoch(uint64_t(next_epoch)));
+    StartEtchashCachePrefetch(next_epoch, etchash::SeedForEpoch(uint64_t(next_epoch)), cache_dir);
 }
 
 void ClearEtchashCacheForTest()
@@ -1649,7 +1675,7 @@ bool CheckProofOfWorkEtchash(const CBlockHeader& block, int64_t nHeight, const C
     }
 
     const uint256 seed = etchash::SeedForEpoch(uint64_t(epoch));
-    std::shared_ptr<EtchashCacheEntry> cache = GetEtchashCache(epoch, seed);
+    std::shared_ptr<EtchashCacheEntry> cache = GetEtchashCache(epoch, seed, EtchashCacheDir());
     if (!cache) return false;
 
     // hashimotoLight's row count is derived from the full-DAG size, not the
