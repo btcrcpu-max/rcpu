@@ -155,24 +155,27 @@ def parse_tx(r):
     # selects the CT wire encoding for every input and output.
     f_ct = version == CT_VERSION or version in (PQCT_VERSION, PQCT_V5_VERSION)
 
+    # Wire order is: vin count, all inputs, vout count, all outputs. The vout
+    # count must be read AFTER the inputs; reading it first silently mis-aligns
+    # every transaction that has at least one input.
     flags = 0
+    have_vectors = True
     nin = r.read_compact_size()
     if nin == 0:
         # Witness serialization writes a dummy empty vin, then a flags byte.
         flags = r.read_u8()
         if flags != 0:
             nin = r.read_compact_size()
-            nout = r.read_compact_size()
         else:
-            nout = 0
-    else:
-        nout = r.read_compact_size()
+            have_vectors = False
 
     for _ in range(nin):
         r.read(36)          # COutPoint
         r.read_var_bytes()  # scriptSig
         r.read(4)           # nSequence
         tx["vin_value_prefixes"].append(read_confidential_value(r) if f_ct else None)
+
+    nout = r.read_compact_size() if have_vectors else 0
 
     for _ in range(nout):
         out = {"value_prefix": None, "nonce_prefix": None, "script_pubkey_hex": ""}
