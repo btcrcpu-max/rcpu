@@ -1619,4 +1619,23 @@ BOOST_AUTO_TEST_CASE(etchash_cache_disk_corruption_is_rebuilt_not_trusted)
     BOOST_CHECK_EQUAL(EtchashCacheDiskLoadCountForTest(), uint64_t{0});
 }
 
+BOOST_AUTO_TEST_CASE(etchash_cache_far_epoch_gated_after_ibd)
+{
+    const Consensus::Params params = EtchashCacheTestParams();
+    const bool old_ibd = g_isIBDFinished.load();
+
+    ClearEtchashCacheForTest();
+    ResetEtchashCacheStatsForTest();
+    g_isIBDFinished = true;
+    SetEtchashTipEpochForTest(10);
+
+    // Height 150 is epoch 0, far behind tip epoch 10. A cold cache miss must
+    // be rejected without generating the 16 MiB cache.
+    BOOST_CHECK(!CheckProofOfWorkEtchash(EtchashForgedHeader::Make(), 150, params, POW_VERIFY_FULL));
+    BOOST_CHECK_EQUAL(EtchashCacheBuildCountForTest(), uint64_t{0});
+
+    g_isIBDFinished = old_ibd;
+    SetEtchashTipEpochForTest(-1);
+}
+
 BOOST_AUTO_TEST_SUITE_END()

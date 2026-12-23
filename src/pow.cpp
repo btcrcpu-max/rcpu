@@ -1355,6 +1355,19 @@ std::set<int64_t> g_etchash_cache_prefetching;
  *  distinct epochs, never by the number of verification requests"). */
 std::atomic<uint64_t> g_etchash_cache_builds{0};
 std::atomic<uint64_t> g_etchash_cache_disk_loads{0};
+/** Active-chain tip epoch, updated by ConnectTip/IBD latch. -1 means unknown. */
+std::atomic<int64_t> g_etchash_tip_epoch{-1};
+
+/** H-1 entry gate: after IBD, only epochs near the active tip may populate the
+ *  cache. A forged header/block for a distant historical or future epoch must
+ *  not turn verification into a 16 MiB cache-build request. */
+bool EtchashEpochOutsideTipWindow(int64_t epoch)
+{
+    if (!g_isIBDFinished.load(std::memory_order_relaxed)) return false;
+    const int64_t tip_epoch = g_etchash_tip_epoch.load(std::memory_order_relaxed);
+    if (tip_epoch < 0) return false;
+    return epoch < tip_epoch - 1 || epoch > tip_epoch + 2;
+}
 
 /** Fixed on-disk format: magic, SHA-256 of the payload, payload. The checksum
  *  exists so a truncated or corrupted cache file is rebuilt instead of being
@@ -1475,6 +1488,7 @@ std::shared_ptr<EtchashCacheEntry> GetEtchashCache(int64_t epoch, const uint256&
         for (;;) {
             std::shared_ptr<EtchashCacheEntry> hit;
             if (g_etchash_caches.try_get(epoch, hit)) return hit;
+            if (EtchashEpochOutsideTipWindow(epoch)) return nullptr;
             // Single-flight: exactly one thread builds an epoch; the rest wait
             // instead of duplicating a 16 MiB allocation and the CPU work.
             if (g_etchash_cache_building.insert(epoch).second) break;
@@ -1541,6 +1555,7 @@ void MaybePrefetchEtchashCache(int64_t nHeight, const Consensus::Params& params)
 {
     const int64_t epoch = GetEtchashEpoch(nHeight, params);
     if (epoch < 0) return;
+    g_etchash_tip_epoch.store(epoch, std::memory_order_relaxed);
     const fs::path cache_dir = EtchashCacheDir();
     PruneEtchashCacheDir(epoch, cache_dir);
 
@@ -1587,6 +1602,11 @@ uint64_t EtchashCacheBuildCountForTest()
 uint64_t EtchashCacheDiskLoadCountForTest()
 {
     return g_etchash_cache_disk_loads.load(std::memory_order_relaxed);
+}
+
+void SetEtchashTipEpochForTest(int64_t epoch)
+{
+    g_etchash_tip_epoch.store(epoch, std::memory_order_relaxed);
 }
 
 /**

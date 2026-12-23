@@ -1881,6 +1881,9 @@ bool ChainstateManager::IsInitialBlockDownload() const
 
     // !RCPU
     g_isIBDFinished = true;
+    // Latch the tip epoch even when the node starts already synced, so the
+    // H-1 entry gate is active before the first new block arrives.
+    MaybePrefetchEtchashCache(chain.Height(), GetConsensus());
     // !RCPU END
     return false;
 }
