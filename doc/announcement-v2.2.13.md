@@ -3,9 +3,8 @@
 v2.2.13 hardens two remote-validation DoS surfaces identified in the
 2026-12-23 audit. Consensus and activation heights are unchanged.
 
-- Etchash cache capacity is four epochs, with a global minimum interval of five
-  seconds between cache builds. The claimed-hash target filter is not proof;
-  this is a mitigation, not a complete cache-architecture fix.
+- Etchash cache capacity is four epochs (from two). The claimed-hash target
+  filter is not proof; the cache-generation architecture fix remains open.
 - A process-wide CT/PQCT proof-byte bucket now backs the per-peer bucket for
   transaction relay and orphan replay.
 - The pre-push hook refuses to move an existing published release tag.
