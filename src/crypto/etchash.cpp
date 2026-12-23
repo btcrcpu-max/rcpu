@@ -56,19 +56,33 @@ inline void store32(unsigned char* p, uint32_t v)
 
 uint64_t mulmod(uint64_t a, uint64_t b, uint64_t m)
 {
-    // (a * b) % m without overflow, Russian-peasant style. Used only by the
-    // Miller-Rabin test; epoch-derived values are small so this is cheap.
+    // L-1 fix: full-width (a * b) % m.
+    //
+    // The former Russian-peasant implementation did `a <<= 1` unconditionally.
+    // That wraps for a >= 2^63 and yields a wrong residue whenever the modulus
+    // exceeds 2^63, so the function was only correct by accident: every caller
+    // currently passes an epoch-derived cache/dataset prime far below that
+    // bound. mulmod feeds IsPrime(), which feeds CalcCacheSize() and
+    // CalcDatasetSize(), i.e. the consensus-critical Etchash sizing path, so it
+    // must be correct for the whole uint64 domain rather than "correct on
+    // today's inputs".
+    if (m == 0) return 0;
+#if defined(__SIZEOF_INT128__)
+    return static_cast<uint64_t>((static_cast<unsigned __int128>(a) * b) % m);
+#else
+    // Portable fallback (MSVC): doubling loop that reduces both the running
+    // sum and the doubled operand without ever forming a value >= 2m.
     uint64_t r = 0;
+    a %= m;
     while (b) {
         if (b & 1) {
-            r += a;
-            if (r >= m || r < a) r -= m;
+            r = (r >= m - a) ? r - (m - a) : r + a;
         }
-        a <<= 1;
-        if (a >= m) a -= m;
+        a = (a >= m - a) ? a - (m - a) : a + a;
         b >>= 1;
     }
     return r;
+#endif
 }
 
 uint64_t powmod(uint64_t base, uint64_t exp, uint64_t m)

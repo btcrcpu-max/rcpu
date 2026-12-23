@@ -322,9 +322,12 @@ jobs:
           done
           echo "OK: CT consensus suites passed on the release build"
       - name: Package Linux
-        env:
-          GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
-          GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+        # S-02: the release signing key must never enter a build job. This job
+        # compiles the tree (and its toolchain) from an untrusted commit, so
+        # holding GPG_PRIVATE_KEY here turns any build-time compromise into a
+        # key compromise. The inner manifest is therefore left unsigned here and
+        # is signed in the `release` job, which is the only job that receives
+        # the key. The tarball checksum is recomputed there after signing.
         run: |
           PREFIX=$PWD/depends/x86_64-pc-linux-gnu
           PKGVER=$(sed -n 's/^PACKAGE_VERSION = //p' Makefile | head -1)
@@ -364,20 +367,9 @@ jobs:
           cp "doc/release-notes-v${PKGVER}.md" "$STAGE/RELEASE-NOTES.md"
           (cd "$STAGE" && sha256sum rcpud rcpu-qt rcpu-cli rcpu-tx rcpu-wallet \
             README.md COPYING RELEASE-NOTES.md RCPU-DEV-GPG-KEY.asc > SHA256SUMS)
-          # B-1: sign the inner manifest so the tarball is self-verifying.
-          FPR="934D5BC95DD4B3ACFEF521B9547633501FE4B8EE"
-          if [ -z "${GPG_PRIVATE_KEY:-}" ]; then
-            echo "ERROR: GPG_PRIVATE_KEY is required for the inner package signature"
-            exit 1
-          fi
-          echo "$GPG_PRIVATE_KEY" | gpg --batch --yes --import
-          gpg --batch --list-secret-keys "$FPR" >/dev/null
-          echo "$GPG_PASSPHRASE" | gpg --batch --yes --passphrase-fd 0 \
-            --pinentry-mode loopback --local-user "$FPR!" \
-            --output "$STAGE/SHA256SUMS.asc" --detach-sig "$STAGE/SHA256SUMS"
-          gpg --batch --verify "$STAGE/SHA256SUMS.asc" "$STAGE/SHA256SUMS"
-          gpg --batch --yes --delete-secret-keys "$FPR"
-          gpgconf --kill gpg-agent
+          # B-1: the inner manifest is signed by the `release` job (S-02), which
+          # unpacks this tarball, adds SHA256SUMS.asc and repacks it before the
+          # published checksum is computed. Do not reintroduce key material here.
           tar -C "$(dirname "$STAGE")" -czf \
             "rcpu-${PKGVER}-x86_64-linux-gnu.tgz" \
             "$(basename "$STAGE")"
@@ -689,6 +681,50 @@ jobs:
             done > SHA256SUMS-windows.txt
             cat SHA256SUMS-windows.txt
           )
+      - name: Sign the inner Linux package manifest
+        # S-02: moved out of the build job. This job only downloads finished
+        # artifacts and never runs a compiler, so it is the single place that is
+        # allowed to hold the release key. Signing changes the tarball bytes, so
+        # the published checksum is recomputed here, before Merge checksums.
+        env:
+          GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+          GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          FPR="934D5BC95DD4B3ACFEF521B9547633501FE4B8EE"
+          if [ -z "${GPG_PRIVATE_KEY:-}" ]; then
+            echo "ERROR: GPG_PRIVATE_KEY is required for the inner package signature"
+            exit 1
+          fi
+          shopt -s nullglob
+          TGZ_ARR=(linux/*-x86_64-linux-gnu.tgz)
+          if [ "${#TGZ_ARR[@]}" -ne 1 ]; then
+            echo "ERROR: expected exactly one Linux tarball, found ${#TGZ_ARR[@]}"
+            exit 1
+          fi
+          TGZ="${TGZ_ARR[0]}"
+          TARBALL="$(basename "$TGZ")"
+          WORK="$RUNNER_TEMP/inner-pkg"
+          rm -rf "$WORK" && mkdir -p "$WORK"
+          tar -C "$WORK" -xzf "$TGZ"
+          STAGE_DIRS=("$WORK"/*)
+          if [ "${#STAGE_DIRS[@]}" -ne 1 ] || [ ! -f "${STAGE_DIRS[0]}/SHA256SUMS" ]; then
+            echo "ERROR: tarball does not contain a single stage directory with SHA256SUMS"
+            exit 1
+          fi
+          STAGE="${STAGE_DIRS[0]}"
+          ( cd "$STAGE" && sha256sum -c SHA256SUMS )
+          echo "$GPG_PRIVATE_KEY" | gpg --batch --yes --import
+          gpg --batch --list-secret-keys "$FPR" >/dev/null
+          echo "$GPG_PASSPHRASE" | gpg --batch --yes --passphrase-fd 0 \
+            --pinentry-mode loopback --local-user "$FPR!" \
+            --output "$STAGE/SHA256SUMS.asc" --detach-sig "$STAGE/SHA256SUMS"
+          gpg --batch --verify "$STAGE/SHA256SUMS.asc" "$STAGE/SHA256SUMS"
+          rm -f "$TGZ"
+          tar -C "$WORK" -czf "linux/$TARBALL" "$(basename "$STAGE")"
+          ( cd linux && sha256sum "$TARBALL" > SHA256SUMS-linux.txt )
+          rm -rf "$WORK"
+
       - name: Merge checksums
         run: |
           cat linux/SHA256SUMS-linux.txt windows/SHA256SUMS-windows.txt > SHA256SUMS.txt

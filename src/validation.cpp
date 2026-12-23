@@ -3172,6 +3172,13 @@ bool Chainstate::ConnectTip(BlockValidationState& state, CBlockIndex* pindexNew,
     m_chain.SetTip(*pindexNew);
     UpdateTip(pindexNew);
 
+    // !RCPU H-1: keep the Etchash per-epoch verification caches warm. The call
+    // only schedules background work; it never blocks and never influences the
+    // verdict, so a cold cache can no longer force a 16 MiB build on the
+    // cs_main-holding block path once the tip approaches an epoch boundary.
+    MaybePrefetchEtchashCache(pindexNew->nHeight, m_chainman.GetParams().GetConsensus());
+    // !RCPU END
+
     const auto time_6{SteadyClock::now()};
     time_post_connect += time_6 - time_5;
     time_total += time_6 - time_1;

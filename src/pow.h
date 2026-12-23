@@ -134,6 +134,33 @@ uint256 GetEtchashSeedHash(int64_t nHeight, const Consensus::Params& params);
 int64_t GetEtchashEpoch(int64_t nHeight, const Consensus::Params& params);
 
 /**
+ * RCPU dual-algo etchash (H-1): keep the light-verification caches for the
+ * current and the next epoch warm in the background.
+ *
+ * Etchash light verification needs a ~16 MiB per-epoch cache. Building it is
+ * expensive (hundreds of milliseconds of CPU plus a 16 MiB allocation), so it
+ * must never happen synchronously on a verification path that holds cs_main or
+ * that is driven by untrusted input. This schedules a detached worker (tracked
+ * and joined at shutdown) for the tip epoch when it is not resident yet, and
+ * for the next epoch once the tip is within PREFETCH_DISTANCE blocks of the
+ * epoch boundary. It never blocks and never changes a verification verdict.
+ *
+ * Safe to call on every connected block.
+ */
+void MaybePrefetchEtchashCache(int64_t nHeight, const Consensus::Params& params);
+
+// --- H-1 test hooks. Never used by consensus code. -------------------------
+/** Drop every in-memory epoch cache so the next verification runs cold. */
+void ClearEtchashCacheForTest();
+/** Reset the build/disk-load counters. */
+void ResetEtchashCacheStatsForTest();
+/** How many epoch caches were actually *generated* (not served from disk or
+ *  from memory) since the last reset. */
+uint64_t EtchashCacheBuildCountForTest();
+/** How many epoch caches were served from the on-disk cache. */
+uint64_t EtchashCacheDiskLoadCountForTest();
+
+/**
  * Serialize the canonical 112-byte RandomX hash-domain input for a header
  * (P1-1): fields in canonical order with hashRandomX nulled. Byte-identical
  * to the legacy raw-memory layout pinned by the static_asserts in
