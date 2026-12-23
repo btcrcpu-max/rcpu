@@ -1319,10 +1319,9 @@ struct EtchashCacheEntry {
     std::vector<uint32_t> words;
 };
 
-/** Shared light-verification caches, keyed by epoch. Capacity 2 covers the
- *  active epoch plus the previous one (reorg boundary); generating a cache
- *  takes O(100ms), so a slightly larger window is unnecessary. */
-LRUCache<int64_t, std::shared_ptr<EtchashCacheEntry>> g_etchash_caches{2};
+/** Shared light-verification caches, keyed by epoch. Capacity 4 covers the
+ *  active epoch plus a few historical/reorg epochs. */
+LRUCache<int64_t, std::shared_ptr<EtchashCacheEntry>> g_etchash_caches{4};
 
 /** Serializes cache generation so concurrent verifiers do not build the same
  *  epoch twice. The LRU itself is internally locked; this only guards the
@@ -1436,6 +1435,7 @@ bool CheckProofOfWorkEtchash(const CBlockHeader& block, int64_t nHeight, const C
 
     const uint256 seed = etchash::SeedForEpoch(uint64_t(epoch));
     std::shared_ptr<EtchashCacheEntry> cache = GetEtchashCache(epoch, seed);
+    if (!cache) return false;
 
     // hashimotoLight's row count is derived from the full-DAG size, not the
     // cache size (see etchash::CalcDatasetSize). Passing cache->size here

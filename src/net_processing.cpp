@@ -227,6 +227,39 @@ static int64_t CTProofBytes(const CTransaction& tx)
     return bytes;
 }
 
+// Process-wide backstop for CT/PQCT proof verification. The per-peer budget
+// bounds one connection, but an inbound connection can be recreated and
+// multiple peers can multiply the cost. This bucket is shared by the tx relay
+// and orphan replay paths; block validation is intentionally not charged here.
+static constexpr int64_t GLOBAL_CT_PROOF_BUDGET_MAX{
+    static_cast<int64_t>(2) * MAX_PQCT_PROOF_BYTES};
+static constexpr int64_t GLOBAL_CT_PROOF_REFILL_PER_SEC{64 * 1024};
+static Mutex g_ct_proof_global_mutex;
+static int64_t g_ct_proof_global_tokens{GLOBAL_CT_PROOF_BUDGET_MAX};
+static std::chrono::steady_clock::time_point g_ct_proof_global_last{
+    std::chrono::steady_clock::now()};
+
+static bool ConsumeGlobalCTProofBudget(int64_t bytes)
+{
+    if (bytes <= 0) return true;
+    LOCK(g_ct_proof_global_mutex);
+    const auto now = std::chrono::steady_clock::now();
+    const int64_t elapsed_us =
+        std::chrono::duration_cast<std::chrono::microseconds>(
+            now - g_ct_proof_global_last).count();
+    if (elapsed_us > 0) {
+        const int64_t refill =
+            elapsed_us * GLOBAL_CT_PROOF_REFILL_PER_SEC / 1'000'000;
+        g_ct_proof_global_tokens =
+            std::min<int64_t>(GLOBAL_CT_PROOF_BUDGET_MAX,
+                              g_ct_proof_global_tokens + refill);
+        g_ct_proof_global_last = now;
+    }
+    if (g_ct_proof_global_tokens < bytes) return false;
+    g_ct_proof_global_tokens -= bytes;
+    return true;
+}
+
 struct Peer {
     /** Same id as the CNode object for this peer */
     const NodeId m_id{0};
@@ -3364,7 +3397,8 @@ bool PeerManagerImpl::ProcessOrphanTx(Peer& peer)
         // P2-9: orphans are replayed through the same mempool path; charge the
         // originating peer's CT verification budget as well.
         const int64_t ct_proof_bytes = CTProofBytes(*porphanTx);
-        if (ct_proof_bytes > 0 && !peer.ConsumeCTProofBudget(ct_proof_bytes)) {
+        if (ct_proof_bytes > 0 && (!peer.ConsumeCTProofBudget(ct_proof_bytes) ||
+                                   !ConsumeGlobalCTProofBudget(ct_proof_bytes))) {
             LogPrint(BCLog::MEMPOOL, "Deferring CT orphan tx %s (wtxid=%s) from peer=%d: rangeproof verification budget exhausted\n",
                      porphanTx->GetHash().ToString(), porphanTx->GetWitnessHash().ToString(), peer.m_id);
             return false;
@@ -4592,7 +4626,8 @@ void PeerManagerImpl::ProcessMessage(CNode& pfrom, const std::string& msg_type, 
         // P2-9: charge the peer's CT validation budget before entering the
         // mempool checks (rangeproof verification happens in CheckTxInputs).
         const int64_t ct_proof_bytes = CTProofBytes(tx);
-        if (ct_proof_bytes > 0 && !peer->ConsumeCTProofBudget(ct_proof_bytes)) {
+        if (ct_proof_bytes > 0 && (!peer->ConsumeCTProofBudget(ct_proof_bytes) ||
+                                   !ConsumeGlobalCTProofBudget(ct_proof_bytes))) {
             LogPrint(BCLog::MEMPOOL, "Ignoring CT tx %s (wtxid=%s) from peer=%d: rangeproof verification budget exhausted\n",
                      tx.GetHash().ToString(), tx.GetWitnessHash().ToString(), pfrom.GetId());
             return;
