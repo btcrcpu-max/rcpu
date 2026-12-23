@@ -1716,4 +1716,13 @@ bool CheckProofOfWorkEtchash(const CBlockHeader& block, int64_t nHeight, const C
     return true;
 }
 
+namespace {
+/** Unit-test and tool processes do not call Shutdown(); join any Etchash
+ *  prefetch workers before the static caches they use are destroyed. */
+struct EtchashPrefetchThreadJoinGuard {
+    ~EtchashPrefetchThreadJoinGuard() { StopRandomXThreads(); }
+};
+EtchashPrefetchThreadJoinGuard g_etchash_prefetch_thread_join_guard;
+} // namespace
+
 // !RCPU END
