@@ -159,6 +159,8 @@ void ResetEtchashCacheStatsForTest();
 uint64_t EtchashCacheBuildCountForTest();
 /** How many epoch caches were served from the on-disk cache. */
 uint64_t EtchashCacheDiskLoadCountForTest();
+/** Set the active-chain tip epoch used by the H-1 entry gate (tests only). */
+void SetEtchashTipEpochForTest(int64_t epoch);
 
 /**
  * Serialize the canonical 112-byte RandomX hash-domain input for a header
