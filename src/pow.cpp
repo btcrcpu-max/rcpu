@@ -1385,7 +1385,7 @@ bool LoadEtchashCacheFromDisk(int64_t epoch, uint64_t expected_size, std::vector
     const fs::path path = EtchashCacheFile(epoch);
     if (path.empty()) return false;
     std::error_code ec;
-    if (!fs::exists(path, ec) || ec) return false;
+    if (!fs::exists(path)) return false;
     const uintmax_t on_disk = fs::file_size(path, ec);
     if (ec || on_disk != expected_size + ETCHASH_CACHE_HEADER_SIZE) return false;
 
@@ -1414,8 +1414,7 @@ void SaveEtchashCacheToDisk(int64_t epoch, const std::vector<uint32_t>& words)
     const fs::path path = EtchashCacheFile(epoch);
     if (path.empty()) return;
     std::error_code ec;
-    fs::create_directories(path.parent_path(), ec);
-    if (ec) return;
+    fs::create_directories(path.parent_path());
 
     const size_t payload = words.size() * sizeof(uint32_t);
     std::vector<unsigned char> raw(ETCHASH_CACHE_HEADER_SIZE + payload);
