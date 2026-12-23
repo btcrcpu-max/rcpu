@@ -108,6 +108,20 @@ BOOST_AUTO_TEST_CASE(etchash_cache_size_table)
     }
 }
 
+// !RCPU (L-1 regression): the Miller-Rabin core (mulmod/powmod) used to wrap at
+// a >= 2^63 and therefore produced wrong residues for any modulus above 2^63.
+// Production only ever passes epoch-derived cache/dataset primes far below that
+// bound, so the defect was latent, but CalcCacheSize()/CalcDatasetSize() are
+// consensus-critical and must stay correct over the whole uint64 domain. The
+// largest prime below 2^64 and 2^64-1 (odd composite) exercise exactly the
+// range the old doubling loop got wrong.
+BOOST_AUTO_TEST_CASE(etchash_isprime_full_uint64_range)
+{
+    BOOST_CHECK(etchash::IsPrime(18446744073709551557ULL));   // 2^64 - 59, prime
+    BOOST_CHECK(!etchash::IsPrime(18446744073709551615ULL));  // 2^64 - 1, composite
+    BOOST_CHECK(etchash::IsPrime(2305843009213693951ULL));    // 2^61 - 1, Mersenne prime
+}
+
 // !RCPU (dual-algo etchash): seed_e = keccak256^epoch(32 zero bytes), matching
 // go-ethereum seedHash and the Python reference implementation.
 BOOST_AUTO_TEST_CASE(etchash_seed_for_epoch)

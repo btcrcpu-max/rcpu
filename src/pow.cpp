@@ -19,14 +19,20 @@
 #include <crypto/keccak.h>
 #include <crypto/sha256.h>
 #include <util/strencodings.h>
+#include <util/fs.h>
 #include <limits>
 #include <randomx.h>
 #include <logging.h>
+#include <condition_variable>
+#include <cstdio>
 #include <cstring>
 #include <list>
 #include <map>
+#include <mutex>
 #include <optional>
+#include <set>
 #include <stdexcept>
+#include <string>
 #include <system_error>
 #include <thread>
 #include <vector>
@@ -1323,30 +1329,203 @@ struct EtchashCacheEntry {
  *  active epoch plus a few historical/reorg epochs. */
 LRUCache<int64_t, std::shared_ptr<EtchashCacheEntry>> g_etchash_caches{4};
 
-/** Serializes cache generation so concurrent verifiers do not build the same
- *  epoch twice. The LRU itself is internally locked; this only guards the
- *  check-generate-insert sequence. */
-Mutex g_etchash_cache_gen;
+/** H-1: epoch -> generation state machine.
+ *
+ *  This mutex is deliberately NOT held while GenerateCache() runs. The previous
+ *  implementation serialized every cache user (including callers asking for a
+ *  completely different epoch) behind one global lock for the whole duration of
+ *  a 16 MiB epoch build, so a single forged header for a cold epoch could stall
+ *  all Etchash work, and the stall happened inside cs_main when the request came
+ *  from block validation.
+ *
+ *  Lock order: this mutex may be held while taking the LRU's internal mutex
+ *  (via try_get/insert), never the other way round.
+ */
+std::mutex g_etchash_cache_state_mutex;
+std::condition_variable g_etchash_cache_state_cv;
+/** Epochs some thread is currently building (single-flight). */
+std::set<int64_t> g_etchash_cache_building;
+/** Epochs a background prefetch worker has already been started for. */
+std::set<int64_t> g_etchash_cache_prefetching;
+
+/** Fixed on-disk format: magic, SHA-256 of the payload, payload. The checksum
+ *  exists so a truncated or corrupted cache file is rebuilt instead of being
+ *  trusted: a wrong cache would produce a wrong etchash verdict, i.e. a silent
+ *  consensus split. */
+constexpr char ETCHASH_CACHE_MAGIC[8] = {'R', 'C', 'P', 'U', 'E', 'C', '0', '1'};
+constexpr size_t ETCHASH_CACHE_HEADER_SIZE = sizeof(ETCHASH_CACHE_MAGIC) + 32;
+
+/** On-disk cache directory, or an empty path when the node has no datadir (unit
+ *  tests, tools), in which case the cache is memory-only. */
+fs::path EtchashCacheDir()
+{
+    const fs::path datadir = gArgs.GetDataDirNet();
+    if (datadir.empty()) return {};
+    return datadir / "etchash_cache";
+}
+
+fs::path EtchashCacheFile(int64_t epoch)
+{
+    const fs::path dir = EtchashCacheDir();
+    if (dir.empty()) return {};
+    return dir / fs::PathFromString(std::to_string(epoch) + ".bin");
+}
+
+/** Load a persisted epoch cache. Any problem (missing, wrong size, bad magic,
+ *  checksum mismatch, short read) returns false and the caller regenerates. */
+bool LoadEtchashCacheFromDisk(int64_t epoch, uint64_t expected_size, std::vector<uint32_t>& words)
+{
+    const fs::path path = EtchashCacheFile(epoch);
+    if (path.empty()) return false;
+    std::error_code ec;
+    if (!fs::exists(path, ec) || ec) return false;
+    const uintmax_t on_disk = fs::file_size(path, ec);
+    if (ec || on_disk != expected_size + ETCHASH_CACHE_HEADER_SIZE) return false;
+
+    std::vector<unsigned char> raw(expected_size + ETCHASH_CACHE_HEADER_SIZE);
+    FILE* file = fsbridge::fopen(path, "rb");
+    if (file == nullptr) return false;
+    const size_t nread = std::fread(raw.data(), 1, raw.size(), file);
+    std::fclose(file);
+    if (nread != raw.size()) return false;
+    if (std::memcmp(raw.data(), ETCHASH_CACHE_MAGIC, sizeof(ETCHASH_CACHE_MAGIC)) != 0) return false;
+
+    unsigned char digest[CSHA256::OUTPUT_SIZE];
+    CSHA256().Write(raw.data() + ETCHASH_CACHE_HEADER_SIZE, expected_size).Finalize(digest);
+    if (std::memcmp(digest, raw.data() + sizeof(ETCHASH_CACHE_MAGIC), sizeof(digest)) != 0) return false;
+
+    words.resize(expected_size / sizeof(uint32_t));
+    std::memcpy(words.data(), raw.data() + ETCHASH_CACHE_HEADER_SIZE, expected_size);
+    return true;
+}
+
+/** Persist an epoch cache. Best effort: a failure only costs a rebuild later.
+ *  Called at most once per epoch (epochs are immutable), so the disk write is
+ *  never repeated for the same data. */
+void SaveEtchashCacheToDisk(int64_t epoch, const std::vector<uint32_t>& words)
+{
+    const fs::path path = EtchashCacheFile(epoch);
+    if (path.empty()) return;
+    std::error_code ec;
+    fs::create_directories(path.parent_path(), ec);
+    if (ec) return;
+
+    const size_t payload = words.size() * sizeof(uint32_t);
+    std::vector<unsigned char> raw(ETCHASH_CACHE_HEADER_SIZE + payload);
+    std::memcpy(raw.data(), ETCHASH_CACHE_MAGIC, sizeof(ETCHASH_CACHE_MAGIC));
+    CSHA256().Write(reinterpret_cast<const unsigned char*>(words.data()), payload)
+        .Finalize(raw.data() + sizeof(ETCHASH_CACHE_MAGIC));
+    std::memcpy(raw.data() + ETCHASH_CACHE_HEADER_SIZE, words.data(), payload);
+
+    fs::path tmp = path;
+    tmp += ".tmp";
+    FILE* file = fsbridge::fopen(tmp, "wb");
+    if (file == nullptr) return;
+    const size_t written = std::fwrite(raw.data(), 1, raw.size(), file);
+    const bool flushed = std::fflush(file) == 0;
+    const bool closed = std::fclose(file) == 0;
+    if (!flushed || !closed || written != raw.size()) {
+        fs::remove(tmp, ec);
+        return;
+    }
+    fs::rename(tmp, path, ec);
+    if (ec) fs::remove(tmp, ec);
+}
 
 std::shared_ptr<EtchashCacheEntry> GetEtchashCache(int64_t epoch, const uint256& seed)
 {
-    LOCK(g_etchash_cache_gen);
-    if (g_etchash_caches.contains(epoch)) {
-        return g_etchash_caches.get(epoch);
+    // Fast path: resident epoch, no state-machine involvement.
+    {
+        std::shared_ptr<EtchashCacheEntry> hit;
+        if (g_etchash_caches.try_get(epoch, hit)) return hit;
     }
+
+    {
+        std::unique_lock<std::mutex> lock(g_etchash_cache_state_mutex);
+        for (;;) {
+            std::shared_ptr<EtchashCacheEntry> hit;
+            if (g_etchash_caches.try_get(epoch, hit)) return hit;
+            // Single-flight: exactly one thread builds an epoch; the rest wait
+            // instead of duplicating a 16 MiB allocation and the CPU work.
+            if (g_etchash_cache_building.insert(epoch).second) break;
+            g_etchash_cache_state_cv.wait(lock);
+        }
+    }
+
     auto entry = std::make_shared<EtchashCacheEntry>();
     entry->size = etchash::CalcCacheSize(uint64_t(epoch));
-    const auto start{SteadyClock::now()};
-    LogDebug(BCLog::VALIDATION, "etchash: generating verification cache for epoch %d (%u bytes)...\n",
-              epoch, entry->size);
-    entry->words = etchash::GenerateCache(entry->size, seed);
-    LogDebug(BCLog::VALIDATION, "etchash: epoch %d cache generated in %dms\n",
-              epoch, Ticks<std::chrono::milliseconds>(SteadyClock::now() - start));
-    g_etchash_caches.insert(epoch, entry);
+    if (!LoadEtchashCacheFromDisk(epoch, entry->size, entry->words)) {
+        const auto start{SteadyClock::now()};
+        LogDebug(BCLog::VALIDATION, "etchash: generating verification cache for epoch %d (%u bytes)...\n",
+                 epoch, entry->size);
+        entry->words = etchash::GenerateCache(entry->size, seed);
+        LogDebug(BCLog::VALIDATION, "etchash: epoch %d cache generated in %dms\n",
+                 epoch, Ticks<std::chrono::milliseconds>(SteadyClock::now() - start));
+        SaveEtchashCacheToDisk(epoch, entry->words);
+    }
+
+    {
+        std::lock_guard<std::mutex> lock(g_etchash_cache_state_mutex);
+        g_etchash_caches.insert(epoch, entry);
+        g_etchash_cache_building.erase(epoch);
+    }
+    g_etchash_cache_state_cv.notify_all();
     return entry;
 }
 
+bool EtchashCacheIsResident(int64_t epoch)
+{
+    std::shared_ptr<EtchashCacheEntry> hit;
+    return g_etchash_caches.try_get(epoch, hit);
+}
+
+/** Start one background build for `epoch` unless it is already resident or a
+ *  worker (build or prefetch) already covers it. */
+void StartEtchashCachePrefetch(int64_t epoch, const uint256& seed)
+{
+    {
+        std::lock_guard<std::mutex> lock(g_etchash_cache_state_mutex);
+        if (g_etchash_cache_building.count(epoch) != 0) return;
+        if (g_etchash_cache_prefetching.count(epoch) != 0) return;
+        std::shared_ptr<EtchashCacheEntry> hit;
+        if (g_etchash_caches.try_get(epoch, hit)) return;
+        g_etchash_cache_prefetching.insert(epoch);
+    }
+
+    // Reuse the RandomX background-thread vector so Shutdown() joins this worker
+    // too, before the static caches it touches are destroyed.
+    LOCK(g_rx_threads_mutex);
+    g_rx_threads.emplace_back([epoch, seed]() {
+        GetEtchashCache(epoch, seed);
+        std::lock_guard<std::mutex> lock(g_etchash_cache_state_mutex);
+        g_etchash_cache_prefetching.erase(epoch);
+    });
+}
+
 } // namespace
+
+void MaybePrefetchEtchashCache(int64_t nHeight, const Consensus::Params& params)
+{
+    const int64_t epoch = GetEtchashEpoch(nHeight, params);
+    if (epoch < 0) return;
+
+    // The tip epoch is what the next block will be verified against. After a
+    // restart it is cold; build it in the background now so the next block does
+    // not have to generate it inside cs_main.
+    if (!EtchashCacheIsResident(epoch)) {
+        StartEtchashCachePrefetch(epoch, etchash::SeedForEpoch(uint64_t(epoch)));
+    }
+
+    // Pre-build the next epoch before the boundary so the hand-over never runs
+    // on the verification path.
+    constexpr int64_t PREFETCH_DISTANCE{500};
+    if (params.nEtchashEpochLength <= 0) return;
+    const int64_t offset = (nHeight - params.nDualAlgoActivationHeight) % params.nEtchashEpochLength;
+    if (params.nEtchashEpochLength - offset > PREFETCH_DISTANCE) return;
+    const int64_t next_epoch = epoch + 1;
+    if (EtchashCacheIsResident(next_epoch)) return;
+    StartEtchashCachePrefetch(next_epoch, etchash::SeedForEpoch(uint64_t(next_epoch)));
+}
 
 /**
  * RCPU dual-algo: verify an Etchash (ECIP-1099, light verification) block.
