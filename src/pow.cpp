@@ -1319,21 +1319,30 @@ struct EtchashCacheEntry {
     std::vector<uint32_t> words;
 };
 
-/** Shared light-verification caches, keyed by epoch. Capacity 2 covers the
- *  active epoch plus the previous one (reorg boundary); generating a cache
- *  takes O(100ms), so a slightly larger window is unnecessary. */
-LRUCache<int64_t, std::shared_ptr<EtchashCacheEntry>> g_etchash_caches{2};
+/** Shared light-verification caches, keyed by epoch. Capacity 4 covers the
+ *  active epoch plus a few historical/reorg epochs; generating a cache takes
+ *  O(100ms), so a miss is still rate-limited below. */
+LRUCache<int64_t, std::shared_ptr<EtchashCacheEntry>> g_etchash_caches{4};
 
 /** Serializes cache generation so concurrent verifiers do not build the same
  *  epoch twice. The LRU itself is internally locked; this only guards the
  *  check-generate-insert sequence. */
 Mutex g_etchash_cache_gen;
+std::chrono::steady_clock::time_point g_etchash_last_cache_generation{};
 
 std::shared_ptr<EtchashCacheEntry> GetEtchashCache(int64_t epoch, const uint256& seed)
 {
     LOCK(g_etchash_cache_gen);
     if (g_etchash_caches.contains(epoch)) {
         return g_etchash_caches.get(epoch);
+    }
+    // A cache miss may be attacker-triggered (a self-declared PoW claim can be
+    // made to pass the cheap target precheck). Bound generation by a short
+    // global cool-down; a legitimate epoch transition retries after it.
+    const auto now = std::chrono::steady_clock::now();
+    if (g_etchash_last_cache_generation.time_since_epoch().count() != 0 &&
+        now - g_etchash_last_cache_generation < std::chrono::seconds(5)) {
+        return nullptr;
     }
     auto entry = std::make_shared<EtchashCacheEntry>();
     entry->size = etchash::CalcCacheSize(uint64_t(epoch));
@@ -1344,6 +1353,7 @@ std::shared_ptr<EtchashCacheEntry> GetEtchashCache(int64_t epoch, const uint256&
     LogDebug(BCLog::VALIDATION, "etchash: epoch %d cache generated in %dms\n",
               epoch, Ticks<std::chrono::milliseconds>(SteadyClock::now() - start));
     g_etchash_caches.insert(epoch, entry);
+    g_etchash_last_cache_generation = std::chrono::steady_clock::now();
     return entry;
 }
 
@@ -1436,6 +1446,7 @@ bool CheckProofOfWorkEtchash(const CBlockHeader& block, int64_t nHeight, const C
 
     const uint256 seed = etchash::SeedForEpoch(uint64_t(epoch));
     std::shared_ptr<EtchashCacheEntry> cache = GetEtchashCache(epoch, seed);
+    if (!cache) return false;
 
     // hashimotoLight's row count is derived from the full-DAG size, not the
     // cache size (see etchash::CalcDatasetSize). Passing cache->size here
