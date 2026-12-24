@@ -97,7 +97,7 @@ bool CheckProofOfWorkRandomX(const CBlockHeader& block, const Consensus::Params&
  * computed result is returned via outHash even when it misses the target, so
  * pool software can validate shares.
  */
-bool CheckProofOfWorkEtchash(const CBlockHeader& block, int64_t nHeight, const Consensus::Params& params, POWVerifyMode mode = POW_VERIFY_FULL, uint256 *outHash = nullptr);
+bool CheckProofOfWorkEtchash(const CBlockHeader& block, int64_t nHeight, const Consensus::Params& params, POWVerifyMode mode = POW_VERIFY_FULL, uint256 *outHash = nullptr, bool* out_cache_unavailable = nullptr);
 
 /**
  * RCPU dual-algo: the proof-of-work algorithm a header at `nHeight` must

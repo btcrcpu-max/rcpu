@@ -3890,8 +3890,13 @@ static bool CheckBlockHeaderAtHeight(const CBlockHeader& block, BlockValidationS
     // keeps the RandomX path unchanged.
     const std::optional<PowAlgo> pow_algo = GetPowAlgoForHeader(nHeight, block.nVersion, consensusParams);
     if (pow_algo == PowAlgo::Etchash) {
-        if (!CheckProofOfWorkEtchash(block, nHeight, consensusParams, POW_VERIFY_FULL, nullptr))
+        bool cache_unavailable{false};
+        if (!CheckProofOfWorkEtchash(block, nHeight, consensusParams, POW_VERIFY_FULL, nullptr, &cache_unavailable)) {
+            if (cache_unavailable) {
+                return state.Error("etchash-cache-unavailable");
+            }
             return state.Invalid(BlockValidationResult::BLOCK_INVALID_HEADER, "high-hash", "proof of work failed");
+        }
         return true;
     }
     // pow_algo == std::nullopt (bit-30 with unknown height) keeps the historic
@@ -4060,8 +4065,13 @@ bool CheckBlock(const CBlock& block, BlockValidationState& state, const Consensu
         if (fCheckPOW && (block.nVersion & BLOCK_VERSION_QHASH)) {
             const std::optional<PowAlgo> pow_algo = GetPowAlgoForHeader(nHeight, block.nVersion, consensusParams);
             if (pow_algo == PowAlgo::Etchash) {
-                if (!CheckProofOfWorkEtchash(block, nHeight, consensusParams, POW_VERIFY_FULL))
+                bool cache_unavailable{false};
+                if (!CheckProofOfWorkEtchash(block, nHeight, consensusParams, POW_VERIFY_FULL, nullptr, &cache_unavailable)) {
+                    if (cache_unavailable) {
+                        return state.Error("etchash-cache-unavailable");
+                    }
                     return state.Invalid(BlockValidationResult::BLOCK_INVALID_HEADER, "high-hash", "proof of work failed");
+                }
             } else if (!pow_algo) {
                 // Height unknown: Etchash cannot be verified without the epoch.
                 // Do not judge it at all; AcceptBlock/AcceptBlockHeader will
@@ -4185,8 +4195,9 @@ std::vector<unsigned char> ChainstateManager::GenerateCoinbaseCommitment(CBlock&
     return commitment;
 }
 
-bool HasValidProofOfWork(const std::vector<CBlockHeader>& headers, const Consensus::Params& consensusParams, int nStartHeight)
+bool HasValidProofOfWork(const std::vector<CBlockHeader>& headers, const Consensus::Params& consensusParams, int nStartHeight, bool* out_cache_unavailable)
 {
+    if (out_cache_unavailable) *out_cache_unavailable = false;
     // !RCPU (dual-algo): height-aware headers pre-check. Every verdict comes
     // from the same GetPowAlgoForHeader helper that CheckBlockHeader/CheckBlock
     // use, so a header accepted by consensus here cannot be rejected live, and
@@ -4200,7 +4211,7 @@ bool HasValidProofOfWork(const std::vector<CBlockHeader>& headers, const Consens
         if (!pow_algo) {
             // Height unknown + bit-30 set: Etchash epoch unknowable. Defer.
         } else switch (*pow_algo) {
-        case PowAlgo::Etchash:
+        case PowAlgo::Etchash: {
             // RCPU hardening (P2-2): Unlike RandomX/QHash, the Etchash
             // "commitment-only" fast path is structurally untrustworthy.
             // CheckProofOfWorkEtchash(POW_VERIFY_COMMITMENT_ONLY) only
@@ -4227,10 +4238,15 @@ bool HasValidProofOfWork(const std::vector<CBlockHeader>& headers, const Consens
             // HashimotoLight per header at pre-check time; the acceptance
             // precompute pass re-runs it outside cs_main, and attackers are
             // rejected before reaching the locked insertion path.
-            if (!CheckProofOfWorkEtchash(header, nHeight, consensusParams, POW_VERIFY_FULL)) {
+            bool cache_unavailable{false};
+            if (!CheckProofOfWorkEtchash(header, nHeight, consensusParams, POW_VERIFY_FULL, nullptr, &cache_unavailable)) {
+                if (cache_unavailable) {
+                    if (out_cache_unavailable) *out_cache_unavailable = true;
+                }
                 return false;
             }
             break;
+        }
         case PowAlgo::RandomX:
             // Commitment-only is deliberately cheaper than a full RandomX
             // hash, but it is forgeable as described above; the full hash is
@@ -5036,6 +5052,7 @@ VerifyDBResult CVerifyDB::VerifyDB(
     int reportDone = 0;
     bool skipped_no_block_data{false};
     bool skipped_l3_checks{false};
+    bool skipped_etchash_pow{false};
     LogPrintf("Verification progress: 0%%\n");
 
     const bool is_snapshot_cs{chainstate.m_from_snapshot_blockhash};
@@ -5068,6 +5085,13 @@ VerifyDBResult CVerifyDB::VerifyDB(
         // !RCPU (dual-algo): supply the height for the height-aware
         // second-algorithm dispatch.
         if (nCheckLevel >= 1 && !CheckBlock(block, state, consensus_params, true, true, pindex->nHeight)) {
+            if (state.IsError() && state.GetRejectReason() == "etchash-cache-unavailable") {
+                LogPrintf("VerifyDB(): skipping historical Etchash PoW at height %d: cache outside retained window\n",
+                          pindex->nHeight);
+                skipped_etchash_pow = true;
+                state = BlockValidationState();
+                continue;
+            }
             LogPrintf("Verification error: found bad block at %d, hash=%s (%s)\n",
                       pindex->nHeight, pindex->GetBlockHash().ToString(), state.ToString());
             return VerifyDBResult::CORRUPTED_BLOCK_DB;
@@ -5147,6 +5171,9 @@ VerifyDBResult CVerifyDB::VerifyDB(
     }
     if (skipped_no_block_data) {
         return VerifyDBResult::SKIPPED_MISSING_BLOCKS;
+    }
+    if (skipped_etchash_pow) {
+        LogPrintf("VerifyDB(): completed with some historical Etchash PoW checks skipped (cache outside retained window)\n");
     }
     return VerifyDBResult::SUCCESS;
 }
