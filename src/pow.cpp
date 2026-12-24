@@ -1357,6 +1357,8 @@ std::atomic<uint64_t> g_etchash_cache_builds{0};
 std::atomic<uint64_t> g_etchash_cache_disk_loads{0};
 /** Active-chain tip epoch, updated by ConnectTip/IBD latch. -1 means unknown. */
 std::atomic<int64_t> g_etchash_tip_epoch{-1};
+/** Last epoch for which the on-disk cache directory was pruned. */
+std::atomic<int64_t> g_etchash_last_pruned_epoch{-1};
 
 /** H-1 entry gate: after IBD, only epochs near the active tip may populate the
  *  cache. A forged header/block for a distant historical or future epoch must
@@ -1373,7 +1375,7 @@ bool EtchashEpochOutsideTipWindow(int64_t epoch)
  *  exists so a truncated or corrupted cache file is rebuilt instead of being
  *  trusted: a wrong cache would produce a wrong etchash verdict, i.e. a silent
  *  consensus split. */
-constexpr char ETCHASH_CACHE_MAGIC[8] = {'R', 'C', 'P', 'U', 'E', 'C', '0', '1'};
+constexpr char ETCHASH_CACHE_MAGIC[8] = {'R', 'C', 'P', 'U', 'E', 'C', '0', '2'};
 constexpr size_t ETCHASH_CACHE_HEADER_SIZE = sizeof(ETCHASH_CACHE_MAGIC) + 32;
 
 /** On-disk cache directory, or an empty path when the node has no datadir (unit
@@ -1434,8 +1436,13 @@ bool LoadEtchashCacheFromDisk(int64_t epoch, uint64_t expected_size, std::vector
     if (nread != raw.size()) return false;
     if (std::memcmp(raw.data(), ETCHASH_CACHE_MAGIC, sizeof(ETCHASH_CACHE_MAGIC)) != 0) return false;
 
+    unsigned char epoch_le[8];
+    WriteLE64(epoch_le, static_cast<uint64_t>(epoch));
     unsigned char digest[CSHA256::OUTPUT_SIZE];
-    CSHA256().Write(raw.data() + ETCHASH_CACHE_HEADER_SIZE, expected_size).Finalize(digest);
+    CSHA256().Write(reinterpret_cast<const unsigned char*>(ETCHASH_CACHE_MAGIC), sizeof(ETCHASH_CACHE_MAGIC))
+        .Write(epoch_le, sizeof(epoch_le))
+        .Write(raw.data() + ETCHASH_CACHE_HEADER_SIZE, expected_size)
+        .Finalize(digest);
     if (std::memcmp(digest, raw.data() + sizeof(ETCHASH_CACHE_MAGIC), sizeof(digest)) != 0) return false;
 
     words.resize(expected_size / sizeof(uint32_t));
@@ -1456,7 +1463,11 @@ void SaveEtchashCacheToDisk(int64_t epoch, const std::vector<uint32_t>& words, c
     const size_t payload = words.size() * sizeof(uint32_t);
     std::vector<unsigned char> raw(ETCHASH_CACHE_HEADER_SIZE + payload);
     std::memcpy(raw.data(), ETCHASH_CACHE_MAGIC, sizeof(ETCHASH_CACHE_MAGIC));
-    CSHA256().Write(reinterpret_cast<const unsigned char*>(words.data()), payload)
+    unsigned char epoch_le[8];
+    WriteLE64(epoch_le, static_cast<uint64_t>(epoch));
+    CSHA256().Write(reinterpret_cast<const unsigned char*>(ETCHASH_CACHE_MAGIC), sizeof(ETCHASH_CACHE_MAGIC))
+        .Write(epoch_le, sizeof(epoch_le))
+        .Write(reinterpret_cast<const unsigned char*>(words.data()), payload)
         .Finalize(raw.data() + sizeof(ETCHASH_CACHE_MAGIC));
     std::memcpy(raw.data() + ETCHASH_CACHE_HEADER_SIZE, words.data(), payload);
 
@@ -1496,19 +1507,27 @@ std::shared_ptr<EtchashCacheEntry> GetEtchashCache(int64_t epoch, const uint256&
         }
     }
 
-    auto entry = std::make_shared<EtchashCacheEntry>();
-    entry->size = etchash::CalcCacheSize(uint64_t(epoch));
-    if (LoadEtchashCacheFromDisk(epoch, entry->size, entry->words, cache_dir)) {
-        g_etchash_cache_disk_loads.fetch_add(1, std::memory_order_relaxed);
-    } else {
-        const auto start{SteadyClock::now()};
-        LogDebug(BCLog::VALIDATION, "etchash: generating verification cache for epoch %d (%u bytes)...\n",
-                 epoch, entry->size);
-        entry->words = etchash::GenerateCache(entry->size, seed);
-        g_etchash_cache_builds.fetch_add(1, std::memory_order_relaxed);
-        LogDebug(BCLog::VALIDATION, "etchash: epoch %d cache generated in %dms\n",
-                 epoch, Ticks<std::chrono::milliseconds>(SteadyClock::now() - start));
-        SaveEtchashCacheToDisk(epoch, entry->words, cache_dir);
+    std::shared_ptr<EtchashCacheEntry> entry;
+    try {
+        entry = std::make_shared<EtchashCacheEntry>();
+        entry->size = etchash::CalcCacheSize(uint64_t(epoch));
+        if (LoadEtchashCacheFromDisk(epoch, entry->size, entry->words, cache_dir)) {
+            g_etchash_cache_disk_loads.fetch_add(1, std::memory_order_relaxed);
+        } else {
+            const auto start{SteadyClock::now()};
+            LogDebug(BCLog::VALIDATION, "etchash: generating verification cache for epoch %d (%u bytes)...\n",
+                     epoch, entry->size);
+            entry->words = etchash::GenerateCache(entry->size, seed);
+            g_etchash_cache_builds.fetch_add(1, std::memory_order_relaxed);
+            LogDebug(BCLog::VALIDATION, "etchash: epoch %d cache generated in %dms\n",
+                     epoch, Ticks<std::chrono::milliseconds>(SteadyClock::now() - start));
+            SaveEtchashCacheToDisk(epoch, entry->words, cache_dir);
+        }
+    } catch (...) {
+        std::lock_guard<std::mutex> lock(g_etchash_cache_state_mutex);
+        g_etchash_cache_building.erase(epoch);
+        g_etchash_cache_state_cv.notify_all();
+        return nullptr;
     }
 
     {
@@ -1541,12 +1560,26 @@ void StartEtchashCachePrefetch(int64_t epoch, const uint256& seed, const fs::pat
 
     // Reuse the RandomX background-thread vector so Shutdown() joins this worker
     // too, before the static caches it touches are destroyed.
-    LOCK(g_rx_threads_mutex);
-    g_rx_threads.emplace_back([epoch, seed, cache_dir]() {
-        GetEtchashCache(epoch, seed, cache_dir);
+    try {
+        LOCK(g_rx_threads_mutex);
+        g_rx_threads.emplace_back([epoch, seed, cache_dir]() {
+            try {
+                GetEtchashCache(epoch, seed, cache_dir);
+            } catch (...) {
+                // Never let a background cache failure terminate the process.
+                std::lock_guard<std::mutex> lock(g_etchash_cache_state_mutex);
+                g_etchash_cache_building.erase(epoch);
+                g_etchash_cache_state_cv.notify_all();
+            }
+            std::lock_guard<std::mutex> lock(g_etchash_cache_state_mutex);
+            g_etchash_cache_prefetching.erase(epoch);
+        });
+    } catch (...) {
         std::lock_guard<std::mutex> lock(g_etchash_cache_state_mutex);
         g_etchash_cache_prefetching.erase(epoch);
-    });
+        g_etchash_cache_state_cv.notify_all();
+        LogPrintf("Error: could not start Etchash cache prefetch thread for epoch %d\n", epoch);
+    }
 }
 
 } // namespace
@@ -1557,7 +1590,9 @@ void MaybePrefetchEtchashCache(int64_t nHeight, const Consensus::Params& params)
     if (epoch < 0) return;
     g_etchash_tip_epoch.store(epoch, std::memory_order_relaxed);
     const fs::path cache_dir = EtchashCacheDir();
-    PruneEtchashCacheDir(epoch, cache_dir);
+    if (g_etchash_last_pruned_epoch.exchange(epoch, std::memory_order_relaxed) != epoch) {
+        PruneEtchashCacheDir(epoch, cache_dir);
+    }
 
     // The tip epoch is what the next block will be verified against. After a
     // restart it is cold; build it in the background now so the next block does
@@ -1624,8 +1659,10 @@ void SetEtchashTipEpochForTest(int64_t epoch)
  * nEtchashEpochLength. Light verification walks the shared per-epoch cache
  * via generateDatasetItem; no full DAG is materialized.
  */
-bool CheckProofOfWorkEtchash(const CBlockHeader& block, int64_t nHeight, const Consensus::Params& params, POWVerifyMode verifyMode, uint256 *outHash)
+bool CheckProofOfWorkEtchash(const CBlockHeader& block, int64_t nHeight, const Consensus::Params& params, POWVerifyMode verifyMode, uint256 *outHash, bool* out_cache_unavailable)
 {
+    if (out_cache_unavailable) *out_cache_unavailable = false;
+
     // Genesis block: skip verification (mirrors the RandomX path).
     if (block.hashPrevBlock.IsNull()) {
         if (outHash) *outHash = block.hashRandomX;
@@ -1696,7 +1733,10 @@ bool CheckProofOfWorkEtchash(const CBlockHeader& block, int64_t nHeight, const C
 
     const uint256 seed = etchash::SeedForEpoch(uint64_t(epoch));
     std::shared_ptr<EtchashCacheEntry> cache = GetEtchashCache(epoch, seed, EtchashCacheDir());
-    if (!cache) return false;
+    if (!cache) {
+        if (out_cache_unavailable) *out_cache_unavailable = true;
+        return false;
+    }
 
     // hashimotoLight's row count is derived from the full-DAG size, not the
     // cache size (see etchash::CalcDatasetSize). Passing cache->size here

@@ -1631,8 +1631,14 @@ BOOST_AUTO_TEST_CASE(etchash_cache_far_epoch_gated_after_ibd)
 
     // Height 150 is epoch 0, far behind tip epoch 10. A cold cache miss must
     // be rejected without generating the 16 MiB cache.
-    BOOST_CHECK(!CheckProofOfWorkEtchash(EtchashForgedHeader::Make(), 150, params, POW_VERIFY_FULL));
+    bool cache_unavailable{false};
+    BOOST_CHECK(!CheckProofOfWorkEtchash(EtchashForgedHeader::Make(), 150, params, POW_VERIFY_FULL, nullptr, &cache_unavailable));
+    BOOST_CHECK(cache_unavailable);
     BOOST_CHECK_EQUAL(EtchashCacheBuildCountForTest(), uint64_t{0});
+
+    bool pow_unknown{false};
+    BOOST_CHECK(!HasValidProofOfWork({EtchashForgedHeader::Make()}, params, 150, &pow_unknown));
+    BOOST_CHECK(pow_unknown);
 
     g_isIBDFinished = old_ibd;
     SetEtchashTipEpochForTest(-1);

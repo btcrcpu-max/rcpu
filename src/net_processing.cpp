@@ -2821,7 +2821,15 @@ bool PeerManagerImpl::CheckHeadersPoW(const std::vector<CBlockHeader>& headers, 
     // invalid PoW after activation).
     if (first_unknown < headers.size()) {
         const std::vector<CBlockHeader> unknown(headers.begin() + first_unknown, headers.end());
-        if (!HasValidProofOfWork(unknown, consensusParams, nStartHeight)) {
+        bool cache_unavailable{false};
+        if (!HasValidProofOfWork(unknown, consensusParams, nStartHeight, &cache_unavailable)) {
+            if (cache_unavailable) {
+                // A local cache miss is not evidence that the peer is dishonest.
+                // Drop the batch; the node may need a restart if its tip is far
+                // behind the retained epoch window.
+                LogPrint(BCLog::NET, "CheckHeadersPoW: Etchash cache unavailable for a distant epoch; dropping peer=%d batch without penalty\n", peer.m_id);
+                return false;
+            }
             Misbehaving(peer, 100, "header with invalid proof of work");
             return false;
         }
@@ -3364,6 +3372,10 @@ void PeerManagerImpl::ProcessHeadersMessage(CNode& pfrom, Peer& peer,
                 RefundRandomXHeaderBudget(refund);
             }
             MaybePunishNodeForBlock(pfrom.GetId(), state, via_compact_block, "invalid header received");
+            return;
+        } else if (state.IsError()) {
+            LogPrint(BCLog::NET, "ProcessHeadersMessage: deferred header validation (%s) peer=%d\n",
+                     state.ToString(), pfrom.GetId());
             return;
         }
     }
@@ -4809,6 +4821,11 @@ void PeerManagerImpl::ProcessMessage(CNode& pfrom, const std::string& msg_type, 
         if (!m_chainman.ProcessNewBlockHeaders({cmpctblock.header}, /*min_pow_checked=*/true, state, &pindex)) {
             if (state.IsInvalid()) {
                 MaybePunishNodeForBlock(pfrom.GetId(), state, /*via_compact_block=*/true, "invalid header via cmpctblock");
+                return;
+            }
+            if (state.IsError()) {
+                LogPrint(BCLog::NET, "Ignoring cmpctblock header from peer %d: deferred validation (%s)\n",
+                         pfrom.GetId(), state.ToString());
                 return;
             }
         }
