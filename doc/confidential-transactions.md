@@ -1,5 +1,9 @@
 # Confidential Transactions (CT) on RCPU
 
+> Historical CT notice: the legacy CT migration window is closed and legacy
+> confidential balances are frozen at block 40,000. This document is kept for
+> design history; it is not current user guidance.
+
 This document describes how Confidential Transactions are implemented on the
 RCPU mainnet, derived from code in `src/blind.h`, `src/validation.cpp`,
 `src/wallet/receive.cpp`, and `src/kernel/chainparams.cpp`.

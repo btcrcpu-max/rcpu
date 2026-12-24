@@ -1,5 +1,9 @@
 # CT sunset migration
 
+> Historical CT notice: the legacy CT migration window is closed and legacy
+> confidential balances are frozen at block 40,000. This document is kept for
+> design history; it is not current user guidance.
+
 Confidential (`rcpux1...`) outputs are permanently unspendable from block
 40000 on mainnet (35000 on testnet). Stop sending and receiving CT at
 `sunset - 1440`: 38560 on mainnet, 33560 on testnet. The regtest schedule keeps a 12-block margin so functional tests can exercise CT.
