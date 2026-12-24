@@ -3,6 +3,7 @@
 RCPU Core release notes live in [doc/release-notes/](release-notes/) and
 `doc/release-notes-v*.md` for recent top-level release notes:
 
+- [v2.2.17](release-notes-v2.2.17.md) — Remove GUI CT sunset countdown banner and migration modal; H-2 gate review documented; no consensus change.
 - [v2.2.16](release-notes-v2.2.16.md) — H-1 Etchash entry gate: far-epoch cache misses rejected after IBD; no consensus change.
 - [v2.2.15](release-notes-v2.2.15.md) — Etchash cache retention, prefetch datadir lifetime, CT UTXO replay evidence (3076 legacy outputs unspent at height 38677); no consensus change.
 - [v2.2.14](release-notes-v2.2.14.md) — Etchash cache persistence/single-flight/prefetch, 128-bit mulmod, signing isolation, CT sunset scanner; no consensus change.
