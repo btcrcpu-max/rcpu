@@ -1,5 +1,9 @@
 # CT sunset announcement
 
+> Historical CT notice: the legacy CT migration window is closed and legacy
+> confidential balances are frozen at block 40,000. This document is kept for
+> design history; it is not current user guidance.
+
 **Mainnet CT sunset: block 40000. Testnet: 35000. Regtest: 500.**
 
 At and after the sunset block, the consensus rules reject both creating a new
