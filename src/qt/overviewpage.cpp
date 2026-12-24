@@ -19,8 +19,6 @@
 #include <qt/transactiontablemodel.h>
 #include <qt/walletmodel.h>
 
-#include <qt/askpassphrasedialog.h>
-
 #include <QAbstractItemDelegate>
 #include <QApplication>
 #include <QInputDialog>
@@ -349,10 +347,7 @@ void OverviewPage::setWalletModel(WalletModel *model)
             updateWatchOnlyLabels(showWatchOnly && !walletModel->wallet().privateKeysDisabled());
         });
 
-        connect(model, &WalletModel::encryptionStatusChanged, this, &OverviewPage::updateUnlockButton);
     }
-
-    updateUnlockButton();
 
     // update the display unit, to not use the default ("BTC")
     updateDisplayUnit();
@@ -486,39 +481,4 @@ void OverviewPage::migrateCT()
         tr("Transaction %1 was broadcast. Wait for confirmation before the sunset height.").arg(result.txid));
 }
 
-void OverviewPage::on_unlockButton_clicked()
-{
-    if (!walletModel) return;
 
-    AskPassphraseDialog dlg(AskPassphraseDialog::Unlock, this);
-    dlg.setModel(walletModel);
-    dlg.exec();
-    // AskPassphraseDialog already triggers triggerUnblindRescan() on success.
-}
-
-void OverviewPage::updateUnlockButton()
-{
-    if (!walletModel) {
-        ui->unlockButton->setVisible(false);
-        return;
-    }
-
-    const WalletModel::EncryptionStatus status = walletModel->getEncryptionStatus();
-    if (status == WalletModel::Unencrypted || status == WalletModel::NoKeys) {
-        ui->unlockButton->setVisible(false);
-        return;
-    }
-
-    ui->unlockButton->setVisible(true);
-    const bool locked = (status == WalletModel::Locked);
-    ui->unlockButton->setEnabled(locked);
-    if (locked) {
-        // RCPU CT: a locked wallet purges its plaintext amounts, so the
-        // balances above exclude them. Say so instead of showing a bare 0.
-        ui->unlockButton->setText(tr("Unlock to see confidential amounts"));
-        ui->unlockButton->setToolTip(tr("Confidential amounts are hidden while the wallet is locked and are not included in the balances above."));
-    } else {
-        ui->unlockButton->setText(tr("Unlocked"));
-        ui->unlockButton->setToolTip(QString());
-    }
-}
