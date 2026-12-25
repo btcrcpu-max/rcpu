@@ -134,6 +134,9 @@ BOOST_AUTO_TEST_CASE(DoS_mapOrphans)
     BOOST_CHECK(orphanage.CountOrphans() <= 40);
     orphanage.LimitOrphans(10, rng);
     BOOST_CHECK(orphanage.CountOrphans() <= 10);
+    // A one-weight byte cap must evict everything even at a large count limit.
+    orphanage.LimitOrphans(100, rng, 1);
+    BOOST_CHECK(orphanage.CountOrphans() == 0);
     orphanage.LimitOrphans(0, rng);
     BOOST_CHECK(orphanage.CountOrphans() == 0);
 }

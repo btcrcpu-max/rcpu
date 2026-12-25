@@ -1644,4 +1644,26 @@ BOOST_AUTO_TEST_CASE(etchash_cache_far_epoch_gated_after_ibd)
     SetEtchashTipEpochForTest(-1);
 }
 
+BOOST_AUTO_TEST_CASE(etchash_cache_wrong_epoch_file_is_rejected)
+{
+    const Consensus::Params params = EtchashCacheTestParams();
+    ClearEtchashCacheForTest();
+    ResetEtchashCacheStatsForTest();
+
+    BOOST_CHECK(!CheckProofOfWorkEtchash(EtchashForgedHeader::Make(), 150, params, POW_VERIFY_FULL));
+    BOOST_REQUIRE_EQUAL(EtchashCacheBuildCountForTest(), uint64_t{1});
+
+    const fs::path dir = gArgs.GetDataDirNet() / "etchash_cache";
+    BOOST_REQUIRE(fs::exists(dir / "0.bin"));
+    // Copy epoch 0's cache under epoch 1's name. The epoch-bound digest must
+    // reject it and force a rebuild for epoch 1.
+    fs::copy_file(dir / "0.bin", dir / "1.bin", fs::copy_options::overwrite_existing);
+    ClearEtchashCacheForTest();
+    ResetEtchashCacheStatsForTest();
+
+    BOOST_CHECK(!CheckProofOfWorkEtchash(EtchashForgedHeader::Make(), 160, params, POW_VERIFY_FULL));
+    BOOST_CHECK_EQUAL(EtchashCacheBuildCountForTest(), uint64_t{1});
+    BOOST_CHECK_EQUAL(EtchashCacheDiskLoadCountForTest(), uint64_t{0});
+}
+
 BOOST_AUTO_TEST_SUITE_END()

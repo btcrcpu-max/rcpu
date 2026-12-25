@@ -3,6 +3,7 @@
 RCPU Core release notes live in [doc/release-notes/](release-notes/) and
 `doc/release-notes-v*.md` for recent top-level release notes:
 
+- [v2.2.21](release-notes-v2.2.21.md) — VerifyDB skips only PoW on cache miss, CT peer budget refund, orphan work-set requeue, 32 MiB orphan byte cap.
 - [v2.2.20](release-notes-v2.2.20.md) — Etchash cache-miss is unknown (no peer ban/verifychain false), exception/cleanup hardening, disk-cache epoch binding; GUI signing key cleanup.
 - [v2.2.19](release-notes-v2.2.19.md) — Documentation-only release: removed legacy CT migration guidance and updated address behavior.
 - [v2.2.18](release-notes-v2.2.18.md) — Remove temporary CT-amount unlock button and unblind-rescan UI entry; no consensus change.

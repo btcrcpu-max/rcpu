@@ -10,7 +10,7 @@ signatures activate at block 40,000; the legacy Confidential Transactions (CT)
 pool is retired, while PQ CT v5 remains in testnet rehearsal only.
 
 **Repository**: https://github.com/btcrcpu-max/rcpu  
-**Current release**: **v2.2.20**
+**Current release**: **v2.2.21**
 
 ## Release hygiene
 
