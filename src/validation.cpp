@@ -3880,6 +3880,7 @@ void ChainstateManager::ReceivedBlockTransactions(const CBlock& block, CBlockInd
 // cannot force the node to build a RandomX dataset for an arbitrary future
 // epoch by setting an extreme nTime. 0 means "unknown" (no clamping).
 // !RCPU END
+static constexpr const char* ETCHASH_CACHE_UNAVAILABLE{"etchash-cache-unavailable"};
 static bool CheckBlockHeaderAtHeight(const CBlockHeader& block, BlockValidationState& state, const Consensus::Params& consensusParams, int nHeight, uint32_t prevBlockTime)
 {
     // Check proof of work matches claimed amount
@@ -3893,7 +3894,7 @@ static bool CheckBlockHeaderAtHeight(const CBlockHeader& block, BlockValidationS
         bool cache_unavailable{false};
         if (!CheckProofOfWorkEtchash(block, nHeight, consensusParams, POW_VERIFY_FULL, nullptr, &cache_unavailable)) {
             if (cache_unavailable) {
-                return state.Error("etchash-cache-unavailable");
+                return state.Error(ETCHASH_CACHE_UNAVAILABLE);
             }
             return state.Invalid(BlockValidationResult::BLOCK_INVALID_HEADER, "high-hash", "proof of work failed");
         }
@@ -4068,7 +4069,7 @@ bool CheckBlock(const CBlock& block, BlockValidationState& state, const Consensu
                 bool cache_unavailable{false};
                 if (!CheckProofOfWorkEtchash(block, nHeight, consensusParams, POW_VERIFY_FULL, nullptr, &cache_unavailable)) {
                     if (cache_unavailable) {
-                        return state.Error("etchash-cache-unavailable");
+                        return state.Error(ETCHASH_CACHE_UNAVAILABLE);
                     }
                     return state.Invalid(BlockValidationResult::BLOCK_INVALID_HEADER, "high-hash", "proof of work failed");
                 }
@@ -5084,17 +5085,27 @@ VerifyDBResult CVerifyDB::VerifyDB(
         // check level 1: verify block validity
         // !RCPU (dual-algo): supply the height for the height-aware
         // second-algorithm dispatch.
-        if (nCheckLevel >= 1 && !CheckBlock(block, state, consensus_params, true, true, pindex->nHeight)) {
-            if (state.IsError() && state.GetRejectReason() == "etchash-cache-unavailable") {
-                LogPrintf("VerifyDB(): skipping historical Etchash PoW at height %d: cache outside retained window\n",
-                          pindex->nHeight);
-                skipped_etchash_pow = true;
-                state = BlockValidationState();
-                continue;
+        if (nCheckLevel >= 1) {
+            if (!CheckBlock(block, state, consensus_params, true, true, pindex->nHeight)) {
+                if (state.IsError() && state.GetRejectReason() == ETCHASH_CACHE_UNAVAILABLE) {
+                    LogPrintf("VerifyDB(): skipping historical Etchash PoW at height %d: cache outside retained window\n",
+                              pindex->nHeight);
+                    skipped_etchash_pow = true;
+                    state = BlockValidationState();
+                    // Do not skip the remaining block checks: re-run with
+                    // PoW disabled so merkle/transaction/undo/coin checks still
+                    // execute for this historical block.
+                    if (!CheckBlock(block, state, consensus_params, /*fCheckPOW=*/false, true, pindex->nHeight)) {
+                        LogPrintf("Verification error: found bad non-PoW block at %d, hash=%s (%s)\n",
+                                  pindex->nHeight, pindex->GetBlockHash().ToString(), state.ToString());
+                        return VerifyDBResult::CORRUPTED_BLOCK_DB;
+                    }
+                } else {
+                    LogPrintf("Verification error: found bad block at %d, hash=%s (%s)\n",
+                              pindex->nHeight, pindex->GetBlockHash().ToString(), state.ToString());
+                    return VerifyDBResult::CORRUPTED_BLOCK_DB;
+                }
             }
-            LogPrintf("Verification error: found bad block at %d, hash=%s (%s)\n",
-                      pindex->nHeight, pindex->GetBlockHash().ToString(), state.ToString());
-            return VerifyDBResult::CORRUPTED_BLOCK_DB;
         }
         // check level 2: verify undo validity
         if (nCheckLevel >= 2 && pindex) {

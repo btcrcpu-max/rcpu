@@ -60,8 +60,9 @@ bool TxOrphanage::AddTx(const CTransactionRef& tx, NodeId peer)
         return false;
     }
 
-    auto ret = m_orphans.emplace(hash, OrphanTx{tx, peer, GetTime() + ORPHAN_TX_EXPIRE_TIME, m_orphan_list.size()});
+    auto ret = m_orphans.emplace(hash, OrphanTx{tx, peer, GetTime() + ORPHAN_TX_EXPIRE_TIME, m_orphan_list.size(), sz});
     assert(ret.second);
+    m_orphan_bytes += sz;
     if (large_pqct) {
         ++m_pqct_orphans;
         ++m_pqct_orphans_by_peer[peer];
@@ -125,6 +126,11 @@ int TxOrphanage::EraseTxNoLock(const Txid& txid)
             }
         }
     }
+    if (m_orphan_bytes >= it->second.weight) {
+        m_orphan_bytes -= it->second.weight;
+    } else {
+        m_orphan_bytes = 0;
+    }
     m_orphans.erase(it);
     return 1;
 }
@@ -148,7 +154,7 @@ void TxOrphanage::EraseForPeer(NodeId peer)
     if (nErased > 0) LogPrint(BCLog::TXPACKAGES, "Erased %d orphan tx from peer=%d\n", nErased, peer);
 }
 
-void TxOrphanage::LimitOrphans(unsigned int max_orphans, FastRandomContext& rng)
+void TxOrphanage::LimitOrphans(unsigned int max_orphans, FastRandomContext& rng, size_t max_bytes)
 {
     LOCK(m_mutex);
 
@@ -173,7 +179,7 @@ void TxOrphanage::LimitOrphans(unsigned int max_orphans, FastRandomContext& rng)
         nNextSweep = nMinExpTime + ORPHAN_TX_EXPIRE_INTERVAL;
         if (nErased > 0) LogPrint(BCLog::TXPACKAGES, "Erased %d orphan tx due to expiration\n", nErased);
     }
-    while (m_orphans.size() > max_orphans)
+    while (m_orphans.size() > max_orphans || m_orphan_bytes > max_bytes)
     {
         // Evict a random orphan:
         size_t randompos = rng.randrange(m_orphan_list.size());
@@ -181,6 +187,14 @@ void TxOrphanage::LimitOrphans(unsigned int max_orphans, FastRandomContext& rng)
         ++nEvicted;
     }
     if (nEvicted > 0) LogPrint(BCLog::TXPACKAGES, "orphanage overflow, removed %u tx\n", nEvicted);
+}
+
+void TxOrphanage::AddToWorkSet(NodeId peer, const Txid& txid)
+{
+    LOCK(m_mutex);
+    if (m_orphans.count(txid) != 0) {
+        m_peer_work_set[peer].insert(txid);
+    }
 }
 
 void TxOrphanage::AddChildrenToWorkSet(const CTransaction& tx)

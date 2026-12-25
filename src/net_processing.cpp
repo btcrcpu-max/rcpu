@@ -486,6 +486,13 @@ struct Peer {
         return true;
     }
 
+    void RefundCTProofBudget(int64_t bytes)
+    {
+        if (bytes <= 0) return;
+        LOCK(m_ct_budget_mutex);
+        m_ct_budget_tokens = std::min<int64_t>(CT_PROOF_BUDGET_MAX, m_ct_budget_tokens + bytes);
+    }
+
     /**
      * P1-1: bound header proof-of-work work per peer. Etchash has no cheap
      * commitment (unlike RandomX), so a 2000-header batch can cost ~5 seconds
@@ -2827,7 +2834,7 @@ bool PeerManagerImpl::CheckHeadersPoW(const std::vector<CBlockHeader>& headers, 
                 // A local cache miss is not evidence that the peer is dishonest.
                 // Drop the batch; the node may need a restart if its tip is far
                 // behind the retained epoch window.
-                LogPrint(BCLog::NET, "CheckHeadersPoW: Etchash cache unavailable for a distant epoch; dropping peer=%d batch without penalty\n", peer.m_id);
+                LogPrintf("CheckHeadersPoW: Etchash cache unavailable for a distant epoch; dropping peer=%d batch without penalty\n", peer.m_id);
                 return false;
             }
             Misbehaving(peer, 100, "header with invalid proof of work");
@@ -3409,11 +3416,16 @@ bool PeerManagerImpl::ProcessOrphanTx(Peer& peer)
         // P2-9: orphans are replayed through the same mempool path; charge the
         // originating peer's CT verification budget as well.
         const int64_t ct_proof_bytes = CTProofBytes(*porphanTx);
-        if (ct_proof_bytes > 0 && (!peer.ConsumeCTProofBudget(ct_proof_bytes) ||
-                                   !ConsumeGlobalCTProofBudget(ct_proof_bytes))) {
-            LogPrint(BCLog::MEMPOOL, "Deferring CT orphan tx %s (wtxid=%s) from peer=%d: rangeproof verification budget exhausted\n",
-                     porphanTx->GetHash().ToString(), porphanTx->GetWitnessHash().ToString(), peer.m_id);
-            return false;
+        if (ct_proof_bytes > 0) {
+            const bool peer_ok = peer.ConsumeCTProofBudget(ct_proof_bytes);
+            const bool global_ok = peer_ok && ConsumeGlobalCTProofBudget(ct_proof_bytes);
+            if (!global_ok) {
+                if (peer_ok) peer.RefundCTProofBudget(ct_proof_bytes);
+                m_orphanage.AddToWorkSet(peer.m_id, porphanTx->GetHash());
+                LogPrint(BCLog::MEMPOOL, "Deferring CT orphan tx %s (wtxid=%s) from peer=%d: rangeproof verification budget exhausted\n",
+                         porphanTx->GetHash().ToString(), porphanTx->GetWitnessHash().ToString(), peer.m_id);
+                return false;
+            }
         }
         const MempoolAcceptResult result = m_chainman.ProcessTransaction(porphanTx);
         const TxValidationState& state = result.m_state;
@@ -4638,11 +4650,15 @@ void PeerManagerImpl::ProcessMessage(CNode& pfrom, const std::string& msg_type, 
         // P2-9: charge the peer's CT validation budget before entering the
         // mempool checks (rangeproof verification happens in CheckTxInputs).
         const int64_t ct_proof_bytes = CTProofBytes(tx);
-        if (ct_proof_bytes > 0 && (!peer->ConsumeCTProofBudget(ct_proof_bytes) ||
-                                   !ConsumeGlobalCTProofBudget(ct_proof_bytes))) {
-            LogPrint(BCLog::MEMPOOL, "Ignoring CT tx %s (wtxid=%s) from peer=%d: rangeproof verification budget exhausted\n",
-                     tx.GetHash().ToString(), tx.GetWitnessHash().ToString(), pfrom.GetId());
-            return;
+        if (ct_proof_bytes > 0) {
+            const bool peer_ok = peer->ConsumeCTProofBudget(ct_proof_bytes);
+            const bool global_ok = peer_ok && ConsumeGlobalCTProofBudget(ct_proof_bytes);
+            if (!global_ok) {
+                if (peer_ok) peer->RefundCTProofBudget(ct_proof_bytes);
+                LogPrint(BCLog::MEMPOOL, "Ignoring CT tx %s (wtxid=%s) from peer=%d: rangeproof verification budget exhausted\n",
+                         tx.GetHash().ToString(), tx.GetWitnessHash().ToString(), pfrom.GetId());
+                return;
+            }
         }
 
         const MempoolAcceptResult result = m_chainman.ProcessTransaction(ptx);

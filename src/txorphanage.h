@@ -42,8 +42,14 @@ public:
     /** Erase all orphans included in or invalidated by a new block */
     void EraseForBlock(const CBlock& block) EXCLUSIVE_LOCKS_REQUIRED(!m_mutex);
 
-    /** Limit the orphanage to the given maximum */
-    void LimitOrphans(unsigned int max_orphans, FastRandomContext& rng) EXCLUSIVE_LOCKS_REQUIRED(!m_mutex);
+    /** Default byte cap for orphan transactions (in transaction weight units). */
+    static constexpr size_t MAX_ORPHAN_BYTES{32 * 1024 * 1024};
+
+    /** Limit the orphanage by count and total transaction weight. */
+    void LimitOrphans(unsigned int max_orphans, FastRandomContext& rng, size_t max_bytes = MAX_ORPHAN_BYTES) EXCLUSIVE_LOCKS_REQUIRED(!m_mutex);
+
+    /** Re-add an orphan to a peer's work set after a temporary budget deferral. */
+    void AddToWorkSet(NodeId peer, const Txid& txid) EXCLUSIVE_LOCKS_REQUIRED(!m_mutex);
 
     /** Add any orphans that list a particular tx as a parent into the from peer's work set */
     void AddChildrenToWorkSet(const CTransaction& tx) EXCLUSIVE_LOCKS_REQUIRED(!m_mutex);;
@@ -67,11 +73,14 @@ protected:
         NodeId fromPeer;
         int64_t nTimeExpire;
         size_t list_pos;
+        size_t weight;
     };
 
     /** Map from txid to orphan transaction record. Limited by
      *  -maxorphantx/DEFAULT_MAX_ORPHAN_TRANSACTIONS */
     std::map<Txid, OrphanTx> m_orphans GUARDED_BY(m_mutex);
+    /** Total transaction weight currently held in m_orphans. */
+    size_t m_orphan_bytes GUARDED_BY(m_mutex){0};
     /** Number of oversized PQ CT v4 orphans currently in m_orphans. */
     unsigned int m_pqct_orphans GUARDED_BY(m_mutex){0};
     /** Per-peer counts of oversized PQ CT v4 orphans. */
