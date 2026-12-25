@@ -174,10 +174,17 @@ uint256 rxHash;
     bool fSolved = false;
     while (max_tries > 0 &&
            block.nNonce < std::numeric_limits<uint32_t>::max()) {
-        const bool solved =
-            (block.nVersion & BLOCK_VERSION_QHASH)
-                ? CheckProofOfWorkEtchash(block, nMiningHeight, chainman.GetConsensus(), POW_VERIFY_MINING, &rxHash)
-                : CheckProofOfWorkRandomX(block, chainman.GetConsensus(), POW_VERIFY_MINING, &rxHash, prevBlockTime);
+        bool solved = false;
+        if (block.nVersion & BLOCK_VERSION_QHASH) {
+            bool cache_unavailable{false};
+            solved = CheckProofOfWorkEtchash(block, nMiningHeight, chainman.GetConsensus(), POW_VERIFY_MINING, &rxHash, &cache_unavailable);
+            if (cache_unavailable) {
+                LogPrintf("GenerateBlock: Etchash cache unavailable at height %d; aborting template solve\n", nMiningHeight);
+                return false;
+            }
+        } else {
+            solved = CheckProofOfWorkRandomX(block, chainman.GetConsensus(), POW_VERIFY_MINING, &rxHash, prevBlockTime);
+        }
         if (solved) {
             fSolved = true;
             break;
@@ -1422,8 +1429,12 @@ static RPCHelpMan computerandomxhash()
     const bool fEtchashHeader = fQhashHeader &&
         nShareHeight >= consensusParams.nDualAlgoActivationHeight;
     bool hash_ok;
+    bool cache_unavailable{false};
     if (fEtchashHeader) {
-        hash_ok = CheckProofOfWorkEtchash(header, nShareHeight, consensusParams, POW_VERIFY_MINING, &rx_hash);
+        hash_ok = CheckProofOfWorkEtchash(header, nShareHeight, consensusParams, POW_VERIFY_MINING, &rx_hash, &cache_unavailable);
+        if (cache_unavailable) {
+            LogPrintf("computerandomxhash: Etchash cache unavailable at height %d\n", nShareHeight);
+        }
     } else {
         // bit clear, or bit-30 set but pre-activation / height unknown on an
         // etchash chain (epoch cannot be derived): RandomX, as consensus does.
@@ -1449,6 +1460,7 @@ static RPCHelpMan computerandomxhash()
     result.pushKV("commitment", rx_commitment.GetHex());
     result.pushKV("block_hash", block_hash.GetHex());
     result.pushKV("hash_verified", hash_ok);
+    result.pushKV("cache_unavailable", cache_unavailable);
     return result;
 },
     };
