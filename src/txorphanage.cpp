@@ -154,7 +154,7 @@ void TxOrphanage::EraseForPeer(NodeId peer)
     if (nErased > 0) LogPrint(BCLog::TXPACKAGES, "Erased %d orphan tx from peer=%d\n", nErased, peer);
 }
 
-void TxOrphanage::LimitOrphans(unsigned int max_orphans, FastRandomContext& rng, size_t max_bytes)
+void TxOrphanage::LimitOrphans(unsigned int max_orphans, FastRandomContext& rng, size_t max_weight)
 {
     LOCK(m_mutex);
 
@@ -179,7 +179,7 @@ void TxOrphanage::LimitOrphans(unsigned int max_orphans, FastRandomContext& rng,
         nNextSweep = nMinExpTime + ORPHAN_TX_EXPIRE_INTERVAL;
         if (nErased > 0) LogPrint(BCLog::TXPACKAGES, "Erased %d orphan tx due to expiration\n", nErased);
     }
-    while (m_orphans.size() > max_orphans || m_orphan_bytes > max_bytes)
+    while (m_orphans.size() > max_orphans || m_orphan_bytes > max_weight)
     {
         // Evict a random orphan:
         size_t randompos = rng.randrange(m_orphan_list.size());
@@ -192,7 +192,7 @@ void TxOrphanage::LimitOrphans(unsigned int max_orphans, FastRandomContext& rng,
 void TxOrphanage::AddToWorkSet(NodeId peer, const Txid& txid)
 {
     LOCK(m_mutex);
-    if (m_orphans.count(txid) != 0) {
+    if (m_orphans.count(txid) != 0 && m_peer_work_set.find(peer) != m_peer_work_set.end()) {
         m_peer_work_set[peer].insert(txid);
     }
 }

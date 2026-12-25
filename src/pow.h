@@ -52,6 +52,9 @@ typedef enum POWVerifyMode_t
     POW_VERIFY_MINING
 } POWVerifyMode;
 
+/** BlockValidationState reject reason for a deferred Etchash cache miss. */
+inline constexpr const char* ETCHASH_CACHE_UNAVAILABLE{"etchash-cache-unavailable"};
+
 /** Faster RandomX computation but requires more memory */
 static constexpr bool DEFAULT_RANDOMX_FAST_MODE = false;
 

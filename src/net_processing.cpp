@@ -2834,7 +2834,15 @@ bool PeerManagerImpl::CheckHeadersPoW(const std::vector<CBlockHeader>& headers, 
                 // A local cache miss is not evidence that the peer is dishonest.
                 // Drop the batch; the node may need a restart if its tip is far
                 // behind the retained epoch window.
-                LogPrintf("CheckHeadersPoW: Etchash cache unavailable for a distant epoch; dropping peer=%d batch without penalty\n", peer.m_id);
+                static std::atomic<int64_t> last_log{0};
+                static std::atomic<uint64_t> dropped{0};
+                const uint64_t dropped_total = dropped.fetch_add(1, std::memory_order_relaxed) + 1;
+                const int64_t now = GetTime();
+                int64_t previous = last_log.load(std::memory_order_relaxed);
+                if (now - previous >= 60 && last_log.compare_exchange_strong(previous, now)) {
+                    LogPrintf("CheckHeadersPoW: Etchash cache unavailable; dropped %u header batches without penalty (latest peer=%d)\n",
+                              dropped_total, peer.m_id);
+                }
                 return false;
             }
             Misbehaving(peer, 100, "header with invalid proof of work");

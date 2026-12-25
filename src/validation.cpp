@@ -3880,7 +3880,6 @@ void ChainstateManager::ReceivedBlockTransactions(const CBlock& block, CBlockInd
 // cannot force the node to build a RandomX dataset for an arbitrary future
 // epoch by setting an extreme nTime. 0 means "unknown" (no clamping).
 // !RCPU END
-static constexpr const char* ETCHASH_CACHE_UNAVAILABLE{"etchash-cache-unavailable"};
 static bool CheckBlockHeaderAtHeight(const CBlockHeader& block, BlockValidationState& state, const Consensus::Params& consensusParams, int nHeight, uint32_t prevBlockTime)
 {
     // Check proof of work matches claimed amount
@@ -5053,7 +5052,7 @@ VerifyDBResult CVerifyDB::VerifyDB(
     int reportDone = 0;
     bool skipped_no_block_data{false};
     bool skipped_l3_checks{false};
-    bool skipped_etchash_pow{false};
+    size_t skipped_etchash_pow{0};
     LogPrintf("Verification progress: 0%%\n");
 
     const bool is_snapshot_cs{chainstate.m_from_snapshot_blockhash};
@@ -5090,7 +5089,7 @@ VerifyDBResult CVerifyDB::VerifyDB(
                 if (state.IsError() && state.GetRejectReason() == ETCHASH_CACHE_UNAVAILABLE) {
                     LogPrintf("VerifyDB(): skipping historical Etchash PoW at height %d: cache outside retained window\n",
                               pindex->nHeight);
-                    skipped_etchash_pow = true;
+                    ++skipped_etchash_pow;
                     state = BlockValidationState();
                     // Do not skip the remaining block checks: re-run with
                     // PoW disabled so merkle/transaction/undo/coin checks still
@@ -5183,8 +5182,9 @@ VerifyDBResult CVerifyDB::VerifyDB(
     if (skipped_no_block_data) {
         return VerifyDBResult::SKIPPED_MISSING_BLOCKS;
     }
-    if (skipped_etchash_pow) {
-        LogPrintf("VerifyDB(): completed with some historical Etchash PoW checks skipped (cache outside retained window)\n");
+    if (skipped_etchash_pow > 0) {
+        LogPrintf("VerifyDB(): completed with %u historical Etchash PoW checks skipped (PoW not verified; cache outside retained window)\n",
+                  skipped_etchash_pow);
     }
     return VerifyDBResult::SUCCESS;
 }

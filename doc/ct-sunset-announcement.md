@@ -4,6 +4,9 @@
 > confidential balances are frozen at block 40,000. This document is kept for
 > design history; it is not current user guidance.
 
+Migration work is closed. Remaining legacy CT outputs are expected to freeze at
+the sunset; no further migration campaign or consensus rescue rule is planned.
+
 **Mainnet CT sunset: block 40000. Testnet: 35000. Regtest: 500.**
 
 At and after the sunset block, the consensus rules reject both creating a new
