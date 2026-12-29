@@ -5,7 +5,7 @@
 """Phase 1 PQ wallet custody: generate, persist, backup/restore, encrypt."""
 
 from test_framework.test_framework import BitcoinTestFramework
-from test_framework.util import assert_equal
+from test_framework.util import assert_equal, assert_raises_rpc_error
 
 
 class WalletPQKeyTest(BitcoinTestFramework):
@@ -60,6 +60,20 @@ class WalletPQKeyTest(BitcoinTestFramework):
         assert_equal(enc.getpqaddress(), enc_encrypted)
         enc.walletpassphrase("testpass", 60)
         assert_equal(enc.getpqaddress(), enc_encrypted)
+
+        # A locked encrypted wallet without a PQ key cannot create one: the PQ
+        # secret is stored under the master key. The Qt receive dialog relies on
+        # this contract to prompt for the passphrase instead of failing silently.
+        node.createwallet(wallet_name="enc_locked", descriptors=True, passphrase="testpass")
+        enc_locked = node.get_wallet_rpc("enc_locked")
+        enc_locked.walletlock()
+        assert_raises_rpc_error(-4, "Unable to generate PQ key; unlock the wallet and retry", enc_locked.getpqaddress)
+        enc_locked.walletpassphrase("testpass", 60)
+        enc_locked_address = enc_locked.getpqaddress()
+        assert enc_locked_address.startswith("rrcpu1"), enc_locked_address
+        # Each wallet keeps its own PQ key, so an existing PQ wallet does not
+        # block another wallet from creating one.
+        assert enc_locked_address != address
 
 
 if __name__ == '__main__':

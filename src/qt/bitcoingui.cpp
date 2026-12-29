@@ -321,6 +321,9 @@ void BitcoinGUI::createActions()
     encryptWalletAction = new QAction(tr("&Encrypt Wallet…"), this);
     encryptWalletAction->setStatusTip(tr("Encrypt the private keys that belong to your wallet"));
     encryptWalletAction->setCheckable(true);
+    unlockWalletAction = new QAction(tr("&Unlock Wallet…"), this);
+    unlockWalletAction->setStatusTip(tr("Unlock the encrypted wallet with its passphrase"));
+    unlockWalletAction->setEnabled(false);
     lockWalletAction = new QAction(tr("&Lock Wallet Now"), this);
     lockWalletAction->setStatusTip(tr("Lock the wallet immediately"));
     lockWalletAction->setEnabled(false);
@@ -404,6 +407,7 @@ void BitcoinGUI::createActions()
     if(walletFrame)
     {
         connect(encryptWalletAction, &QAction::triggered, walletFrame, &WalletFrame::encryptWallet);
+        connect(unlockWalletAction, &QAction::triggered, walletFrame, &WalletFrame::unlockWallet);
         connect(lockWalletAction, &QAction::triggered, this, &BitcoinGUI::lockWallets);
         connect(backupWalletAction, &QAction::triggered, walletFrame, &WalletFrame::backupWallet);
         connect(changePassphraseAction, &QAction::triggered, walletFrame, &WalletFrame::changePassphrase);
@@ -522,6 +526,7 @@ void BitcoinGUI::createMenuBar()
     if(walletFrame)
     {
         settings->addAction(encryptWalletAction);
+        settings->addAction(unlockWalletAction);
         settings->addAction(lockWalletAction);
         settings->addAction(changePassphraseAction);
         settings->addSeparator();
@@ -830,6 +835,7 @@ void BitcoinGUI::setWalletActionsEnabled(bool enabled)
     receiveCoinsAction->setEnabled(enabled);
     historyAction->setEnabled(enabled);
     encryptWalletAction->setEnabled(enabled);
+    unlockWalletAction->setEnabled(enabled);
     backupWalletAction->setEnabled(enabled);
     changePassphraseAction->setEnabled(enabled);
     signMessageAction->setEnabled(enabled);
@@ -1497,6 +1503,7 @@ void BitcoinGUI::setEncryptionStatus(int status)
         break;
     }
     lockWalletAction->setEnabled(status == WalletModel::Unlocked);
+    unlockWalletAction->setEnabled(status == WalletModel::Locked);
 }
 
 void BitcoinGUI::updateWalletStatus()

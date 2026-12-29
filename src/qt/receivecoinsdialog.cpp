@@ -106,23 +106,12 @@ void ReceiveCoinsDialog::setModel(WalletModel *_model)
         ui->receiveButton->setEnabled(model->wallet().canGetAddresses());
         // Keep the PQ button visible even before activation, but disabled with
         // an explanatory tooltip. Hiding it makes the feature look missing.
-        const QString pq_address = model->getPQAddress();
+        // An encrypted wallet keeps the button clickable so the click path can
+        // ask for the passphrase instead of leaving a dead button.
         ui->pqAddressButton->setVisible(true);
-        ui->pqAddressButton->setEnabled(!pq_address.isEmpty());
-        if (pq_address.isEmpty()) {
-            ui->pqAddressButton->setToolTip(tr("PQ address is unavailable until PQ activation at block %1 and while the wallet is locked.").arg(Params().GetConsensus().nPQActivationHeight));
-        } else {
-            ui->pqAddressButton->setToolTip(tr("Show and copy the wallet-custodied ML-DSA-65 PQ receive address."));
-        }
+        updatePQAddressButton();
         auto* pq_refresh = new QTimer(this);
-        connect(pq_refresh, &QTimer::timeout, this, [this] {
-            if (!model) return;
-            const QString current = model->getPQAddress();
-            ui->pqAddressButton->setEnabled(!current.isEmpty());
-            ui->pqAddressButton->setToolTip(current.isEmpty()
-                ? tr("PQ address is unavailable until PQ activation at block %1 and while the wallet is locked.").arg(Params().GetConsensus().nPQActivationHeight)
-                : tr("Show and copy the wallet-custodied ML-DSA-65 PQ receive address."));
-        });
+        connect(pq_refresh, &QTimer::timeout, this, &ReceiveCoinsDialog::updatePQAddressButton);
         pq_refresh->start(30000);
 
         // Enable/disable the receive button if the wallet is now able/unable to give out new addresses.
@@ -165,10 +154,39 @@ void ReceiveCoinsDialog::updateDisplayUnit()
     }
 }
 
-void ReceiveCoinsDialog::on_pqAddressButton_clicked()
+void ReceiveCoinsDialog::updatePQAddressButton()
 {
     if (!model) return;
     const QString address = model->getPQAddress();
+    if (!address.isEmpty()) {
+        ui->pqAddressButton->setEnabled(true);
+        ui->pqAddressButton->setToolTip(tr("Show and copy the wallet-custodied ML-DSA-65 PQ receive address."));
+        return;
+    }
+    const WalletModel::EncryptionStatus status = model->getEncryptionStatus();
+    if (model->wallet().isPQReceiveActive() &&
+        (status == WalletModel::Locked || status == WalletModel::Unlocked)) {
+        ui->pqAddressButton->setEnabled(true);
+        ui->pqAddressButton->setToolTip(tr("Unlock the wallet to create the wallet-custodied ML-DSA-65 PQ receive address."));
+        return;
+    }
+    ui->pqAddressButton->setEnabled(false);
+    ui->pqAddressButton->setToolTip(tr("PQ address is unavailable until PQ activation at block %1.").arg(Params().GetConsensus().nPQActivationHeight));
+}
+
+void ReceiveCoinsDialog::on_pqAddressButton_clicked()
+{
+    if (!model) return;
+    QString address = model->getPQAddress();
+    if (address.isEmpty() && model->getEncryptionStatus() == WalletModel::Locked) {
+        // The PQ key is stored encrypted in wallet.dat, so creating it needs the
+        // master key: ask for the passphrase here instead of leaving the user
+        // with a disabled button.
+        WalletModel::UnlockContext ctx(model->requestUnlock());
+        if (!ctx.isValid()) return;
+        address = model->getPQAddress();
+        updatePQAddressButton();
+    }
     if (address.isEmpty()) {
         QMessageBox::warning(this, tr("PQ address unavailable"),
             tr("PQ is not active yet, the wallet is locked, or the PQ key could not be created."));

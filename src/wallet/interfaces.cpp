@@ -482,14 +482,17 @@ util::Result<CTransactionRef> createTransaction(const std::vector<CRecipient>& r
     {
         return m_wallet->FillPSBT(psbtx, complete, sighash_type, sign, bip32derivs, n_signed);
     }
-    std::string getPQAddress() override
+    bool isPQReceiveActive() override
     {
         LOCK(m_wallet->cs_wallet);
-        const int height = m_wallet->GetLastBlockHeightOrZero();
         const auto& consensus = Params().GetConsensus();
-        if (Params().GetChainType() != ChainType::RCPUREGTEST && height < consensus.nPQActivationHeight) {
-            return {};
-        }
+        return Params().GetChainType() == ChainType::RCPUREGTEST ||
+               m_wallet->GetLastBlockHeightOrZero() >= consensus.nPQActivationHeight;
+    }
+    std::string getPQAddress() override
+    {
+        if (!isPQReceiveActive()) return {};
+        LOCK(m_wallet->cs_wallet);
         if (!m_wallet->HasPQKey() && !m_wallet->GeneratePQKey()) return {};
         return m_wallet->GetPQAddress();
     }
