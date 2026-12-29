@@ -325,9 +325,10 @@ class WalletRescanReserver; //forward declarations for ScanForWalletTransactions
 struct PQKeyRecord
 {
     // Version 1 is the original ML-DSA-only PQ key record. Version 2 adds the
-    // ML-KEM note key and the derived v2 PQ CT receive address. Version-1
-    // records remain loadable and can be upgraded in place.
-    static constexpr int CURRENT_VERSION{2};
+    // ML-KEM note key and the derived v2 PQ CT receive address. Version 3 adds
+    // the persistent receiving/change index and allocation state for
+    // multi-address wallets. Legacy records remain loadable.
+    static constexpr int CURRENT_VERSION{3};
     int version{CURRENT_VERSION};
     bool encrypted{false};
     std::vector<unsigned char> pubkey;
@@ -342,6 +343,11 @@ struct PQKeyRecord
     std::vector<unsigned char> note_iv;     // present when encrypted
     std::string pqct_address;
 
+    // Version 3 fields. Purpose 0 is receive/external, 1 is change/internal.
+    uint32_t index{0};
+    uint8_t purpose{0};
+    bool used{true};
+
     template <typename Stream>
     void Serialize(Stream& s) const
     {
@@ -349,6 +355,9 @@ struct PQKeyRecord
         s << encrypted << pubkey << seckey << iv << address << created_height;
         if (version >= 2) {
             s << note_pubkey << note_seckey << note_iv << pqct_address;
+        }
+        if (version >= 3) {
+            s << index << purpose << used;
         }
     }
 
@@ -360,6 +369,31 @@ struct PQKeyRecord
         if (version >= 2) {
             s >> note_pubkey >> note_seckey >> note_iv >> pqct_address;
         }
+        if (version >= 3) {
+            s >> index >> purpose >> used;
+        }
+    }
+};
+
+/** Extra PQ keys beyond the legacy index-0 walletpqkey record. */
+struct PQKeyExtraSet
+{
+    static constexpr int CURRENT_VERSION{1};
+    int version{CURRENT_VERSION};
+    uint32_t next_external{1};
+    uint32_t next_internal{1000};
+    std::map<uint32_t, PQKeyRecord> keys;
+
+    template <typename Stream>
+    void Serialize(Stream& s) const
+    {
+        s << version << next_external << next_internal << keys;
+    }
+
+    template <typename Stream>
+    void Unserialize(Stream& s)
+    {
+        s >> version >> next_external >> next_internal >> keys;
     }
 };
 
@@ -371,6 +405,16 @@ private:
     std::optional<PQKeyRecord> m_pq_key_record GUARDED_BY(cs_wallet);
     std::vector<unsigned char, secure_allocator<unsigned char>> m_pq_seckey GUARDED_BY(cs_wallet);
     std::vector<unsigned char, secure_allocator<unsigned char>> m_pqct_note_seckey GUARDED_BY(cs_wallet);
+
+    // Multi-address PQ state. Index 0 remains the legacy m_pq_key_record; all
+    // additional external/change records live in this extra set.
+    std::map<uint32_t, PQKeyRecord> m_pq_extra_records GUARDED_BY(cs_wallet);
+    std::map<uint32_t, CKeyingMaterial> m_pq_extra_seckeys GUARDED_BY(cs_wallet);
+    std::map<uint32_t, CKeyingMaterial> m_pq_extra_note_seckeys GUARDED_BY(cs_wallet);
+    uint32_t m_pq_next_external{1} GUARDED_BY(cs_wallet);
+    uint32_t m_pq_next_internal{1000} GUARDED_BY(cs_wallet);
+    std::map<CScript, uint32_t> m_pq_script_index GUARDED_BY(cs_wallet);
+    std::map<std::vector<unsigned char>, uint32_t> m_pqct_note_index GUARDED_BY(cs_wallet);
 
     bool Unlock(const CKeyingMaterial& vMasterKeyIn);
 
@@ -545,25 +589,46 @@ public:
 
     //! RCPU PQ wallet custody (Phase 1: key generation/storage/backup).
     bool HasPQKey() const;
+    bool HasPQKey(uint32_t index) const;
     bool HasPQCTKey() const;
+    bool HasPQCTKey(uint32_t index) const;
     std::string GetPQAddress() const;
+    std::string GetPQAddress(uint32_t index) const;
     std::string GetPQCTAddress() const;
+    std::string GetPQCTAddress(uint32_t index) const;
     int32_t GetPQKeyCreatedHeight() const;
+    int32_t GetPQKeyCreatedHeight(uint32_t index) const;
     CScript GetPQScript() const;
+    CScript GetPQScript(uint32_t index) const;
     CScript GetPQCTScript() const;
+    CScript GetPQCTScript(uint32_t index) const;
     bool IsPQScript(const CScript& script) const;
     bool IsPQCTScript(const CScript& script) const;
     bool HasPQInput(const CMutableTransaction& tx) const;
     bool GeneratePQKey();
+    bool GeneratePQKeyAtIndex(uint32_t index, uint8_t purpose);
+    bool GenerateNextPQKey(uint8_t purpose, std::string& address);
     bool GeneratePQCTNoteKey();
     bool LoadPQKeyRecord(const PQKeyRecord& record) EXCLUSIVE_LOCKS_REQUIRED(cs_wallet);
+    bool LoadPQExtraSet(const PQKeyExtraSet& extra) EXCLUSIVE_LOCKS_REQUIRED(cs_wallet);
     bool SavePQKeyRecord(WalletBatch& batch);
+    bool SavePQExtraSet(WalletBatch& batch);
     bool EncryptPQKey(const CKeyingMaterial& master_key, WalletBatch& batch);
     bool DecryptPQKey(const CKeyingMaterial& master_key);
     bool GetPQSecret(CKeyingMaterial& secret) const;
+    bool GetPQSecret(uint32_t index, CKeyingMaterial& secret) const;
     bool GetPQPublicKey(std::vector<unsigned char>& pubkey) const;
+    bool GetPQPublicKey(uint32_t index, std::vector<unsigned char>& pubkey) const;
     bool GetPQCTNoteSecret(CKeyingMaterial& secret) const;
+    bool GetPQCTNoteSecret(uint32_t index, CKeyingMaterial& secret) const;
+    bool GetPQCTNoteSecretForScript(const CScript& script, CKeyingMaterial& secret) const;
     bool GetPQCTNotePublicKey(std::vector<unsigned char>& pubkey) const;
+    bool GetPQCTNotePublicKey(uint32_t index, std::vector<unsigned char>& pubkey) const;
+    std::vector<uint32_t> GetPQAddressIndexes() const;
+    uint32_t GetPQNextExternalIndex() const;
+    uint32_t GetPQNextInternalIndex() const;
+    const PQKeyRecord* GetPQKeyRecord(uint32_t index) const;
+    void RebuildPQIndexes();
     bool CreatePqctTransaction(const std::string& recipient,
                                CAmount amount,
                                CAmount fee,

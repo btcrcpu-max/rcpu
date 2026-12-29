@@ -130,6 +130,11 @@ QString WalletModel::getPQAddress() const
     return QString::fromStdString(wallet().getPQAddress());
 }
 
+QString WalletModel::getNewPQAddress() const
+{
+    return QString::fromStdString(wallet().getNewPQAddress());
+}
+
 interfaces::WalletBalances WalletModel::getCachedBalance() const
 {
     return m_cached_balances;

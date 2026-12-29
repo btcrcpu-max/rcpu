@@ -52,10 +52,14 @@ RPCHelpMan getpqaddress()
 {
     return RPCHelpMan{
         "getpqaddress",
-        "Returns this wallet's ML-DSA-65 PQ P2WSH receive address, creating the wallet-custodied key on first use.\n",
-        {},
+        "Returns a wallet-custodied ML-DSA-65 PQ P2WSH receive address.\n"
+        "With no arguments, returns the legacy index-0 address, creating it on first use.\n",
+        {
+            {"index", RPCArg::Type::NUM, RPCArg::Default{-1}, "Return the address at this index instead of the default."},
+            {"new", RPCArg::Type::BOOL, RPCArg::Default{false}, "Allocate a new external receive address."},
+        },
         RPCResult{RPCResult::Type::STR, "address", "The PQ P2WSH address"},
-        RPCExamples{HelpExampleCli("getpqaddress", "") + HelpExampleRpc("getpqaddress", "")},
+        RPCExamples{HelpExampleCli("getpqaddress", "") + HelpExampleCli("getpqaddress", "new=true") + HelpExampleRpc("getpqaddress", "")},
         [&](const RPCHelpMan& self, const JSONRPCRequest& request) -> UniValue {
             const std::shared_ptr<CWallet> wallet = GetWalletForJSONRPCRequest(request);
             if (!wallet) return UniValue::VNULL;
@@ -65,6 +69,24 @@ RPCHelpMan getpqaddress()
             if (!PQActiveForWallet(*wallet, height, activation)) {
                 throw JSONRPCError(RPC_WALLET_ERROR,
                     strprintf("PQ is not active until block %d (current height %d)", activation, height));
+            }
+            const int index = self.Arg<int>(0);
+            const bool make_new = self.Arg<bool>(1);
+            if (index >= 0 && make_new) {
+                throw JSONRPCError(RPC_INVALID_PARAMETER, "index and new=true cannot be used together");
+            }
+            if (make_new) {
+                std::string address;
+                if (!wallet->GenerateNextPQKey(0, address)) {
+                    throw JSONRPCError(RPC_WALLET_ERROR, "Unable to generate PQ key; unlock the wallet and retry");
+                }
+                return address;
+            }
+            if (index >= 0) {
+                if (!wallet->HasPQKey(static_cast<uint32_t>(index))) {
+                    throw JSONRPCError(RPC_INVALID_PARAMETER, "Unknown PQ address index");
+                }
+                return wallet->GetPQAddress(static_cast<uint32_t>(index));
             }
             if (!wallet->HasPQKey() && !wallet->GeneratePQKey()) {
                 throw JSONRPCError(RPC_WALLET_ERROR, "Unable to generate PQ key; unlock the wallet and retry");
@@ -78,10 +100,13 @@ RPCHelpMan getpqctaddress()
 {
     return RPCHelpMan{
         "getpqctaddress",
-        "Returns this wallet's PQ CT v2 receive address, creating the wallet-custodied ML-KEM note key on first use.\n",
-        {},
+        "Returns a wallet-custodied PQ CT v2 receive address, creating the ML-KEM note key on first use.\n",
+        {
+            {"index", RPCArg::Type::NUM, RPCArg::Default{-1}, "Return the PQ CT address at this index."},
+            {"new", RPCArg::Type::BOOL, RPCArg::Default{false}, "Allocate a new external PQ address and return its PQ CT address."},
+        },
         RPCResult{RPCResult::Type::STR, "address", "The PQ CT v2 address"},
-        RPCExamples{HelpExampleCli("getpqctaddress", "") + HelpExampleRpc("getpqctaddress", "")},
+        RPCExamples{HelpExampleCli("getpqctaddress", "") + HelpExampleCli("getpqctaddress", "new=true") + HelpExampleRpc("getpqctaddress", "")},
         [&](const RPCHelpMan& self, const JSONRPCRequest& request) -> UniValue {
             const std::shared_ptr<CWallet> wallet = GetWalletForJSONRPCRequest(request);
             if (!wallet) return UniValue::VNULL;
@@ -90,6 +115,28 @@ RPCHelpMan getpqctaddress()
             int activation{0};
             if (!PQCTActiveForWallet(*wallet, height, activation)) {
                 throw JSONRPCError(RPC_WALLET_ERROR, PQCTNotActiveMessage(activation, height));
+            }
+            const int index = self.Arg<int>(0);
+            const bool make_new = self.Arg<bool>(1);
+            if (index >= 0 && make_new) {
+                throw JSONRPCError(RPC_INVALID_PARAMETER, "index and new=true cannot be used together");
+            }
+            if (make_new) {
+                std::string address;
+                if (!wallet->GenerateNextPQKey(0, address)) {
+                    throw JSONRPCError(RPC_WALLET_ERROR, "Unable to generate PQ key; unlock the wallet and retry");
+                }
+                const uint32_t next_index = wallet->GetPQNextExternalIndex() - 1;
+                if (!wallet->HasPQCTKey(next_index)) {
+                    throw JSONRPCError(RPC_WALLET_ERROR, "Unable to generate PQ CT note key; unlock the wallet and retry");
+                }
+                return wallet->GetPQCTAddress(next_index);
+            }
+            if (index >= 0) {
+                if (!wallet->HasPQCTKey(static_cast<uint32_t>(index))) {
+                    throw JSONRPCError(RPC_INVALID_PARAMETER, "Unknown PQ CT address index");
+                }
+                return wallet->GetPQCTAddress(static_cast<uint32_t>(index));
             }
             if (!wallet->HasPQKey() && !wallet->GeneratePQKey()) {
                 throw JSONRPCError(RPC_WALLET_ERROR, "Unable to generate PQ key; unlock the wallet and retry");
@@ -354,6 +401,20 @@ RPCHelpMan getpqinfo()
                 {RPCResult::Type::BOOL, "pqct_activated", "whether PQ CT is active for this chain at the current height"},
                 {RPCResult::Type::NUM, "pqct_v5_activation_height", "PQ CT v5 transaction-format activation height (INT_MAX means not scheduled)"},
                 {RPCResult::Type::BOOL, "pqct_v5_activated", "whether the v5 transaction format is required at the current height"},
+                {RPCResult::Type::NUM, "next_external", "next external PQ address index"},
+                {RPCResult::Type::NUM, "next_internal", "next internal PQ address index"},
+                {RPCResult::Type::ARR, "addresses", "all wallet PQ addresses",
+                    {
+                        {RPCResult::Type::OBJ, "", "",
+                            {
+                                {RPCResult::Type::NUM, "index", "address index"},
+                                {RPCResult::Type::NUM, "purpose", "0=receive, 1=change"},
+                                {RPCResult::Type::BOOL, "used", "whether the address was allocated"},
+                                {RPCResult::Type::STR, "address", "PQ P2WSH address"},
+                                {RPCResult::Type::STR, "pqct_address", /*optional=*/true, "PQ CT v2 address"},
+                                {RPCResult::Type::NUM, "created_height", "creation height"},
+                            }},
+                    }},
             }},
         RPCExamples{HelpExampleCli("getpqinfo", "") + HelpExampleRpc("getpqinfo", "")},
         [&](const RPCHelpMan& self, const JSONRPCRequest& request) -> UniValue {
@@ -379,6 +440,20 @@ RPCHelpMan getpqinfo()
             result.pushKV("pqct_activated", pqct_active);
             result.pushKV("pqct_v5_activation_height", pqct_v5_activation);
             result.pushKV("pqct_v5_activated", pqct_v5_active);
+            result.pushKV("next_external", wallet->GetPQNextExternalIndex());
+            result.pushKV("next_internal", wallet->GetPQNextInternalIndex());
+            UniValue addresses(UniValue::VARR);
+            for (const uint32_t index : wallet->GetPQAddressIndexes()) {
+                UniValue entry(UniValue::VOBJ);
+                entry.pushKV("index", index);
+                entry.pushKV("purpose", index >= 1000 ? 1 : 0);
+                entry.pushKV("used", true);
+                entry.pushKV("address", wallet->GetPQAddress(index));
+                if (wallet->HasPQCTKey(index)) entry.pushKV("pqct_address", wallet->GetPQCTAddress(index));
+                entry.pushKV("created_height", wallet->GetPQKeyCreatedHeight(index));
+                addresses.push_back(entry);
+            }
+            result.pushKV("addresses", addresses);
             if (wallet->HasPQKey()) {
                 result.pushKV("address", wallet->GetPQAddress());
                 result.pushKV("created_height", wallet->GetPQKeyCreatedHeight());

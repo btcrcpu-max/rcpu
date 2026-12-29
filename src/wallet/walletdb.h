@@ -26,6 +26,7 @@ class CMasterKey;
 class CWallet;
 class CWalletTx;
 struct PQKeyRecord;
+struct PQKeyExtraSet;
 struct WalletContext;
 
 /**
@@ -238,6 +239,7 @@ public:
 
     bool WriteKeyMetadata(const CKeyMetadata& meta, const CPubKey& pubkey, const bool overwrite);
     bool WritePQKey(const PQKeyRecord& record);
+    bool WritePQExtraSet(const PQKeyExtraSet& extra);
 
     bool WriteKey(const CPubKey& vchPubKey, const CPrivKey& vchPrivKey, const CKeyMetadata &keyMeta);
     bool WriteCryptedKey(const CPubKey& vchPubKey, const std::vector<unsigned char>& vchCryptedSecret, const CKeyMetadata &keyMeta);

@@ -230,6 +230,9 @@ public:
     //! height, independent of the wallet lock state.
     virtual bool isPQReceiveActive() = 0;
 
+    //! RCPU: allocate and return a new external PQ receive address.
+    virtual std::string getNewPQAddress() = 0;
+
     //! Get balances.
     virtual WalletBalances getBalances() = 0;
 

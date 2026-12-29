@@ -27,7 +27,9 @@ enum WalletFeature
 
     FEATURE_PRE_SPLIT_KEYPOOL = 169900, // Upgraded to HD SPLIT and can have a pre-split keypool
 
-    FEATURE_LATEST = FEATURE_PRE_SPLIT_KEYPOOL
+    FEATURE_PQ_MULTI = 169901, // Wallet contains the multi-address PQ extra key set
+
+    FEATURE_LATEST = FEATURE_PQ_MULTI
 };
 
 bool IsFeatureSupported(int wallet_version, int feature_version);

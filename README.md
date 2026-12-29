@@ -10,7 +10,7 @@ signatures activate at block 40,000; the legacy Confidential Transactions (CT)
 pool is retired, while PQ CT v5 remains in testnet rehearsal only.
 
 **Repository**: https://github.com/btcrcpu-max/rcpu  
-**Current release**: **v2.2.23**
+**Current release**: **v2.3.0**
 
 ## Release hygiene
 
@@ -46,22 +46,27 @@ notes and the public release key.
 | **40000** | ML-DSA-65 PQ wallet addresses become available on mainnet |
 | **145120** | ECDSA spend path retires; non-PQ spends are rejected |
 
-The node wallet can generate, store, back up, restore and spend a
-wallet-custodied ML-DSA-65 key. The PQ address is a P2WSH address:
+The node wallet can generate, store, back up, restore and spend
+wallet-custodied ML-DSA-65 keys. Each wallet has a legacy index-0 PQ address
+and can allocate additional external PQ receive addresses. The PQ address is a
+P2WSH address:
 
 ```bash
 rcpu-cli getpqaddress
+rcpu-cli getnewaddress "" pq
 rcpu-cli getpqinfo
 ```
 
 Mainnet `getpqaddress` refuses before block 40000. Testnet opens at 35000;
-regtest is available for tests. The Qt Receive dialog shows a disabled
-**PQ address** button before activation and enables it after activation and
-unlock.
+regtest is available for tests. The Qt Receive dialog has **PQ address** and
+**New PQ address** buttons; both prompt for unlock when the wallet is locked.
 
 Important:
 
-- one PQ key per wallet; no HD/multi-address yet;
+- additional addresses are independent ML-DSA-65 keys; the legacy index-0 key
+  is preserved, and automatic change still uses it in this release;
+- there is no BIP32-style derivation, watch-only import or pre-generated
+  keypool yet;
 - the PQ secret is encrypted with the wallet master key when the wallet is
   encrypted and cleared on lock;
 - `backupwallet` includes the PQ key; losing `wallet.dat` loses the PQ funds;
