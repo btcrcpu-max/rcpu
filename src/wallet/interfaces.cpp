@@ -496,6 +496,14 @@ util::Result<CTransactionRef> createTransaction(const std::vector<CRecipient>& r
         if (!m_wallet->HasPQKey() && !m_wallet->GeneratePQKey()) return {};
         return m_wallet->GetPQAddress();
     }
+    std::string getNewPQAddress() override
+    {
+        if (!isPQReceiveActive()) return {};
+        LOCK(m_wallet->cs_wallet);
+        std::string address;
+        if (!m_wallet->GenerateNextPQKey(0, address)) return {};
+        return address;
+    }
     WalletBalances getBalances() override
     {
         const auto bal = GetBalance(*m_wallet);

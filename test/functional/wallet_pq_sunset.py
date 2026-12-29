@@ -38,11 +38,14 @@ class WalletPqSunsetTest(BitcoinTestFramework):
         self.generatetoaddress(node, 1, pq_addr)
         assert_equal(node.getblockcount(), 500)
 
-        # At PQ activation, no-type receive address defaults to the wallet PQ
-        # address. Explicit bech32 remains available until the ECDSA sunset.
-        assert_equal(wallet.getnewaddress(), pq_addr)
+        # At PQ activation, no-type receive address defaults to a PQ address.
+        # Each call allocates a fresh external PQ address; explicit bech32
+        # remains available until the ECDSA sunset.
+        pq_new = wallet.getnewaddress()
+        assert pq_new != pq_addr
         bech32_dest = wallet.getnewaddress("", "bech32")
-        assert_equal(wallet.getnewaddress("", "pq"), pq_addr)
+        pq_new2 = wallet.getnewaddress("", "pq")
+        assert pq_new2 != pq_new and pq_new2 != pq_addr
 
         # Regtest ECDSA sunset is 600. Mine the next 100 blocks to the PQ
         # address so the block-500 coinbase is mature and PQ-spendable.
@@ -52,12 +55,13 @@ class WalletPqSunsetTest(BitcoinTestFramework):
 
         assert_raises_rpc_error(-4, "ECDSA receive addresses are disabled",
                                 wallet.getnewaddress, "", "bech32")
-        assert_equal(wallet.getnewaddress(), pq_addr)
-        assert_equal(wallet.getnewaddress("", "pq"), pq_addr)
+        pq_after_sunset = wallet.getnewaddress()
+        pq_after_sunset2 = wallet.getnewaddress("", "pq")
+        assert pq_after_sunset != pq_addr and pq_after_sunset2 != pq_after_sunset
 
         assert_raises_rpc_error(-4, "ECDSA change addresses are disabled",
                                 wallet.getrawchangeaddress, "bech32")
-        assert_equal(wallet.getrawchangeaddress(), pq_addr)
+        assert wallet.getrawchangeaddress() not in (pq_addr, pq_after_sunset, pq_after_sunset2)
 
         # Outgoing payments to a known ECDSA-only address are refused; a PQ
         # recipient is allowed (the wallet uses PQ change at the sunset).

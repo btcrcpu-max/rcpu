@@ -55,6 +55,7 @@ const std::string OLD_KEY{"wkey"};
 const std::string ORDERPOSNEXT{"orderposnext"};
 const std::string POOL{"pool"};
 const std::string PQKEY{"walletpqkey"};
+const std::string PQEXTRA{"walletpqextra"};
 const std::string PURPOSE{"purpose"};
 const std::string SETTINGS{"settings"};
 const std::string TX{"tx"};
@@ -113,6 +114,11 @@ bool WalletBatch::WriteKeyMetadata(const CKeyMetadata& meta, const CPubKey& pubk
 bool WalletBatch::WritePQKey(const PQKeyRecord& record)
 {
     return WriteIC(DBKeys::PQKEY, record);
+}
+
+bool WalletBatch::WritePQExtraSet(const PQKeyExtraSet& extra)
+{
+    return WriteIC(DBKeys::PQEXTRA, extra);
 }
 
 bool WalletBatch::WriteKey(const CPubKey& vchPubKey, const CPrivKey& vchPrivKey, const CKeyMetadata& keyMeta)
@@ -452,6 +458,22 @@ bool LoadPQKey(CWallet* pwallet, DataStream& ssKey, DataStream& ssValue, std::st
     }
     if (!pwallet->LoadPQKeyRecord(record)) {
         strErr = "Error reading wallet database: PQ key validation failed";
+        return false;
+    }
+    return true;
+}
+
+bool LoadPQExtraSet(CWallet* pwallet, DataStream& ssKey, DataStream& ssValue, std::string& strErr)
+{
+    PQKeyExtraSet extra;
+    try {
+        ssValue >> extra;
+    } catch (const std::exception& e) {
+        strErr = strprintf("Error reading wallet database: PQ extra key set corrupt: %s", e.what());
+        return false;
+    }
+    if (!pwallet->LoadPQExtraSet(extra)) {
+        strErr = "Error reading wallet database: PQ extra key set validation failed";
         return false;
     }
     return true;
@@ -1204,6 +1226,11 @@ DBErrors WalletBatch::LoadWallet(CWallet* pwallet)
             return LoadPQKey(pwallet, key, value, err) ? DBErrors::LOAD_OK : DBErrors::CORRUPT;
         });
         result = std::max(result, pq_res.m_result);
+        LoadResult pq_extra_res = LoadRecords(pwallet, *m_batch, DBKeys::PQEXTRA,
+            [] (CWallet* pwallet, DataStream& key, DataStream& value, std::string& err) {
+            return LoadPQExtraSet(pwallet, key, value, err) ? DBErrors::LOAD_OK : DBErrors::CORRUPT;
+        });
+        result = std::max(result, pq_extra_res.m_result);
 
         // Load descriptors
         result = std::max(LoadDescriptorWalletRecords(pwallet, *m_batch, last_client), result);

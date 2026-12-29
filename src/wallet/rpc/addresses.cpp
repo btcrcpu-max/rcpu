@@ -47,16 +47,14 @@ bool IsEcdsaSunsetAtHeight(int spend_height)
            spend_height >= consensus.nECDSASunsetHeight;
 }
 
-bool TryGetOrCreatePQReceiveAddress(CWallet& wallet, std::string& address)
+bool TryGetOrCreatePQReceiveAddress(CWallet& wallet, uint8_t purpose, std::string& address)
 {
-    if (!wallet.HasPQKey() && !wallet.GeneratePQKey()) return false;
-    address = wallet.GetPQAddress();
-    return !address.empty();
+    return wallet.GenerateNextPQKey(purpose, address);
 }
 
-void LabelPQAddress(CWallet& wallet, const std::string& label)
+void LabelPQAddress(CWallet& wallet, const std::string& address, const std::string& label)
 {
-    const CTxDestination dest = DecodeDestination(wallet.GetPQAddress());
+    const CTxDestination dest = DecodeDestination(address);
     if (IsValidDestination(dest)) {
         wallet.SetAddressBook(dest, label, AddressPurpose::RECEIVE);
     }
@@ -108,10 +106,10 @@ RPCHelpMan getnewaddress()
                 throw JSONRPCError(RPC_WALLET_ERROR, strprintf("PQ receive addresses are not active until block %d", consensus.nPQActivationHeight));
             }
             std::string pq_address;
-            if (!TryGetOrCreatePQReceiveAddress(*pwallet, pq_address)) {
+            if (!TryGetOrCreatePQReceiveAddress(*pwallet, 0, pq_address)) {
                 throw JSONRPCError(RPC_WALLET_ERROR, "Unable to generate a PQ receive key; unlock the wallet and retry.");
             }
-            LabelPQAddress(*pwallet, label);
+            LabelPQAddress(*pwallet, pq_address, label);
             return pq_address;
         }
         std::optional<OutputType> parsed = ParseOutputType(request.params[1].get_str());
@@ -126,8 +124,8 @@ RPCHelpMan getnewaddress()
         // wallet cannot generate its PQ key (for example, it is encrypted and
         // locked). At the ECDSA sunset there is no ECDSA fallback.
         std::string pq_address;
-        if (TryGetOrCreatePQReceiveAddress(*pwallet, pq_address)) {
-            LabelPQAddress(*pwallet, label);
+        if (TryGetOrCreatePQReceiveAddress(*pwallet, 0, pq_address)) {
+            LabelPQAddress(*pwallet, pq_address, label);
             return pq_address;
         }
         if (ecdsa_sunset) {
@@ -201,7 +199,7 @@ RPCHelpMan getrawchangeaddress()
                 throw JSONRPCError(RPC_WALLET_ERROR, strprintf("PQ change addresses are not active until block %d", consensus.nPQActivationHeight));
             }
             std::string pq_address;
-            if (!TryGetOrCreatePQReceiveAddress(*pwallet, pq_address)) {
+            if (!TryGetOrCreatePQReceiveAddress(*pwallet, 1, pq_address)) {
                 throw JSONRPCError(RPC_WALLET_ERROR, "Unable to generate a PQ change key; unlock the wallet and retry.");
             }
             return pq_address;
@@ -215,7 +213,7 @@ RPCHelpMan getrawchangeaddress()
         output_type = parsed.value();
     } else if (pq_active && (ecdsa_sunset || !pwallet->m_default_change_type)) {
         std::string pq_address;
-        if (TryGetOrCreatePQReceiveAddress(*pwallet, pq_address)) {
+        if (TryGetOrCreatePQReceiveAddress(*pwallet, 1, pq_address)) {
             return pq_address;
         }
         if (ecdsa_sunset) {

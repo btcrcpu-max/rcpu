@@ -28,7 +28,7 @@ static bool UnblindPqctOutput(const CWallet& wallet, const CTxOut& txout,
 {
     if (!txout.nValue.IsPqctCommitment()) return false;
     CKeyingMaterial note_secret;
-    if (!wallet.GetPQCTNoteSecret(note_secret)) return false;
+    if (!wallet.GetPQCTNoteSecretForScript(txout.scriptPubKey, note_secret)) return false;
 
     unsigned char commitment_bytes[32] = {};
     pqct::Commitment commitment;

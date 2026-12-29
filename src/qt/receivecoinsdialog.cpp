@@ -157,15 +157,16 @@ void ReceiveCoinsDialog::updateDisplayUnit()
 void ReceiveCoinsDialog::updatePQAddressButton()
 {
     if (!model) return;
+    const WalletModel::EncryptionStatus status = model->getEncryptionStatus();
+    const bool active = model->wallet().isPQReceiveActive();
+    ui->newPqAddressButton->setEnabled(active && status != WalletModel::NoKeys);
     const QString address = model->getPQAddress();
     if (!address.isEmpty()) {
         ui->pqAddressButton->setEnabled(true);
         ui->pqAddressButton->setToolTip(tr("Show and copy the wallet-custodied ML-DSA-65 PQ receive address."));
         return;
     }
-    const WalletModel::EncryptionStatus status = model->getEncryptionStatus();
-    if (model->wallet().isPQReceiveActive() &&
-        (status == WalletModel::Locked || status == WalletModel::Unlocked)) {
+    if (active && (status == WalletModel::Locked || status == WalletModel::Unlocked)) {
         ui->pqAddressButton->setEnabled(true);
         ui->pqAddressButton->setToolTip(tr("Unlock the wallet to create the wallet-custodied ML-DSA-65 PQ receive address."));
         return;
@@ -197,6 +198,33 @@ void ReceiveCoinsDialog::on_pqAddressButton_clicked()
     box.setTextInteractionFlags(Qt::TextSelectableByMouse);
     box.setText(tr("Wallet-custodied ML-DSA-65 PQ address:\n\n%1\n\nBack up wallet.dat before using this address. "
                    "The address becomes spendable at the PQ activation height.").arg(address));
+    QPushButton* copy = box.addButton(tr("Copy"), QMessageBox::ActionRole);
+    box.addButton(QMessageBox::Close);
+    box.exec();
+    if (box.clickedButton() == copy) {
+        QApplication::clipboard()->setText(address);
+    }
+}
+
+void ReceiveCoinsDialog::on_newPqAddressButton_clicked()
+{
+    if (!model) return;
+    QString address = model->getNewPQAddress();
+    if (address.isEmpty() && model->getEncryptionStatus() == WalletModel::Locked) {
+        WalletModel::UnlockContext ctx(model->requestUnlock());
+        if (!ctx.isValid()) return;
+        address = model->getNewPQAddress();
+        updatePQAddressButton();
+    }
+    if (address.isEmpty()) {
+        QMessageBox::warning(this, tr("PQ address unavailable"),
+            tr("PQ is not active yet, the wallet is locked, or the PQ key could not be created."));
+        return;
+    }
+    QMessageBox box(this);
+    box.setWindowTitle(tr("New PQ receive address"));
+    box.setTextInteractionFlags(Qt::TextSelectableByMouse);
+    box.setText(tr("New wallet-custodied ML-DSA-65 PQ address:\n\n%1\n\nBack up wallet.dat before using this address.").arg(address));
     QPushButton* copy = box.addButton(tr("Copy"), QMessageBox::ActionRole);
     box.addButton(QMessageBox::Close);
     box.exec();
