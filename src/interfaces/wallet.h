@@ -226,6 +226,10 @@ public:
     //! PQ is not active for the current chain/height.
     virtual std::string getPQAddress() = 0;
 
+    //! RCPU: whether PQ receive addresses are active for this wallet's chain and
+    //! height, independent of the wallet lock state.
+    virtual bool isPQReceiveActive() = 0;
+
     //! Get balances.
     virtual WalletBalances getBalances() = 0;
 
