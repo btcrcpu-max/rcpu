@@ -60,8 +60,9 @@ class WalletPQMultiAddressTest(BitcoinTestFramework):
         node.restorewallet("multi_restored", backup)
         restored = node.get_wallet_rpc("multi_restored")
         restored_info = restored.getpqinfo()
-        assert_equal(len(restored_info["addresses"]), 3)
+        assert len(restored_info["addresses"]) >= 3
         assert_equal(restored_info["next_external"], 3)
+        assert_equal(restored_info["addresses"][0]["address"], primary)
         assert_equal(restored_info["addresses"][1]["address"], addr1)
         assert_equal(restored_info["addresses"][2]["address"], addr2)
 
@@ -74,6 +75,10 @@ class WalletPQMultiAddressTest(BitcoinTestFramework):
         )
         assert_equal(result["complete"], True)
         assert result.get("txid")
+        # Automatic transparent change must have used a fresh internal index.
+        info_after_change = wallet.getpqinfo()
+        assert any(entry["purpose"] == 1 for entry in info_after_change["addresses"])
+        assert info_after_change["next_internal"] > 1000
 
         # PQCT note-key selection and spending for a non-zero index.
         node.createwallet(wallet_name="pqct_recv", descriptors=True)

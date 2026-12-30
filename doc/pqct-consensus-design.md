@@ -24,10 +24,10 @@ upgrade, not a production privacy claim.
   A deposit and every v4 output can only be spent into another v4 output.
   Wallet RPC help carries this warning; users must opt in explicitly.
 - The transparent wallet has a legacy index-0 PQ spend key and, since v2.3.0,
-  additional on-demand external PQ receive keys. Automatic change still uses the
-  index-0 key in this release; there is no BIP32-style derivation, watch-only
-  import or pre-generated keypool yet. Do not assume every transparent change
-  output uses a fresh PQ script.
+  additional on-demand external PQ receive keys. Since v2.4.0 automatic
+  transparent and PQCT change allocate a fresh internal index (falling back to
+  index 0 while the wallet is locked); there is still no BIP32-style derivation,
+  watch-only import or pre-generated keypool.
 
 ## 2. Version-4 wire format
 

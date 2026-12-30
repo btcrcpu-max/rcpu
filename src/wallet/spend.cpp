@@ -1377,10 +1377,24 @@ static util::Result<CreatedTransactionResult> CreateTransactionInternal(
         // destination in case we don't need change.
         CTxDestination dest;
         if (use_pq_change) {
-            if (!ExtractDestination(pq_change_script, dest)) {
-                error = _("Cannot derive the PQ change destination.");
-            } else {
-                scriptChange = pq_change_script;
+            // Prefer a fresh internal PQ index so transparent change does not
+            // cluster with the legacy index-0 address. A locked encrypted wallet
+            // cannot generate a new key; fall back to the existing index-0 script
+            // so unsigned transaction creation still works.
+            std::string change_address;
+            if (wallet.GenerateNextPQKey(1, change_address)) {
+                const CTxDestination fresh_dest = DecodeDestination(change_address);
+                if (IsValidDestination(fresh_dest)) {
+                    dest = fresh_dest;
+                    scriptChange = GetScriptForDestination(dest);
+                }
+            }
+            if (scriptChange.empty()) {
+                if (!ExtractDestination(pq_change_script, dest)) {
+                    error = _("Cannot derive the PQ change destination.");
+                } else {
+                    scriptChange = pq_change_script;
+                }
             }
         } else {
             auto op_dest = reservedest->GetReservedDestination(true);
