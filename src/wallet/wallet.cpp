@@ -1002,7 +1002,8 @@ bool CWallet::HasPQInput(const CMutableTransaction& tx) const
     for (const CTxIn& txin : tx.vin) {
         const auto it = mapWallet.find(txin.prevout.hash);
         if (it == mapWallet.end() || txin.prevout.n >= it->second.tx->vout.size()) continue;
-        if (IsPQScript(it->second.tx->vout[txin.prevout.n].scriptPubKey)) return true;
+        const CScript& script = it->second.tx->vout[txin.prevout.n].scriptPubKey;
+        if (IsPQScript(script) || IsPQMultisigScript(script)) return true;
     }
     return false;
 }
@@ -1022,6 +1023,125 @@ CScript CWallet::GetPQScript(uint32_t index) const
     uint256 witness_hash;
     CSHA256().Write(witness_script.data(), witness_script.size()).Finalize(witness_hash.begin());
     return CScript() << OP_0 << ToByteVector(witness_hash);
+}
+
+CScript CWallet::GetPQMultisigScriptPubKey(const CScript& witness_script) const
+{
+    if (witness_script.empty()) return {};
+    uint256 witness_hash;
+    CSHA256().Write(witness_script.data(), witness_script.size()).Finalize(witness_hash.begin());
+    return CScript() << OP_0 << ToByteVector(witness_hash);
+}
+
+std::string CWallet::GetPQMultisigAddress(const CScript& witness_script) const
+{
+    if (witness_script.empty()) return {};
+    uint256 witness_hash;
+    CSHA256().Write(witness_script.data(), witness_script.size()).Finalize(witness_hash.begin());
+    return EncodeDestination(WitnessV0ScriptHash(witness_hash));
+}
+
+bool CWallet::IsPQMultisigScript(const CScript& script) const
+{
+    LOCK(cs_wallet);
+    return m_pq_multisig_scripts.count(script) != 0;
+}
+
+CScript CWallet::GetPQMultisigWitnessScript(const CScript& script) const
+{
+    LOCK(cs_wallet);
+    const auto it = m_pq_multisig_scripts.find(script);
+    return it == m_pq_multisig_scripts.end() ? CScript{} : it->second;
+}
+
+std::vector<CScript> CWallet::GetPQMultisigWitnessScripts() const
+{
+    LOCK(cs_wallet);
+    std::vector<CScript> result;
+    result.reserve(m_pq_multisig_scripts.size());
+    for (const auto& entry : m_pq_multisig_scripts) result.push_back(entry.second);
+    return result;
+}
+
+bool CWallet::HasPQMultisigKey(const CScript& witness_script) const
+{
+    LOCK(cs_wallet);
+    pq::PQMultisigScript multisig;
+    if (!pq::ParsePQMultisigWitnessScript(witness_script, multisig)) return false;
+    const auto has_key = [&](const std::vector<unsigned char>& pubkey) {
+        uint256 hash;
+        CSHA256().Write(pubkey.data(), pubkey.size()).Finalize(hash.begin());
+        return std::find(multisig.hashes.begin(), multisig.hashes.end(), hash) != multisig.hashes.end();
+    };
+    if (m_pq_key_record && has_key(m_pq_key_record->pubkey)) return true;
+    for (const auto& entry : m_pq_extra_records) {
+        if (has_key(entry.second.pubkey)) return true;
+    }
+    return false;
+}
+
+bool CWallet::CanSpendPQMultisig(const CScript& witness_script) const
+{
+    LOCK(cs_wallet);
+    pq::PQMultisigScript multisig;
+    if (!pq::ParsePQMultisigWitnessScript(witness_script, multisig)) return false;
+    unsigned int local_keys{0};
+    const auto add_key = [&](const std::vector<unsigned char>& pubkey) {
+        uint256 hash;
+        CSHA256().Write(pubkey.data(), pubkey.size()).Finalize(hash.begin());
+        if (std::find(multisig.hashes.begin(), multisig.hashes.end(), hash) != multisig.hashes.end()) {
+            ++local_keys;
+        }
+    };
+    if (m_pq_key_record) add_key(m_pq_key_record->pubkey);
+    for (const auto& entry : m_pq_extra_records) add_key(entry.second.pubkey);
+    return local_keys >= multisig.m;
+}
+
+bool CWallet::SavePQMultisigSet(WalletBatch& batch)
+{
+    PQMultisigSet set;
+    set.witness_scripts.reserve(m_pq_multisig_scripts.size());
+    for (const auto& entry : m_pq_multisig_scripts) set.witness_scripts.push_back(entry.second);
+    return batch.WritePQMultisigSet(set);
+}
+
+bool CWallet::LoadPQMultisigSet(const PQMultisigSet& set)
+{
+    LOCK(cs_wallet);
+    if (set.version != PQMultisigSet::CURRENT_VERSION) return false;
+    for (const CScript& witness_script : set.witness_scripts) {
+        pq::PQMultisigScript parsed;
+        if (!pq::ParsePQMultisigWitnessScript(witness_script, parsed)) return false;
+        const CScript script_pub_key = GetPQMultisigScriptPubKey(witness_script);
+        if (script_pub_key.empty()) return false;
+        m_pq_multisig_scripts[script_pub_key] = witness_script;
+    }
+    return true;
+}
+
+bool CWallet::ImportPQMultisig(const CScript& witness_script, std::string& error)
+{
+    LOCK(cs_wallet);
+    pq::PQMultisigScript parsed;
+    if (!pq::ParsePQMultisigWitnessScript(witness_script, parsed)) {
+        error = "witnessScript is not a canonical transparent PQ M-of-N template";
+        return false;
+    }
+    const CScript script_pub_key = GetPQMultisigScriptPubKey(witness_script);
+    if (script_pub_key.empty()) {
+        error = "could not build PQ multisig scriptPubKey";
+        return false;
+    }
+    if (m_pq_multisig_scripts.count(script_pub_key) != 0) return true;
+    m_pq_multisig_scripts[script_pub_key] = witness_script;
+    WalletBatch batch(GetDatabase());
+    if (!SavePQMultisigSet(batch)) {
+        m_pq_multisig_scripts.erase(script_pub_key);
+        error = "could not persist PQ multisig script";
+        return false;
+    }
+    return true;
 }
 
 CScript CWallet::GetPQCTScript() const
@@ -2570,6 +2690,10 @@ isminetype CWallet::IsMine(const CScript& script) const
     AssertLockHeld(cs_wallet);
 
     if (IsPQScript(script) || IsPQCTScript(script)) return ISMINE_SPENDABLE;
+    if (IsPQMultisigScript(script)) {
+        const CScript witness_script = GetPQMultisigWitnessScript(script);
+        return CanSpendPQMultisig(witness_script) ? ISMINE_SPENDABLE : ISMINE_WATCH_ONLY;
+    }
 
     // Search the cache so that IsMine is called only on the relevant SPKMs instead of on everything in m_spk_managers
     const auto& it = m_cached_spks.find(script);
@@ -3123,6 +3247,13 @@ bool CWallet::SignTransaction(CMutableTransaction& tx) const
 
 bool CWallet::SignTransaction(CMutableTransaction& tx, const std::map<COutPoint, Coin>& coins, int sighash, std::map<int, bilingual_str>& input_errors) const
 {
+    const auto append_pq_shards = [](const std::vector<unsigned char>& data,
+                                     std::vector<std::vector<unsigned char>>& stack) {
+        for (size_t off = 0; off < data.size(); off += pq::PQ_SHARD_SIZE) {
+            const size_t count = std::min<size_t>(pq::PQ_SHARD_SIZE, data.size() - off);
+            stack.emplace_back(data.begin() + off, data.begin() + off + count);
+        }
+    };
     // Try the descriptor/legacy signers first.
     for (ScriptPubKeyMan* spk_man : GetAllScriptPubKeyMans()) {
         if (spk_man->SignTransaction(tx, coins, sighash, input_errors)) {
@@ -3176,6 +3307,71 @@ bool CWallet::SignTransaction(CMutableTransaction& tx, const std::map<COutPoint,
         }
     }
 
+    // Sign registered transparent PQ M-of-N inputs when this wallet holds
+    // enough of the required ML-DSA keys to complete the witness.
+    for (const auto& [script_pub_key, witness_script] : m_pq_multisig_scripts) {
+        pq::PQMultisigScript multisig;
+        if (!pq::ParsePQMultisigWitnessScript(witness_script, multisig)) continue;
+        for (unsigned int i = 0; i < tx.vin.size(); ++i) {
+            const auto coin_it = coins.find(tx.vin[i].prevout);
+            if (coin_it == coins.end() || coin_it->second.out.scriptPubKey != script_pub_key) continue;
+            if (!tx.vin[i].scriptSig.empty() || !tx.vin[i].scriptWitness.IsNull()) continue;
+
+            const CAmount amount = coin_it->second.out.nValue.GetAmount();
+            PrecomputedTransactionData txdata(tx);
+            const uint256 sighash_value = SignatureHash(witness_script, tx, i, SIGHASH_ALL, amount,
+                                                        SigVersion::WITNESS_V0, &txdata);
+            std::map<size_t, std::vector<unsigned char>> partials;
+            for (const uint32_t index : GetPQAddressIndexes()) {
+                const PQKeyRecord* record = GetPQKeyRecord(index);
+                CKeyingMaterial secret;
+                if (!record || !GetPQSecret(index, secret)) continue;
+                uint256 pubkey_hash;
+                CSHA256().Write(record->pubkey.data(), record->pubkey.size()).Finalize(pubkey_hash.begin());
+                size_t signer_index{multisig.hashes.size()};
+                for (size_t j = 0; j < multisig.hashes.size(); ++j) {
+                    if (multisig.hashes[j] == pubkey_hash) {
+                        signer_index = j;
+                        break;
+                    }
+                }
+                if (signer_index == multisig.hashes.size() || partials.count(signer_index) != 0) continue;
+                const std::vector<unsigned char> context{'R','C','P','U','-','P','Q','-','T','X','-','v','1'};
+                std::vector<unsigned char> signature(pq::MLDSA65_SIGNATURE_SIZE);
+                size_t signature_len{0};
+                if (PQCLEAN_MLDSA65_CLEAN_crypto_sign_signature_ctx(
+                        signature.data(), &signature_len, sighash_value.begin(), sighash_value.size(),
+                        context.data(), context.size(), secret.data()) != 0 ||
+                    signature_len != signature.size()) {
+                    continue;
+                }
+                std::vector<unsigned char> value;
+                value.reserve(record->pubkey.size() + signature.size());
+                value.insert(value.end(), record->pubkey.begin(), record->pubkey.end());
+                value.insert(value.end(), signature.begin(), signature.end());
+                partials.emplace(signer_index, std::move(value));
+            }
+            if (partials.size() < multisig.m) continue;
+
+            CScriptWitness witness;
+            size_t added{0};
+            for (size_t j = 0; j < multisig.hashes.size() && added < multisig.m; ++j) {
+                const auto it = partials.find(j);
+                if (it == partials.end()) continue;
+                const std::vector<unsigned char> pubkey(it->second.begin(),
+                                                        it->second.begin() + pq::MLDSA65_PUBKEY_SIZE);
+                const std::vector<unsigned char> signature(it->second.begin() + pq::MLDSA65_PUBKEY_SIZE,
+                                                           it->second.end());
+                append_pq_shards(pubkey, witness.stack);
+                append_pq_shards(signature, witness.stack);
+                ++added;
+            }
+            if (added != multisig.m) continue;
+            witness.stack.emplace_back(witness_script.begin(), witness_script.end());
+            tx.vin[i].scriptWitness = std::move(witness);
+        }
+    }
+
     // Complete only if every input has a scriptSig or witness.
     for (unsigned int i = 0; i < tx.vin.size(); ++i) {
         if (tx.vin[i].scriptSig.empty() && tx.vin[i].scriptWitness.IsNull()) {
@@ -3184,6 +3380,27 @@ bool CWallet::SignTransaction(CMutableTransaction& tx, const std::map<COutPoint,
     }
     return true;
 }
+
+namespace {
+constexpr uint8_t PSBT_IN_PQ_MULTISIG_PARTIAL_SIG{0x19};
+
+std::vector<unsigned char> PQMultisigPartialSigKey(const uint256& hash)
+{
+    std::vector<unsigned char> key;
+    key.reserve(1 + hash.size());
+    key.push_back(PSBT_IN_PQ_MULTISIG_PARTIAL_SIG);
+    key.insert(key.end(), hash.begin(), hash.end());
+    return key;
+}
+
+void AppendPQShards(const std::vector<unsigned char>& data, std::vector<std::vector<unsigned char>>& stack)
+{
+    for (size_t off = 0; off < data.size(); off += pq::PQ_SHARD_SIZE) {
+        const size_t count = std::min<size_t>(pq::PQ_SHARD_SIZE, data.size() - off);
+        stack.emplace_back(data.begin() + off, data.begin() + off + count);
+    }
+}
+} // namespace
 
 TransactionError CWallet::FillPSBT(PartiallySignedTransaction& psbtx, bool& complete, int sighash_type, bool sign, bool bip32derivs, size_t * n_signed, bool finalize) const
 {
@@ -3277,6 +3494,111 @@ TransactionError CWallet::FillPSBT(PartiallySignedTransaction& psbtx, bool& comp
                 stack.emplace_back(witness_script.begin(), witness_script.end());
                 psbt_input.final_script_witness.stack = std::move(stack);
                 if (n_signed) (*n_signed) += 1;
+            }
+        }
+    }
+
+    // RCPU PQ multisig PSBT: add proprietary partial signatures and finalize
+    // when the PSBT contains at least m valid signer entries.
+    {
+        for (size_t i = 0; i < psbtx.tx->vin.size(); ++i) {
+            PSBTInput& psbt_input = psbtx.inputs.at(i);
+            if (!psbt_input.final_script_witness.IsNull()) continue;
+
+            CTxOut prevout;
+            const CTxIn& txin = psbtx.tx->vin[i];
+            if (!psbt_input.witness_utxo.IsNull()) {
+                prevout = psbt_input.witness_utxo;
+            } else if (psbt_input.non_witness_utxo && txin.prevout.n < psbt_input.non_witness_utxo->vout.size()) {
+                prevout = psbt_input.non_witness_utxo->vout[txin.prevout.n];
+            } else {
+                continue;
+            }
+
+            CScript witness_script = psbt_input.witness_script;
+            if (witness_script.empty()) {
+                witness_script = GetPQMultisigWitnessScript(prevout.scriptPubKey);
+            }
+            if (witness_script.empty()) continue;
+            if (prevout.scriptPubKey != GetPQMultisigScriptPubKey(witness_script)) continue;
+
+            pq::PQMultisigScript multisig;
+            if (!pq::ParsePQMultisigWitnessScript(witness_script, multisig)) continue;
+            if (psbt_input.witness_script.empty()) psbt_input.witness_script = witness_script;
+
+            if (sign) {
+                bool signed_any{false};
+                for (const uint32_t index : GetPQAddressIndexes()) {
+                const PQKeyRecord* record = GetPQKeyRecord(index);
+                CKeyingMaterial secret;
+                if (!record || !GetPQSecret(index, secret)) continue;
+                uint256 pubkey_hash;
+                CSHA256().Write(record->pubkey.data(), record->pubkey.size()).Finalize(pubkey_hash.begin());
+                if (std::find(multisig.hashes.begin(), multisig.hashes.end(), pubkey_hash) == multisig.hashes.end()) continue;
+
+                const std::vector<unsigned char> partial_key = PQMultisigPartialSigKey(pubkey_hash);
+                if (psbt_input.unknown.count(partial_key) != 0) continue;
+
+                PrecomputedTransactionData txdata(*psbtx.tx);
+                const uint256 sighash_value = SignatureHash(witness_script, *psbtx.tx, i, SIGHASH_ALL,
+                                                            prevout.nValue.GetAmount(), SigVersion::WITNESS_V0, &txdata);
+                const std::vector<unsigned char> context{'R','C','P','U','-','P','Q','-','T','X','-','v','1'};
+                std::vector<unsigned char> signature(pq::MLDSA65_SIGNATURE_SIZE);
+                size_t signature_len{0};
+                if (PQCLEAN_MLDSA65_CLEAN_crypto_sign_signature_ctx(
+                        signature.data(), &signature_len, sighash_value.begin(), sighash_value.size(),
+                        context.data(), context.size(), secret.data()) != 0 ||
+                    signature_len != signature.size()) {
+                    continue;
+                }
+                std::vector<unsigned char> value;
+                value.reserve(record->pubkey.size() + signature.size());
+                value.insert(value.end(), record->pubkey.begin(), record->pubkey.end());
+                value.insert(value.end(), signature.begin(), signature.end());
+                psbt_input.unknown[partial_key] = std::move(value);
+                signed_any = true;
+            }
+                if (n_signed && signed_any) ++(*n_signed);
+            }
+
+            std::map<size_t, std::vector<unsigned char>> partials;
+            for (const auto& [key, value] : psbt_input.unknown) {
+                if (key.size() != 1 + uint256::size() || key[0] != PSBT_IN_PQ_MULTISIG_PARTIAL_SIG) continue;
+                uint256 hash;
+                std::copy(key.begin() + 1, key.end(), hash.begin());
+                size_t signer_index{multisig.hashes.size()};
+                for (size_t j = 0; j < multisig.hashes.size(); ++j) {
+                    if (multisig.hashes[j] == hash) {
+                        signer_index = j;
+                        break;
+                    }
+                }
+                if (signer_index == multisig.hashes.size()) continue;
+                if (value.size() != pq::MLDSA65_PUBKEY_SIZE + pq::MLDSA65_SIGNATURE_SIZE) continue;
+                uint256 check_hash;
+                CSHA256().Write(value.data(), pq::MLDSA65_PUBKEY_SIZE).Finalize(check_hash.begin());
+                if (check_hash != hash) continue;
+                partials.emplace(signer_index, value);
+            }
+
+            if (partials.size() >= multisig.m) {
+                CScriptWitness witness;
+                size_t added{0};
+                for (size_t j = 0; j < multisig.hashes.size() && added < multisig.m; ++j) {
+                    const auto it = partials.find(j);
+                    if (it == partials.end()) continue;
+                    const std::vector<unsigned char> pubkey(it->second.begin(),
+                                                            it->second.begin() + pq::MLDSA65_PUBKEY_SIZE);
+                    const std::vector<unsigned char> signature(it->second.begin() + pq::MLDSA65_PUBKEY_SIZE,
+                                                               it->second.end());
+                    AppendPQShards(pubkey, witness.stack);
+                    AppendPQShards(signature, witness.stack);
+                    ++added;
+                }
+                if (added == multisig.m) {
+                    witness.stack.emplace_back(witness_script.begin(), witness_script.end());
+                    psbt_input.final_script_witness = std::move(witness);
+                }
             }
         }
     }

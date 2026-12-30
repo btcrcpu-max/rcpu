@@ -3,11 +3,14 @@
 
 #include <chainparams.h>
 #include <core_io.h>
+#include <crypto/sha256.h>
 #include <key_io.h>
+#include <pq/pq_script.h>
 #include <pqct/address.h>
 #include <rpc/util.h>
 #include <univalue.h>
 #include <util/chaintype.h>
+#include <util/strencodings.h>
 #include <wallet/coincontrol.h>
 #include <wallet/receive.h>
 #include <wallet/rpc/util.h>
@@ -15,6 +18,7 @@
 #include <wallet/wallet.h>
 
 #include <limits>
+#include <set>
 
 namespace wallet {
 
@@ -461,6 +465,128 @@ RPCHelpMan getpqinfo()
             if (wallet->HasPQCTKey()) {
                 result.pushKV("pqct_address", wallet->GetPQCTAddress());
             }
+            return result;
+        },
+    };
+}
+
+RPCHelpMan createpqmultisig()
+{
+    return RPCHelpMan{
+        "createpqmultisig",
+        "Creates a transparent PQ M-of-N witness script and P2WSH address.\n",
+        {
+            {"required", RPCArg::Type::NUM, RPCArg::Optional::NO, "Number of required signatures."},
+            {"pubkeys", RPCArg::Type::ARR, RPCArg::Optional::NO, "ML-DSA-65 public keys, hex encoded.",
+                {
+                    {"pubkey", RPCArg::Type::STR_HEX, RPCArg::Optional::OMITTED, "ML-DSA-65 public key"},
+                }},
+        },
+        RPCResult{RPCResult::Type::OBJ, "", "",
+            {
+                {RPCResult::Type::STR, "address", "P2WSH address"},
+                {RPCResult::Type::STR_HEX, "witnessScript", "witnessScript hex"},
+                {RPCResult::Type::STR_HEX, "scriptPubKey", "scriptPubKey hex"},
+                {RPCResult::Type::NUM, "required", "required signatures"},
+                {RPCResult::Type::NUM, "total", "total keys"},
+            }},
+        RPCExamples{HelpExampleCli("createpqmultisig", "2 \"pubkey1\" \"pubkey2\" \"pubkey3\"")},
+        [&](const RPCHelpMan& self, const JSONRPCRequest& request) -> UniValue {
+            const int required = self.Arg<int>(0);
+            const UniValue pubkeys = request.params[1].get_array();
+            const int total = pubkeys.size();
+            if (total < 1 || total > static_cast<int>(pq::PQ_MULTISIG_MAX_KEYS)) {
+                throw JSONRPCError(RPC_INVALID_PARAMETER, "total must be between 1 and 5");
+            }
+            if (required < 1 || required > total || required > 3) {
+                throw JSONRPCError(RPC_INVALID_PARAMETER, "required must be between 1 and min(total, 3)");
+            }
+            std::vector<uint256> hashes;
+            std::set<uint256> unique;
+            for (size_t i = 0; i < pubkeys.size(); ++i) {
+                const std::vector<unsigned char> pubkey = ParseHex(pubkeys[i].get_str());
+                if (pubkey.size() != pq::MLDSA65_PUBKEY_SIZE) {
+                    throw JSONRPCError(RPC_INVALID_PARAMETER, "public key must be exactly 1952 bytes");
+                }
+                uint256 hash;
+                CSHA256().Write(pubkey.data(), pubkey.size()).Finalize(hash.begin());
+                if (!unique.insert(hash).second) {
+                    throw JSONRPCError(RPC_INVALID_PARAMETER, "duplicate public key");
+                }
+                hashes.push_back(hash);
+            }
+            const CScript witness_script = pq::BuildPQMultisigWitnessScript(required, hashes);
+            if (witness_script.empty()) {
+                throw JSONRPCError(RPC_INVALID_PARAMETER, "could not build PQ multisig witness script");
+            }
+            uint256 witness_hash;
+            CSHA256().Write(witness_script.data(), witness_script.size()).Finalize(witness_hash.begin());
+            const std::string address = EncodeDestination(WitnessV0ScriptHash(witness_hash));
+            const CScript script_pub_key = CScript() << OP_0 << ToByteVector(witness_hash);
+            UniValue result(UniValue::VOBJ);
+            result.pushKV("address", address);
+            result.pushKV("witnessScript", HexStr(witness_script));
+            result.pushKV("scriptPubKey", HexStr(script_pub_key));
+            result.pushKV("required", required);
+            result.pushKV("total", total);
+            return result;
+        },
+    };
+}
+
+RPCHelpMan getpqpubkey()
+{
+    return RPCHelpMan{
+        "getpqpubkey",
+        "Returns the ML-DSA-65 public key for a wallet PQ address index.\n",
+        {
+            {"index", RPCArg::Type::NUM, RPCArg::Default{0}, "PQ address index"},
+        },
+        RPCResult{RPCResult::Type::STR_HEX, "pubkey", "ML-DSA-65 public key"},
+        RPCExamples{HelpExampleCli("getpqpubkey", "0")},
+        [&](const RPCHelpMan& self, const JSONRPCRequest& request) -> UniValue {
+            const std::shared_ptr<CWallet> wallet = GetWalletForJSONRPCRequest(request);
+            if (!wallet) return UniValue::VNULL;
+            std::vector<unsigned char> pubkey;
+            if (!wallet->GetPQPublicKey(static_cast<uint32_t>(self.Arg<int>(0)), pubkey)) {
+                throw JSONRPCError(RPC_WALLET_ERROR, "PQ public key not found");
+            }
+            return HexStr(pubkey);
+        },
+    };
+}
+
+RPCHelpMan importpqmultisig()
+{
+    return RPCHelpMan{
+        "importpqmultisig",
+        "Imports a transparent PQ M-of-N witness script for spending or watch-only monitoring.\n",
+        {
+            {"witnessScript", RPCArg::Type::STR_HEX, RPCArg::Optional::NO, "Witness script hex"},
+        },
+        RPCResult{RPCResult::Type::OBJ, "", "",
+            {
+                {RPCResult::Type::STR, "address", "P2WSH address"},
+                {RPCResult::Type::STR_HEX, "witnessScript", "witnessScript hex"},
+                {RPCResult::Type::STR_HEX, "scriptPubKey", "scriptPubKey hex"},
+                {RPCResult::Type::BOOL, "spendable", "whether this wallet holds a matching private key"},
+            }},
+        RPCExamples{HelpExampleCli("importpqmultisig", "\"witnessscript\"")},
+        [&](const RPCHelpMan& self, const JSONRPCRequest& request) -> UniValue {
+            const std::shared_ptr<CWallet> wallet = GetWalletForJSONRPCRequest(request);
+            if (!wallet) return UniValue::VNULL;
+            const std::vector<unsigned char> script_bytes = ParseHex(self.Arg<std::string>(0));
+            const CScript witness_script(script_bytes.begin(), script_bytes.end());
+            std::string error;
+            if (!wallet->ImportPQMultisig(witness_script, error)) {
+                throw JSONRPCError(RPC_WALLET_ERROR, error);
+            }
+            const CScript script_pub_key = wallet->GetPQMultisigScriptPubKey(witness_script);
+            UniValue result(UniValue::VOBJ);
+            result.pushKV("address", wallet->GetPQMultisigAddress(witness_script));
+            result.pushKV("witnessScript", HexStr(witness_script));
+            result.pushKV("scriptPubKey", HexStr(script_pub_key));
+            result.pushKV("spendable", wallet->CanSpendPQMultisig(witness_script));
             return result;
         },
     };

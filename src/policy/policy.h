@@ -42,11 +42,15 @@ static constexpr unsigned int DEFAULT_BYTES_PER_SIGOP{20};
 static constexpr bool DEFAULT_PERMIT_BAREMULTISIG{true};
 /** The maximum number of witness stack items in a standard P2WSH script */
 static constexpr unsigned int MAX_STANDARD_P2WSH_STACK_ITEMS{100};
+/** Template-specific P2WSH stack-item ceiling for the PQ M-of-N template. */
+static constexpr unsigned int MAX_STANDARD_P2WSH_STACK_ITEMS_PQMULTISIG{256};
 // RCPU: each OP_CHECKPQCSIG performs one expensive ML-DSA-65 verification.
-// Cap the number of such opcodes per standard transaction, not merely the
+// Cap the number of such checks per standard transaction, not merely the
 // number of canonical PQ inputs: a non-template P2WSH script can execute the
 // opcode too. This is a relay policy limit; it is not a consensus rule.
-static constexpr unsigned int MAX_STANDARD_PQ_CHECKS{8};
+// The M-of-N opcode counts m signatures, and the cap is raised from 8 to 32
+// to support bridge consolidation without making ML-DSA verification free.
+static constexpr unsigned int MAX_STANDARD_PQ_CHECKS{32};
 /** The maximum size in bytes of each witness stack item in a standard P2WSH script */
 static constexpr unsigned int MAX_STANDARD_P2WSH_STACK_ITEM_SIZE{80};
 /** The maximum size in bytes of each witness stack item in a standard BIP 342 script (Taproot, leaf version 0xc0) */

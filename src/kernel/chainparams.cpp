@@ -316,10 +316,13 @@ consensus.fPowRandomX = true;
         consensus.nCTStrictRulesHeight = 27326;
         // PQ schedule: H=40000 (tip at schedule time was 33177; about 24 days
         // at the current ~5-minute block cadence). CT freezes at H; ECDSA gets
-        // the full two-year window, 105120 blocks, so ECDSA freezes at 145120.
+        // a 105120-block window (about 365 days at 5-minute spacing, not two
+        // years), so ECDSA freezes at 145120.
         // This is a hard deadline: if the ML-DSA audit or wallet work is not
         // ready, move H forward before the chain reaches it.
         consensus.nPQActivationHeight = 40000;
+        // Transparent PQ M-of-N script activation; initial planning target.
+        consensus.nPQMultisigHeight = 90000;
         consensus.nCTSunsetHeight = 40000;
         consensus.nECDSASunsetHeight = 145120;
         // PQ CT version 4 is not scheduled on mainnet. Its STARK/FRI soundness
@@ -489,6 +492,7 @@ consensus.fPowRandomX = true;
         // blocks later. Testnet runs ahead of mainnet (40000); if its tip is
         // already at or above this height, move it forward before release.
         consensus.nPQActivationHeight = 35000;
+        consensus.nPQMultisigHeight = 50000;
         consensus.nCTSunsetHeight = 35000;
         consensus.nECDSASunsetHeight = 45000;
         // PQ CT v4 activates at the testnet PQ/CT-sunset height.
@@ -620,6 +624,7 @@ public:
         // PQ test schedule: only regtest activates. Mainnet/testnet remain
         // INT_MAX until the ML-DSA audit and ecosystem upgrade.
         consensus.nPQActivationHeight = 500;
+        consensus.nPQMultisigHeight = 600;
         consensus.nCTSunsetHeight = 500;
         consensus.nECDSASunsetHeight = 600;
         // PQ CT v4 test activation at the regtest PQ/CT-sunset height.

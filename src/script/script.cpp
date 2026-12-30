@@ -151,6 +151,7 @@ std::string GetOpName(opcodetype opcode)
 
     // RCPU PQ transparent-output template
     case OP_CHECKPQCSIG            : return "OP_CHECKPQCSIG";
+    case OP_CHECKPQMULTISIG        : return "OP_CHECKPQMULTISIG";
 
     case OP_INVALIDOPCODE          : return "OP_INVALIDOPCODE";
 

@@ -260,6 +260,9 @@ struct Params {
      */
     int nPQActivationHeight{std::numeric_limits<int>::max()};
 
+    /** Height at which the OP_CHECKPQMULTISIG script opcode activates. */
+    int nPQMultisigHeight{std::numeric_limits<int>::max()};
+
     /** Height at which old CT commitments can no longer be spent or created. */
     int nCTSunsetHeight{std::numeric_limits<int>::max()};
 

@@ -7,6 +7,7 @@
 #include <policy/v3_policy.h>
 #include <policy/packages.h>
 #include <policy/policy.h>
+#include <pq/pq_script.h>
 #include <primitives/transaction.h>
 #include <random.h>
 #include <script/script.h>
@@ -346,15 +347,35 @@ BOOST_AUTO_TEST_CASE(pqct_proof_witness_is_not_scanned_as_pq_script)
     CMutableTransaction mtx;
     mtx.nVersion = PQCT_V5_VERSION;
     mtx.vin.resize(1);
-    // Twenty OP_CHECKPQCSIG bytes as the proof witness item. This would exceed
-    // MAX_STANDARD_PQ_CHECKS if the legacy witness-script scan were applied.
-    mtx.vin[0].scriptWitness.stack = {std::vector<unsigned char>(20, 0xbb)};
+    // More OP_CHECKPQCSIG bytes than the current policy cap, as the proof
+    // witness item. This would exceed MAX_STANDARD_PQ_CHECKS if the legacy
+    // witness-script scan were applied.
+    mtx.vin[0].scriptWitness.stack = {std::vector<unsigned char>(MAX_STANDARD_PQ_CHECKS + 8, 0xbb)};
 
     BOOST_CHECK_EQUAL(CountStandardPQChecks(CTransaction(mtx)), 0U);
 
     // The same witness bytes on a non-PQCT transaction must still be counted.
     mtx.nVersion = 2;
     BOOST_CHECK_GT(CountStandardPQChecks(CTransaction(mtx)), MAX_STANDARD_PQ_CHECKS);
+}
+
+BOOST_AUTO_TEST_CASE(pq_multisig_checks_count_signatures)
+{
+    std::vector<uint256> hashes;
+    for (unsigned char i = 1; i <= 5; ++i) {
+        uint256 hash;
+        std::fill(hash.begin(), hash.end(), i);
+        hashes.push_back(hash);
+    }
+    const CScript witness_script = pq::BuildPQMultisigWitnessScript(3, hashes);
+    BOOST_REQUIRE(!witness_script.empty());
+
+    CMutableTransaction mtx;
+    mtx.nVersion = 2;
+    mtx.vin.resize(1);
+    mtx.vin[0].scriptWitness.stack = {
+        std::vector<unsigned char>(witness_script.begin(), witness_script.end())};
+    BOOST_CHECK_EQUAL(CountStandardPQChecks(CTransaction(mtx)), 3U);
 }
 
 BOOST_AUTO_TEST_SUITE_END()
