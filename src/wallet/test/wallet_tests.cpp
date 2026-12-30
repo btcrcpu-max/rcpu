@@ -1394,6 +1394,14 @@ BOOST_FIXTURE_TEST_CASE(pqct_wallet_send_broadcasts_to_mempool, TestChain100Setu
     BOOST_CHECK(!commit_error.has_value());
     if (commit_error) {
         BOOST_TEST_MESSAGE("PQ CT broadcast failed: " << commit_error->original);
+    } else {
+        // The PQCT change output must mark its internal index as used, so the
+        // next change allocation does not reuse the same spend/note key pair.
+        std::string next_change;
+        uint32_t next_change_index{0};
+        BOOST_REQUIRE(wallet->GetOrCreatePQChangeAddress(next_change, &next_change_index));
+        BOOST_CHECK_GT(next_change_index, reserved_index_a);
+        BOOST_CHECK(wallet->GetPQCTScript(next_change_index) != spend->vout[1].scriptPubKey);
     }
     TestUnloadWallet(std::move(wallet));
 }

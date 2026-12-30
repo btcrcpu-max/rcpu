@@ -3,6 +3,7 @@
 RCPU Core release notes live in [doc/release-notes/](release-notes/) and
 `doc/release-notes-v*.md` for recent top-level release notes:
 
+- [v2.4.2](release-notes-v2.4.2.md) - Cross-family PQ/PQCT used-index tracking, incremental change index set, fallback logging.
 - [v2.4.1](release-notes-v2.4.1.md) - PQ change index contract, unused-index reuse, locked PQCT error, rotation tests.
 - [v2.4.0](release-notes-v2.4.0.md) - Automatic transparent/PQCT change rotation to fresh internal PQ indexes.
 - [v2.3.2](release-notes-v2.3.2.md) - Existing PQ address uses the QR payment-request dialog.
