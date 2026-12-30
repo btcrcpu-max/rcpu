@@ -3,7 +3,9 @@
 // file COPYING or http://www.opensource.org/licenses/mit-license.php.
 
 #include <wallet/wallet.h>
+#include <addresstype.h>
 #include <chainparams.h>
+#include <key_io.h>
 
 #include <qt/receivecoinsdialog.h>
 #include <qt/forms/ui_receivecoinsdialog.h>
@@ -35,12 +37,10 @@ ReceiveCoinsDialog::ReceiveCoinsDialog(const PlatformStyle *_platformStyle, QWid
 
     if (!_platformStyle->getImagesOnButtons()) {
         ui->clearButton->setIcon(QIcon());
-        ui->receiveButton->setIcon(QIcon());
         ui->showRequestButton->setIcon(QIcon());
         ui->removeRequestButton->setIcon(QIcon());
     } else {
         ui->clearButton->setIcon(_platformStyle->SingleColorIcon(":/icons/remove"));
-        ui->receiveButton->setIcon(_platformStyle->SingleColorIcon(":/icons/receiving_addresses"));
         ui->showRequestButton->setIcon(_platformStyle->SingleColorIcon(":/icons/eye"));
         ui->removeRequestButton->setIcon(_platformStyle->SingleColorIcon(":/icons/remove"));
     }
@@ -90,34 +90,15 @@ void ReceiveCoinsDialog::setModel(WalletModel *_model)
             &QItemSelectionModel::selectionChanged, this,
             &ReceiveCoinsDialog::recentRequestsView_selectionChanged);
 
-        // Populate address type dropdown and select default
-        auto add_address_type = [&](OutputType type, const QString& text, const QString& tooltip) {
-            const auto index = ui->addressType->count();
-            ui->addressType->addItem(text, (int) type);
-            ui->addressType->setItemData(index, tooltip, Qt::ToolTipRole);
-            if (model->wallet().getDefaultAddressType() == type) ui->addressType->setCurrentIndex(index);
-        };
-        add_address_type(OutputType::BECH32, tr("Bech32 (rcpu1)"), tr("Ordinary address. Amount uses Path A shell, not true confidentiality."));
-        // !RCPU CT sunset: the GUI no longer offers new confidential receive
-        // addresses. Existing rcpux1 addresses and CT spends remain valid until
-        // the consensus sunset height; this is a UI policy only.
-
-        // Set the button to be enabled or disabled based on whether the wallet can give out new addresses.
-        ui->receiveButton->setEnabled(model->wallet().canGetAddresses());
-        // Keep the PQ button visible even before activation, but disabled with
-        // an explanatory tooltip. Hiding it makes the feature look missing.
-        // An encrypted wallet keeps the button clickable so the click path can
-        // ask for the passphrase instead of leaving a dead button.
+        // Keep the PQ buttons visible even before activation, but disabled with
+        // an explanatory tooltip. Hiding them makes the feature look missing.
+        // An encrypted wallet keeps them clickable so the click path can ask for
+        // the passphrase instead of leaving a dead button.
         ui->pqAddressButton->setVisible(true);
         updatePQAddressButton();
         auto* pq_refresh = new QTimer(this);
         connect(pq_refresh, &QTimer::timeout, this, &ReceiveCoinsDialog::updatePQAddressButton);
         pq_refresh->start(30000);
-
-        // Enable/disable the receive button if the wallet is now able/unable to give out new addresses.
-        connect(model, &WalletModel::canGetAddressesChanged, [this] {
-            ui->receiveButton->setEnabled(model->wallet().canGetAddresses());
-        });
     }
 }
 
@@ -221,61 +202,20 @@ void ReceiveCoinsDialog::on_newPqAddressButton_clicked()
             tr("PQ is not active yet, the wallet is locked, or the PQ key could not be created."));
         return;
     }
-    QMessageBox box(this);
-    box.setWindowTitle(tr("New PQ receive address"));
-    box.setTextInteractionFlags(Qt::TextSelectableByMouse);
-    box.setText(tr("New wallet-custodied ML-DSA-65 PQ address:\n\n%1\n\nBack up wallet.dat before using this address.").arg(address));
-    QPushButton* copy = box.addButton(tr("Copy"), QMessageBox::ActionRole);
-    box.addButton(QMessageBox::Close);
-    box.exec();
-    if (box.clickedButton() == copy) {
-        QApplication::clipboard()->setText(address);
+    if (!model->getRecentRequestsTableModel()) return;
+
+    const QString label = ui->reqLabel->text();
+    const CTxDestination dest = DecodeDestination(address.toStdString());
+    if (IsValidDestination(dest)) {
+        model->wallet().setAddressBook(dest, label.toStdString(), wallet::AddressPurpose::RECEIVE);
     }
-}
-
-void ReceiveCoinsDialog::on_receiveButton_clicked()
-{
-    if(!model || !model->getOptionsModel() || !model->getAddressTableModel() || !model->getRecentRequestsTableModel())
-        return;
-
-    QString address;
-    QString label = ui->reqLabel->text();
-    /* Generate new receiving address */
-    const OutputType address_type = (OutputType)ui->addressType->currentData().toInt();
-    address = model->getAddressTableModel()->addRow(AddressTableModel::Receive, label, "", address_type);
-
-    switch(model->getAddressTableModel()->getEditStatus())
-    {
-    case AddressTableModel::EditStatus::OK: {
-        // Success
-        SendCoinsRecipient info(address, label,
-            ui->reqAmount->value(), ui->reqMessage->text());
-        ReceiveRequestDialog *dialog = new ReceiveRequestDialog(this);
-        dialog->setAttribute(Qt::WA_DeleteOnClose);
-        dialog->setModel(model);
-        dialog->setInfo(info);
-        dialog->show();
-
-        /* Store request for later reference */
-        model->getRecentRequestsTableModel()->addNewRequest(info);
-        break;
-    }
-    case AddressTableModel::EditStatus::WALLET_UNLOCK_FAILURE:
-        QMessageBox::critical(this, windowTitle(),
-            tr("Could not unlock wallet."),
-            QMessageBox::Ok, QMessageBox::Ok);
-        break;
-    case AddressTableModel::EditStatus::KEY_GENERATION_FAILURE:
-        QMessageBox::critical(this, windowTitle(),
-            tr("Could not generate new %1 address").arg(QString::fromStdString(FormatOutputType(address_type))),
-            QMessageBox::Ok, QMessageBox::Ok);
-        break;
-    // These aren't valid return values for our action
-    case AddressTableModel::EditStatus::INVALID_ADDRESS:
-    case AddressTableModel::EditStatus::DUPLICATE_ADDRESS:
-    case AddressTableModel::EditStatus::NO_CHANGES:
-        assert(false);
-    }
+    SendCoinsRecipient info(address, label, ui->reqAmount->value(), ui->reqMessage->text());
+    ReceiveRequestDialog* dialog = new ReceiveRequestDialog(this);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    dialog->setModel(model);
+    dialog->setInfo(info);
+    dialog->show();
+    model->getRecentRequestsTableModel()->addNewRequest(info);
     clear();
 }
 
