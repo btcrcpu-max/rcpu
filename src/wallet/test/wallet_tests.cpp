@@ -1370,6 +1370,16 @@ BOOST_FIXTURE_TEST_CASE(pqct_wallet_send_broadcasts_to_mempool, TestChain100Setu
         AddCoins(m_node.chainman->ActiveChainstate().CoinsTip(), *fund_ref, 499);
     }
 
+    std::string reserved_a;
+    std::string reserved_b;
+    uint32_t reserved_index_a{0};
+    uint32_t reserved_index_b{0};
+    BOOST_REQUIRE(wallet->GetOrCreatePQChangeAddress(reserved_a, &reserved_index_a));
+    BOOST_REQUIRE(wallet->GetOrCreatePQChangeAddress(reserved_b, &reserved_index_b));
+    BOOST_CHECK_EQUAL(reserved_a, reserved_b);
+    BOOST_CHECK_EQUAL(reserved_index_a, reserved_index_b);
+    BOOST_CHECK_GE(reserved_index_a, 1000U);
+
     CTransactionRef spend;
     CAmount change = 0;
     std::string error;
@@ -1377,6 +1387,8 @@ BOOST_FIXTURE_TEST_CASE(pqct_wallet_send_broadcasts_to_mempool, TestChain100Setu
         wallet->GetPQCTAddress(), 1000, 1000000, spend, change, error));
     BOOST_REQUIRE(spend != nullptr);
     BOOST_CHECK_EQUAL(change, 999000);
+    BOOST_REQUIRE_EQUAL(spend->vout.size(), 2U);
+    BOOST_CHECK(spend->vout[1].scriptPubKey == wallet->GetPQCTScript(reserved_index_a));
 
     auto commit_error = wallet->CommitTransaction(spend, {}, {});
     BOOST_CHECK(!commit_error.has_value());

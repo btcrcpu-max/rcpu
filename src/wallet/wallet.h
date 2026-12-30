@@ -607,7 +607,8 @@ public:
     bool HasPQInput(const CMutableTransaction& tx) const;
     bool GeneratePQKey();
     bool GeneratePQKeyAtIndex(uint32_t index, uint8_t purpose);
-    bool GenerateNextPQKey(uint8_t purpose, std::string& address);
+    bool GenerateNextPQKey(uint8_t purpose, std::string& address, uint32_t* out_index = nullptr);
+    bool GetOrCreatePQChangeAddress(std::string& address, uint32_t* out_index = nullptr);
     bool GeneratePQCTNoteKey();
     bool LoadPQKeyRecord(const PQKeyRecord& record) EXCLUSIVE_LOCKS_REQUIRED(cs_wallet);
     bool LoadPQExtraSet(const PQKeyExtraSet& extra) EXCLUSIVE_LOCKS_REQUIRED(cs_wallet);

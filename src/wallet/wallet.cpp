@@ -1195,7 +1195,7 @@ bool CWallet::GeneratePQKeyAtIndex(uint32_t index, uint8_t purpose)
     return true;
 }
 
-bool CWallet::GenerateNextPQKey(uint8_t purpose, std::string& address)
+bool CWallet::GenerateNextPQKey(uint8_t purpose, std::string& address, uint32_t* out_index)
 {
     LOCK(cs_wallet);
     if (purpose > 1) return false;
@@ -1203,6 +1203,7 @@ bool CWallet::GenerateNextPQKey(uint8_t purpose, std::string& address)
         if (!GeneratePQKeyAtIndex(0, 0)) return false;
         if (purpose == 0) {
             address = GetPQAddress(0);
+            if (out_index) *out_index = 0;
             return !address.empty();
         }
     }
@@ -1210,7 +1211,42 @@ bool CWallet::GenerateNextPQKey(uint8_t purpose, std::string& address)
     if ((purpose == 0 && index >= 1000) || (purpose == 1 && index >= 2000)) return false;
     if (!GeneratePQKeyAtIndex(index, purpose)) return false;
     address = GetPQAddress(index);
+    if (out_index) *out_index = index;
     return !address.empty();
+}
+
+bool CWallet::GetOrCreatePQChangeAddress(std::string& address, uint32_t* out_index)
+{
+    LOCK(cs_wallet);
+    // Reuse the most recently allocated internal index while it has never
+    // appeared in a wallet transaction. Failed/retried transaction construction
+    // (fee estimation, fundrawtransaction retries, PSBT construction) therefore
+    // does not burn a fresh key each time.
+    if (m_pq_next_internal > 1000) {
+        const uint32_t candidate = m_pq_next_internal - 1;
+        const auto it = m_pq_extra_records.find(candidate);
+        if (it != m_pq_extra_records.end() && it->second.purpose == 1) {
+            const CScript candidate_script = GetPQScript(candidate);
+            bool seen = false;
+            if (!candidate_script.empty()) {
+                for (const auto& entry : mapWallet) {
+                    for (const auto& txout : entry.second.tx->vout) {
+                        if (txout.scriptPubKey == candidate_script) {
+                            seen = true;
+                            break;
+                        }
+                    }
+                    if (seen) break;
+                }
+            }
+            if (!seen) {
+                address = GetPQAddress(candidate);
+                if (out_index) *out_index = candidate;
+                return !address.empty();
+            }
+        }
+    }
+    return GenerateNextPQKey(1, address, out_index);
 }
 
 bool CWallet::GeneratePQCTNoteKey()
@@ -1628,12 +1664,21 @@ bool CWallet::CreatePqctTransaction(const std::string& recipient,
     if (change > 0) {
         uint32_t change_index{0};
         std::string change_address;
-        if (GenerateNextPQKey(1, change_address)) {
-            const uint32_t next_internal = GetPQNextInternalIndex();
-            if (next_internal > 0) change_index = next_internal - 1;
+        if (!GetOrCreatePQChangeAddress(change_address, &change_index)) {
+            LogPrintf("PQ CT change rotation unavailable; falling back to index-0 change address\n");
         }
         std::string change_pqct = GetPQCTAddress(change_index);
-        if (change_pqct.empty()) change_pqct = GetPQCTAddress();
+        if (change_pqct.empty()) {
+            if (IsCrypted() && IsLocked()) {
+                error = "PQ CT change address is unavailable while the wallet is locked; unlock the wallet and retry";
+                return false;
+            }
+            if (!HasPQCTKey() && !GeneratePQCTNoteKey()) {
+                error = "Unable to generate PQ CT note key; unlock the wallet and retry";
+                return false;
+            }
+            change_pqct = GetPQCTAddress();
+        }
         pqct::PqctAddress own_address;
         if (!pqct::DecodePqctAddressString(change_pqct, own_address)) {
             error = "wallet PQ CT address is invalid";
