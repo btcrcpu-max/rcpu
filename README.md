@@ -10,7 +10,7 @@ signatures activate at block 40,000; the legacy Confidential Transactions (CT)
 pool is retired, while PQ CT v5 remains in testnet rehearsal only.
 
 **Repository**: https://github.com/btcrcpu-max/rcpu  
-**Current release**: **v2.3.2**
+**Current release**: **v2.4.0**
 
 ## Release hygiene
 
@@ -64,7 +64,8 @@ regtest is available for tests. The Qt Receive dialog has **PQ address** and
 Important:
 
 - additional addresses are independent ML-DSA-65 keys; the legacy index-0 key
-  is preserved, and automatic change still uses it in this release;
+  is preserved. Automatic transparent and PQCT change allocate a fresh internal
+  index, falling back to index 0 if the wallet is locked;
 - there is no BIP32-style derivation, watch-only import or pre-generated
   keypool yet;
 - the PQ secret is encrypted with the wallet master key when the wallet is

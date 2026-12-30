@@ -1626,8 +1626,16 @@ bool CWallet::CreatePqctTransaction(const std::string& recipient,
         recipients.push_back(make_recipient(recipient_address, amount));
     }
     if (change > 0) {
+        uint32_t change_index{0};
+        std::string change_address;
+        if (GenerateNextPQKey(1, change_address)) {
+            const uint32_t next_internal = GetPQNextInternalIndex();
+            if (next_internal > 0) change_index = next_internal - 1;
+        }
+        std::string change_pqct = GetPQCTAddress(change_index);
+        if (change_pqct.empty()) change_pqct = GetPQCTAddress();
         pqct::PqctAddress own_address;
-        if (!pqct::DecodePqctAddressString(GetPQCTAddress(), own_address)) {
+        if (!pqct::DecodePqctAddressString(change_pqct, own_address)) {
             error = "wallet PQ CT address is invalid";
             return false;
         }
