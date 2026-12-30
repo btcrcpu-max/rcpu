@@ -3,6 +3,7 @@
 RCPU Core release notes live in [doc/release-notes/](release-notes/) and
 `doc/release-notes-v*.md` for recent top-level release notes:
 
+- [v2.3.1](release-notes-v2.3.1.md) - PQ receive QR request dialog, save request, remove legacy ECDSA receive UI.
 - [v2.3.0](release-notes-v2.3.0.md) - Multi-PQ receive addresses: per-index ML-DSA/PQCT keys, new RPC/GUI allocation, walletpqextra format.
 - [v2.2.23](release-notes-v2.2.23.md) - Qt: unlock encrypted wallets from the PQ receive button and Settings menu; wallet/consensus unchanged.
 - [v2.2.22](release-notes-v2.2.22.md) — Rate-limit Etchash cache-miss logging, orphan requeue/weight fixes, mining cache-miss abort/share field, IBD gate documented.
