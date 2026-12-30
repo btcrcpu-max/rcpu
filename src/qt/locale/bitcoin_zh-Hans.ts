@@ -2758,6 +2758,43 @@ For more information on using this console, type %6.
 <context>
     <name>ReceiveCoinsDialog</name>
     <message>
+        <source>PQ address</source>
+        <translation>PQ 地址</translation>
+    </message>
+    <message>
+        <source>New PQ address</source>
+        <translation>新建 PQ 地址</translation>
+    </message>
+    <message>
+        <source>Show the wallet-custodied ML-DSA-65 PQ receive address (post-activation)</source>
+        <translation>显示由钱包托管的 ML-DSA-65 PQ 接收地址（激活后可用）</translation>
+    </message>
+    <message>
+        <source>Create and show a new wallet-custodied ML-DSA-65 PQ receive address</source>
+        <translation>创建并显示一个新的由钱包托管的 ML-DSA-65 PQ 接收地址</translation>
+    </message>
+    <message>
+        <source>Show and copy the wallet-custodied ML-DSA-65 PQ receive address.</source>
+        <translation>显示并复制由钱包托管的 ML-DSA-65 PQ 接收地址。</translation>
+    </message>
+    <message>
+        <source>Unlock the wallet to create the wallet-custodied ML-DSA-65 PQ receive address.</source>
+        <translation>解锁钱包以创建由钱包托管的 ML-DSA-65 PQ 接收地址。</translation>
+    </message>
+    <message>
+        <source>PQ address is unavailable until PQ activation at block %1.</source>
+        <translation>PQ 地址在第 %1 个区块激活前不可用。</translation>
+    </message>
+    <message>
+        <source>PQ address unavailable</source>
+        <translation>PQ 地址不可用</translation>
+    </message>
+    <message>
+        <source>PQ is not active yet, the wallet is locked, or the PQ key could not be created.</source>
+        <translation>PQ 尚未激活、钱包已锁定，或无法创建 PQ 密钥。</translation>
+    </message>
+
+    <message>
         <source>&amp;Amount:</source>
         <translation type="unfinished">金额(&amp;A):</translation>
     </message>

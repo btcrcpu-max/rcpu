@@ -61,6 +61,7 @@ private:
     QModelIndex selectedRow();
     void copyColumnToClipboard(int column);
     void updatePQAddressButton();
+    void showPQRequest(const QString& address, bool save_request);
 
 private Q_SLOTS:
     void on_showRequestButton_clicked();

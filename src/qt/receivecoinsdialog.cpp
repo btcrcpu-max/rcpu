@@ -156,6 +156,23 @@ void ReceiveCoinsDialog::updatePQAddressButton()
     ui->pqAddressButton->setToolTip(tr("PQ address is unavailable until PQ activation at block %1.").arg(Params().GetConsensus().nPQActivationHeight));
 }
 
+void ReceiveCoinsDialog::showPQRequest(const QString& address, bool save_request)
+{
+    if (!model || address.isEmpty()) return;
+
+    SendCoinsRecipient info(address, ui->reqLabel->text(),
+                            ui->reqAmount->value(), ui->reqMessage->text());
+    ReceiveRequestDialog* dialog = new ReceiveRequestDialog(this);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    dialog->setModel(model);
+    dialog->setInfo(info);
+    dialog->show();
+
+    if (save_request && model->getRecentRequestsTableModel()) {
+        model->getRecentRequestsTableModel()->addNewRequest(info);
+    }
+}
+
 void ReceiveCoinsDialog::on_pqAddressButton_clicked()
 {
     if (!model) return;
@@ -174,17 +191,7 @@ void ReceiveCoinsDialog::on_pqAddressButton_clicked()
             tr("PQ is not active yet, the wallet is locked, or the PQ key could not be created."));
         return;
     }
-    QMessageBox box(this);
-    box.setWindowTitle(tr("PQ receive address"));
-    box.setTextInteractionFlags(Qt::TextSelectableByMouse);
-    box.setText(tr("Wallet-custodied ML-DSA-65 PQ address:\n\n%1\n\nBack up wallet.dat before using this address. "
-                   "The address becomes spendable at the PQ activation height.").arg(address));
-    QPushButton* copy = box.addButton(tr("Copy"), QMessageBox::ActionRole);
-    box.addButton(QMessageBox::Close);
-    box.exec();
-    if (box.clickedButton() == copy) {
-        QApplication::clipboard()->setText(address);
-    }
+    showPQRequest(address, /*save_request=*/false);
 }
 
 void ReceiveCoinsDialog::on_newPqAddressButton_clicked()
@@ -209,13 +216,7 @@ void ReceiveCoinsDialog::on_newPqAddressButton_clicked()
     if (IsValidDestination(dest)) {
         model->wallet().setAddressBook(dest, label.toStdString(), wallet::AddressPurpose::RECEIVE);
     }
-    SendCoinsRecipient info(address, label, ui->reqAmount->value(), ui->reqMessage->text());
-    ReceiveRequestDialog* dialog = new ReceiveRequestDialog(this);
-    dialog->setAttribute(Qt::WA_DeleteOnClose);
-    dialog->setModel(model);
-    dialog->setInfo(info);
-    dialog->show();
-    model->getRecentRequestsTableModel()->addNewRequest(info);
+    showPQRequest(address, /*save_request=*/true);
     clear();
 }
 
