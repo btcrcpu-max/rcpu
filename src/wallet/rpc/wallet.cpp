@@ -869,6 +869,9 @@ RPCHelpMan depositpqct();
 RPCHelpMan sendpqct();
 RPCHelpMan withdrawpqct();
 RPCHelpMan getpqinfo();
+RPCHelpMan createpqmultisig();
+RPCHelpMan importpqmultisig();
+RPCHelpMan getpqpubkey();
 RPCHelpMan listunspent();
 RPCHelpMan listunreadableoutputs();
 
@@ -940,6 +943,9 @@ Span<const CRPCCommand> GetWalletRPCCommands()
         {"wallet", &sendpqct},
         {"wallet", &withdrawpqct},
         {"wallet", &getpqinfo},
+        {"wallet", &createpqmultisig},
+        {"wallet", &importpqmultisig},
+        {"wallet", &getpqpubkey},
         {"wallet", &getwalletinfo},
         {"wallet", &importaddress},
         {"wallet", &importdescriptors},

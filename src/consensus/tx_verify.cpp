@@ -29,7 +29,8 @@ bool IsPQWitnessSpendLocal(const CTransaction& tx, unsigned int input_index, con
     const auto is_pq_witness = [&]() {
         if (stack.empty()) return false;
         const auto& witness_script = stack.back();
-        return pq::IsPQWitnessScript(CScript(witness_script.begin(), witness_script.end()));
+        const CScript script(witness_script.begin(), witness_script.end());
+        return pq::IsPQWitnessScript(script) || pq::IsPQMultisigWitnessScript(script);
     };
 
     // Direct P2WSH: OP_0 <32B>. Bind the witness script to the prevout

@@ -14,6 +14,7 @@
 #include <consensus/validation.h>
 #include <policy/feerate.h>
 #include <pq/mldsa65/mldsa65.h>
+#include <pq/pq_script.h>
 #include <pqct/address.h>
 #include <pqct/note.h>
 #include <pqct/params.h>
@@ -379,10 +380,16 @@ bool IsWitnessStandard(const CTransaction& tx, const CCoinsViewCache& mapInputs)
 
         // Check P2WSH standard limits
         if (witnessversion == 0 && witnessprogram.size() == WITNESS_V0_SCRIPTHASH_SIZE) {
-            if (tx.vin[i].scriptWitness.stack.back().size() > MAX_STANDARD_P2WSH_SCRIPT_SIZE)
+            const auto& witness_script_bytes = tx.vin[i].scriptWitness.stack.back();
+            if (witness_script_bytes.size() > MAX_STANDARD_P2WSH_SCRIPT_SIZE)
                 return false;
+            const CScript witness_script(witness_script_bytes.begin(), witness_script_bytes.end());
+            const unsigned int stack_item_limit =
+                pq::IsPQMultisigWitnessScript(witness_script)
+                    ? MAX_STANDARD_P2WSH_STACK_ITEMS_PQMULTISIG
+                    : MAX_STANDARD_P2WSH_STACK_ITEMS;
             size_t sizeWitnessStack = tx.vin[i].scriptWitness.stack.size() - 1;
-            if (sizeWitnessStack > MAX_STANDARD_P2WSH_STACK_ITEMS)
+            if (sizeWitnessStack > stack_item_limit)
                 return false;
             for (unsigned int j = 0; j < sizeWitnessStack; j++) {
                 if (tx.vin[i].scriptWitness.stack[j].size() > MAX_STANDARD_P2WSH_STACK_ITEM_SIZE)

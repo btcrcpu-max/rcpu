@@ -23,11 +23,11 @@ class PQInputLimitTest(BitcoinTestFramework):
             self.generatetoaddress(node,min(50,500-node.getblockcount()),mine)
         pq=wallet.getpqaddress()
         txids=[]
-        for _ in range(9):
+        for _ in range(33):
             txids.append(wallet.sendtoaddress(pq,Decimal("0.1")))
         self.generatetoaddress(node,1,mine)
         utxos=[u for u in wallet.listunspent() if u.get("amount")==Decimal("0.1") and u.get("txid") in txids]
-        assert_equal(len(utxos),9)
+        assert_equal(len(utxos),33)
         dest=wallet.getnewaddress("", "bech32")
         assert_raises_rpc_error(-4, "too-many-pq-checks", wallet.sendall,
             recipients=[dest],

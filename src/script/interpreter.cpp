@@ -1288,6 +1288,113 @@ bool EvalScript(std::vector<std::vector<unsigned char> >& stack, const CScript& 
                 }
                 break;
 
+                case OP_CHECKPQMULTISIG:
+                {
+                    if (!(flags & SCRIPT_VERIFY_PQMULTISIG)) {
+                        return set_error(serror, SCRIPT_ERR_BAD_OPCODE);
+                    }
+                    if (stack.size() < 2) {
+                        return set_error(serror, SCRIPT_ERR_INVALID_STACK_OPERATION);
+                    }
+
+                    const int n = CScriptNum(stacktop(-1), fRequireMinimal).getint();
+                    if (n < 1 || n > static_cast<int>(pq::PQ_MULTISIG_MAX_KEYS)) {
+                        return set_error(serror, SCRIPT_ERR_INVALID_STACK_OPERATION);
+                    }
+                    popstack(stack);
+                    if (stack.size() < static_cast<size_t>(n)) {
+                        return set_error(serror, SCRIPT_ERR_INVALID_STACK_OPERATION);
+                    }
+
+                    std::vector<uint256> hashes(n);
+                    for (int i = 0; i < n; ++i) {
+                        const valtype& raw = stacktop(-1);
+                        if (raw.size() != 32) {
+                            return set_error(serror, SCRIPT_ERR_PUSH_SIZE);
+                        }
+                        uint256 hash;
+                        std::copy(raw.begin(), raw.end(), hash.begin());
+                        hashes[n - 1 - i] = hash;
+                        popstack(stack);
+                    }
+                    for (size_t i = 0; i < hashes.size(); ++i) {
+                        for (size_t j = i + 1; j < hashes.size(); ++j) {
+                            if (hashes[i] == hashes[j]) {
+                                return set_error(serror, SCRIPT_ERR_PQ_SIGNATURE);
+                            }
+                        }
+                    }
+                    if (stack.empty()) {
+                        return set_error(serror, SCRIPT_ERR_INVALID_STACK_OPERATION);
+                    }
+
+                    const int m = CScriptNum(stacktop(-1), fRequireMinimal).getint();
+                    if (m < 1 || m > n) {
+                        return set_error(serror, SCRIPT_ERR_INVALID_STACK_OPERATION);
+                    }
+                    popstack(stack);
+
+                    if (stack.size() != pq::PQ_MULTISIG_SIGNER_STACK_ITEMS * static_cast<size_t>(m)) {
+                        return set_error(serror, SCRIPT_ERR_INVALID_STACK_OPERATION);
+                    }
+
+                    const CScript script_code(pbegincodehash, pend);
+                    int previous_index{-1};
+                    for (int signer = 0; signer < m; ++signer) {
+                        const size_t base = static_cast<size_t>(signer) * pq::PQ_MULTISIG_SIGNER_STACK_ITEMS;
+                        valtype pubkey;
+                        valtype signature;
+                        pubkey.reserve(pq::MLDSA65_PUBKEY_SIZE);
+                        signature.reserve(pq::MLDSA65_SIGNATURE_SIZE);
+
+                        for (size_t i = 0; i < pq::PQ_PUBKEY_SHARDS; ++i) {
+                            const valtype& shard = stack[base + i];
+                            const size_t expected = (i + 1 == pq::PQ_PUBKEY_SHARDS)
+                                ? pq::MLDSA65_PUBKEY_SIZE - (pq::PQ_PUBKEY_SHARDS - 1) * pq::PQ_SHARD_SIZE
+                                : pq::PQ_SHARD_SIZE;
+                            if (shard.size() != expected) {
+                                return set_error(serror, SCRIPT_ERR_PUSH_SIZE);
+                            }
+                            pubkey.insert(pubkey.end(), shard.begin(), shard.end());
+                        }
+                        for (size_t i = 0; i < pq::PQ_SIGNATURE_SHARDS; ++i) {
+                            const valtype& shard = stack[base + pq::PQ_PUBKEY_SHARDS + i];
+                            const size_t expected = (i + 1 == pq::PQ_SIGNATURE_SHARDS)
+                                ? pq::MLDSA65_SIGNATURE_SIZE - (pq::PQ_SIGNATURE_SHARDS - 1) * pq::PQ_SHARD_SIZE
+                                : pq::PQ_SHARD_SIZE;
+                            if (shard.size() != expected) {
+                                return set_error(serror, SCRIPT_ERR_PUSH_SIZE);
+                            }
+                            signature.insert(signature.end(), shard.begin(), shard.end());
+                        }
+
+                        uint256 computed_hash;
+                        CSHA256().Write(pubkey.data(), pubkey.size()).Finalize(computed_hash.begin());
+                        int index{-1};
+                        for (size_t i = 0; i < hashes.size(); ++i) {
+                            if (hashes[i] == computed_hash) {
+                                index = static_cast<int>(i);
+                                break;
+                            }
+                        }
+                        if (index <= previous_index) {
+                            return set_error(serror, SCRIPT_ERR_PQ_SIGNATURE);
+                        }
+                        previous_index = index;
+
+                        if (!checker.CheckPQSignature(
+                                Span<const unsigned char>{signature.data(), signature.size()},
+                                Span<const unsigned char>{pubkey.data(), pubkey.size()},
+                                script_code, sigversion, execdata, serror)) {
+                            return false;
+                        }
+                    }
+
+                    stack.clear();
+                    stack.push_back(vchTrue);
+                }
+                break;
+
                 default:
                     return set_error(serror, SCRIPT_ERR_BAD_OPCODE);
             }

@@ -86,6 +86,39 @@ BOOST_AUTO_TEST_CASE(pq_witness_script_template)
     BOOST_CHECK(!pq::IsPQWitnessScript(CScript()));
 }
 
+BOOST_AUTO_TEST_CASE(pq_multisig_script_template)
+{
+    std::vector<uint256> hashes;
+    for (unsigned char i = 1; i <= 5; ++i) {
+        uint256 hash;
+        std::fill(hash.begin(), hash.end(), i);
+        hashes.push_back(hash);
+    }
+
+    const CScript two_of_three = pq::BuildPQMultisigWitnessScript(2, {hashes[0], hashes[1], hashes[2]});
+    pq::PQMultisigScript parsed;
+    BOOST_REQUIRE(pq::ParsePQMultisigWitnessScript(two_of_three, parsed));
+    BOOST_CHECK_EQUAL(parsed.m, 2U);
+    BOOST_CHECK_EQUAL(parsed.n, 3U);
+    BOOST_CHECK_EQUAL(parsed.hashes.size(), 3U);
+    BOOST_CHECK(parsed.hashes[0] == hashes[0]);
+    BOOST_CHECK(parsed.hashes[2] == hashes[2]);
+
+    BOOST_CHECK(pq::IsPQMultisigWitnessScript(two_of_three));
+    BOOST_CHECK(pq::BuildPQMultisigWitnessScript(0, {hashes[0]}).empty());
+    BOOST_CHECK(pq::BuildPQMultisigWitnessScript(2, {hashes[0]}).empty());
+    BOOST_CHECK(pq::BuildPQMultisigWitnessScript(1, {}).empty());
+    BOOST_CHECK(!pq::IsPQMultisigWitnessScript(CScript()));
+    BOOST_CHECK(!pq::IsPQMultisigWitnessScript(CScript() << OP_1 << std::vector<unsigned char>(32, 1) << OP_1));
+    BOOST_CHECK(!pq::IsPQMultisigWitnessScript(pq::BuildPQMultisigWitnessScript(1, {hashes[0], hashes[0]})));
+    BOOST_CHECK(!pq::IsPQMultisigWitnessScript(pq::BuildPQMultisigWitnessScript(1, {hashes[0]}) << OP_TRUE));
+    BOOST_CHECK(!pq::IsPQMultisigWitnessScript(CScript() << OP_1 << std::vector<unsigned char>(32, 1) << OP_1 << OP_CHECKPQCSIG));
+
+    const CScript one_of_five = pq::BuildPQMultisigWitnessScript(1, hashes);
+    BOOST_CHECK(pq::IsPQMultisigWitnessScript(one_of_five));
+    BOOST_CHECK_EQUAL(pq::CountPQCheckOpcodes(one_of_five), pq::PQ_MULTISIG_MAX_KEYS);
+}
+
 BOOST_AUTO_TEST_CASE(mldsa65_nist_kat_verify)
 {
     // NIST ACVP ML-DSA-65 deterministic pure KAT, count 0.
@@ -252,6 +285,7 @@ BOOST_AUTO_TEST_CASE(regtest_pq_activation_at_500)
 {
     const auto& consensus = Params().GetConsensus();
     BOOST_CHECK_EQUAL(consensus.nPQActivationHeight, 500);
+    BOOST_CHECK_EQUAL(consensus.nPQMultisigHeight, 600);
     BOOST_CHECK_EQUAL(consensus.nCTSunsetHeight, 500);
     BOOST_CHECK_EQUAL(consensus.nECDSASunsetHeight, 600);
 
@@ -262,6 +296,11 @@ BOOST_AUTO_TEST_CASE(regtest_pq_activation_at_500)
     const unsigned int at = GetBlockScriptFlags(*tip, *m_node.chainman, 500);
     BOOST_CHECK((before & SCRIPT_VERIFY_PQ) == 0);
     BOOST_CHECK((at & SCRIPT_VERIFY_PQ) != 0);
+
+    const unsigned int before_multisig = GetBlockScriptFlags(*tip, *m_node.chainman, 599);
+    const unsigned int at_multisig = GetBlockScriptFlags(*tip, *m_node.chainman, 600);
+    BOOST_CHECK((before_multisig & SCRIPT_VERIFY_PQMULTISIG) == 0);
+    BOOST_CHECK((at_multisig & SCRIPT_VERIFY_PQMULTISIG) != 0);
 }
 
 BOOST_AUTO_TEST_CASE(regtest_500_pq_spend_gate)

@@ -1110,6 +1110,9 @@ bool MemPoolAccept::PolicyScriptChecks(const ATMPArgs& args, Workspace& ws)
     if (m_active_chainstate.m_chain.Height() + 1 >= m_active_chainstate.m_chainman.GetConsensus().nPQActivationHeight) {
         scriptVerifyFlags |= SCRIPT_VERIFY_PQ;
     }
+    if (m_active_chainstate.m_chain.Height() + 1 >= m_active_chainstate.m_chainman.GetConsensus().nPQMultisigHeight) {
+        scriptVerifyFlags |= SCRIPT_VERIFY_PQMULTISIG;
+    }
     // !RCPU END
 
     // RCPU M-2: bound the number of expensive PQ verifications in one
@@ -1699,8 +1702,14 @@ unsigned int CountStandardPQChecks(const CTransaction& tx)
     for (const CTxIn& txin : tx.vin) {
         if (txin.scriptWitness.stack.empty()) continue;
         const auto& witness_script = txin.scriptWitness.stack.back();
-        pq_checks += static_cast<unsigned int>(pq::CountPQCheckOpcodes(
-            CScript(witness_script.begin(), witness_script.end())));
+        const CScript script(witness_script.begin(), witness_script.end());
+        pq::PQMultisigScript multisig;
+        if (pq::ParsePQMultisigWitnessScript(script, multisig)) {
+            // Each M-of-N signature is a separate ML-DSA verification.
+            pq_checks += multisig.m;
+        } else {
+            pq_checks += static_cast<unsigned int>(pq::CountPQCheckOpcodes(script));
+        }
     }
     return pq_checks;
 }
@@ -2272,6 +2281,9 @@ unsigned int GetBlockScriptFlags(const CBlockIndex& block_index, const Chainstat
 
     if (height >= consensusparams.nPQActivationHeight) {
         flags |= SCRIPT_VERIFY_PQ;
+    }
+    if (height >= consensusparams.nPQMultisigHeight) {
+        flags |= SCRIPT_VERIFY_PQMULTISIG;
     }
 
     return flags;

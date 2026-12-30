@@ -152,6 +152,8 @@ enum : uint32_t {
     // Enable the PQ transparent-output opcode. Not part of the standard
     // flags until the activation height is wired by consensus.
     SCRIPT_VERIFY_PQ = (1U << 22),
+    // Enable the transparent PQ M-of-N opcode after its activation height.
+    SCRIPT_VERIFY_PQMULTISIG = (1U << 23),
     // !RCPU END
 
     // Constants to point to the highest flag in use. Add new flags above this line.

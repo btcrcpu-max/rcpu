@@ -397,6 +397,26 @@ struct PQKeyExtraSet
     }
 };
 
+/** Registered transparent PQ M-of-N witness scripts (spendable or watch-only). */
+struct PQMultisigSet
+{
+    static constexpr int CURRENT_VERSION{1};
+    int version{CURRENT_VERSION};
+    std::vector<CScript> witness_scripts;
+
+    template <typename Stream>
+    void Serialize(Stream& s) const
+    {
+        s << version << witness_scripts;
+    }
+
+    template <typename Stream>
+    void Unserialize(Stream& s)
+    {
+        s >> version >> witness_scripts;
+    }
+};
+
 class CWallet final : public WalletStorage, public interfaces::Chain::Notifications
 {
 private:
@@ -417,6 +437,8 @@ private:
     std::map<std::vector<unsigned char>, uint32_t> m_pqct_note_index GUARDED_BY(cs_wallet);
     std::set<uint32_t> m_pq_used_indexes GUARDED_BY(cs_wallet);
     bool m_pq_used_indexes_built{false} GUARDED_BY(cs_wallet);
+    // scriptPubKey -> witnessScript for registered transparent PQ M-of-N scripts.
+    std::map<CScript, CScript> m_pq_multisig_scripts GUARDED_BY(cs_wallet);
 
     bool Unlock(const CKeyingMaterial& vMasterKeyIn);
 
@@ -614,8 +636,18 @@ public:
     bool GeneratePQCTNoteKey();
     bool LoadPQKeyRecord(const PQKeyRecord& record) EXCLUSIVE_LOCKS_REQUIRED(cs_wallet);
     bool LoadPQExtraSet(const PQKeyExtraSet& extra) EXCLUSIVE_LOCKS_REQUIRED(cs_wallet);
+    bool LoadPQMultisigSet(const PQMultisigSet& set) EXCLUSIVE_LOCKS_REQUIRED(cs_wallet);
     bool SavePQKeyRecord(WalletBatch& batch);
     bool SavePQExtraSet(WalletBatch& batch);
+    bool SavePQMultisigSet(WalletBatch& batch);
+    bool ImportPQMultisig(const CScript& witness_script, std::string& error);
+    bool IsPQMultisigScript(const CScript& script) const;
+    CScript GetPQMultisigWitnessScript(const CScript& script) const;
+    CScript GetPQMultisigScriptPubKey(const CScript& witness_script) const;
+    std::string GetPQMultisigAddress(const CScript& witness_script) const;
+    std::vector<CScript> GetPQMultisigWitnessScripts() const;
+    bool HasPQMultisigKey(const CScript& witness_script) const;
+    bool CanSpendPQMultisig(const CScript& witness_script) const;
     bool EncryptPQKey(const CKeyingMaterial& master_key, WalletBatch& batch);
     bool DecryptPQKey(const CKeyingMaterial& master_key);
     bool GetPQSecret(CKeyingMaterial& secret) const;

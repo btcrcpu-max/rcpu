@@ -50,6 +50,7 @@ They are listed here so other docs have one place to copy from.
 | Genesis coinbase | `22/Feb/2024 S&P 5087.03 @elonmusk ...` | `kernel/chainparams.cpp` (frozen, do not modify) |
 | CT wallet stop height | `38560` | `wallet/ct_sunset.h` (`CT_SUNSET_MARGIN` 1440, 5 days) |
 | CT consensus sunset | `40000` (mainnet); `35000` (testnet); `500` (regtest) | `kernel/chainparams.cpp`; CT outputs frozen |
+| PQ M-of-N activation height | `90000` (mainnet); `50000` (testnet); `600` (regtest) | `kernel/chainparams.cpp` (`nPQMultisigHeight`); H1 hard fork; opcode 0xbc |
 | PQ activation height (ML-DSA) | `40000` (mainnet); `35000` (testnet); `500` (regtest) | `kernel/chainparams.cpp` (`nPQActivationHeight`) |
 | PQ CT v4 activation height | **not scheduled** (`INT_MAX`) on mainnet; `35000` (testnet); `500` (regtest) | `kernel/chainparams.cpp` (`nPQCTActivationHeight`); v2.0.11 disables the 64-bit v4 proof system on mainnet while preserving testnet/regtest history |
 | PQ CT v5 transaction-format activation height | **`60000`** on mainnet; **`40000`** on testnet; `600` on regtest | `kernel/chainparams.cpp` (`nPQCTV5ActivationHeight`); v5 uses transaction version 5, witness-carried `PQCTSTK5`, and transparent withdraw/exit outputs while preserving the address/commitment format |

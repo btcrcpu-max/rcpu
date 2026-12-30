@@ -213,12 +213,15 @@ enum opcodetype
     // unknown opcode.
     OP_CHECKPQCSIG = 0xbb,
 
+    // RCPU transparent PQ M-of-N template.
+    OP_CHECKPQMULTISIG = 0xbc,
+
     OP_INVALIDOPCODE = 0xff,
 };
 
-// Maximum value that an opcode can be. Include the RCPU PQ opcode so
-// HasValidOps() and the script parser accept the PQ witness template.
-static const unsigned int MAX_OPCODE = OP_CHECKPQCSIG;
+// Maximum value that an opcode can be. Include the RCPU PQ opcodes so
+// HasValidOps() and the script parser accept the PQ witness templates.
+static const unsigned int MAX_OPCODE = OP_CHECKPQMULTISIG;
 
 std::string GetOpName(opcodetype opcode);
 
