@@ -14,3 +14,5 @@ address formats are unchanged.
   it to the address book and payment-request history, and opens the QR dialog.
 - Clicking **PQ address** to view the existing address does not add another
   history entry.
+- Added Simplified and Traditional Chinese translations for the new PQ buttons,
+  tooltips and warnings, so the labels follow the application language.
