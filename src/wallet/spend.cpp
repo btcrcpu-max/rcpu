@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <addresstype.h>
 #include <key_io.h>
+#include <logging.h>
 #include <common/args.h>
 #include <common/system.h>
 #include <consensus/amount.h>
@@ -1382,7 +1383,7 @@ static util::Result<CreatedTransactionResult> CreateTransactionInternal(
             // cannot generate a new key; fall back to the existing index-0 script
             // so unsigned transaction creation still works.
             std::string change_address;
-            if (wallet.GenerateNextPQKey(1, change_address)) {
+            if (wallet.GetOrCreatePQChangeAddress(change_address)) {
                 const CTxDestination fresh_dest = DecodeDestination(change_address);
                 if (IsValidDestination(fresh_dest)) {
                     dest = fresh_dest;
@@ -1390,6 +1391,7 @@ static util::Result<CreatedTransactionResult> CreateTransactionInternal(
                 }
             }
             if (scriptChange.empty()) {
+                LogPrintf("PQ change rotation unavailable; falling back to index-0 change address\n");
                 if (!ExtractDestination(pq_change_script, dest)) {
                     error = _("Cannot derive the PQ change destination.");
                 } else {
