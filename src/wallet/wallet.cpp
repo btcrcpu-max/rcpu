@@ -889,6 +889,37 @@ void CWallet::RebuildPQIndexes()
     for (const auto& [index, record] : m_pq_extra_records) add(index, record);
 }
 
+void CWallet::NotePQTransactionOutputs(const CTransaction& tx)
+{
+    AssertLockHeld(cs_wallet);
+    if (!m_pq_used_indexes_built) return;
+    for (const CTxOut& txout : tx.vout) {
+        const auto script_it = m_pq_script_index.find(txout.scriptPubKey);
+        if (script_it != m_pq_script_index.end()) {
+            m_pq_used_indexes.insert(script_it->second);
+            continue;
+        }
+        pqct::PqctAddress address;
+        if (pqct::ParsePqctScriptPubKey(
+                txout.scriptPubKey.data(), txout.scriptPubKey.size(), address)) {
+            const auto note_it = m_pqct_note_index.find(address.note_public_key);
+            if (note_it != m_pqct_note_index.end()) {
+                m_pq_used_indexes.insert(note_it->second);
+            }
+        }
+    }
+}
+
+void CWallet::RebuildPQUsedIndexes()
+{
+    AssertLockHeld(cs_wallet);
+    m_pq_used_indexes.clear();
+    m_pq_used_indexes_built = true;
+    for (const auto& entry : mapWallet) {
+        NotePQTransactionOutputs(*entry.second.tx);
+    }
+}
+
 bool CWallet::HasPQKey() const
 {
     return HasPQKey(0);
@@ -1221,29 +1252,17 @@ bool CWallet::GetOrCreatePQChangeAddress(std::string& address, uint32_t* out_ind
     // Reuse the most recently allocated internal index while it has never
     // appeared in a wallet transaction. Failed/retried transaction construction
     // (fee estimation, fundrawtransaction retries, PSBT construction) therefore
-    // does not burn a fresh key each time.
+    // does not burn a fresh key each time. The used-index set is built once and
+    // then maintained incrementally as wallet transactions are added.
+    if (!m_pq_used_indexes_built) RebuildPQUsedIndexes();
     if (m_pq_next_internal > 1000) {
         const uint32_t candidate = m_pq_next_internal - 1;
         const auto it = m_pq_extra_records.find(candidate);
-        if (it != m_pq_extra_records.end() && it->second.purpose == 1) {
-            const CScript candidate_script = GetPQScript(candidate);
-            bool seen = false;
-            if (!candidate_script.empty()) {
-                for (const auto& entry : mapWallet) {
-                    for (const auto& txout : entry.second.tx->vout) {
-                        if (txout.scriptPubKey == candidate_script) {
-                            seen = true;
-                            break;
-                        }
-                    }
-                    if (seen) break;
-                }
-            }
-            if (!seen) {
-                address = GetPQAddress(candidate);
-                if (out_index) *out_index = candidate;
-                return !address.empty();
-            }
+        if (it != m_pq_extra_records.end() && it->second.purpose == 1 &&
+            m_pq_used_indexes.count(candidate) == 0) {
+            address = GetPQAddress(candidate);
+            if (out_index) *out_index = candidate;
+            return !address.empty();
         }
     }
     return GenerateNextPQKey(1, address, out_index);
@@ -1677,6 +1696,7 @@ bool CWallet::CreatePqctTransaction(const std::string& recipient,
                 error = "Unable to generate PQ CT note key; unlock the wallet and retry";
                 return false;
             }
+            LogPrintf("PQ CT change using index-0 fallback and index-0 note key\n");
             change_pqct = GetPQCTAddress();
         }
         pqct::PqctAddress own_address;
@@ -2001,6 +2021,7 @@ CWalletTx* CWallet::AddToWallet(CTransactionRef tx, const TxState& state, const 
     CWalletTx& wtx = (*ret.first).second;
     bool fInsertedNew = ret.second;
     bool fUpdated = update_wtx && update_wtx(wtx, fInsertedNew);
+    NotePQTransactionOutputs(*tx);
     if (fInsertedNew) {
         wtx.nTimeReceived = GetTime();
         wtx.nOrderPos = IncOrderPosNext(&batch);
@@ -2116,6 +2137,7 @@ bool CWallet::LoadToWallet(const uint256& hash, const UpdateWalletTxFn& fill_wtx
         wtx.m_it_wtxOrdered = wtxOrdered.insert(std::make_pair(wtx.nOrderPos, &wtx));
     }
     AddToSpends(wtx);
+    NotePQTransactionOutputs(*wtx.tx);
     for (const CTxIn& txin : wtx.tx->vin) {
         auto it = mapWallet.find(txin.prevout.hash);
         if (it != mapWallet.end()) {

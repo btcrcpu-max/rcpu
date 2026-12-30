@@ -415,6 +415,8 @@ private:
     uint32_t m_pq_next_internal{1000} GUARDED_BY(cs_wallet);
     std::map<CScript, uint32_t> m_pq_script_index GUARDED_BY(cs_wallet);
     std::map<std::vector<unsigned char>, uint32_t> m_pqct_note_index GUARDED_BY(cs_wallet);
+    std::set<uint32_t> m_pq_used_indexes GUARDED_BY(cs_wallet);
+    bool m_pq_used_indexes_built{false} GUARDED_BY(cs_wallet);
 
     bool Unlock(const CKeyingMaterial& vMasterKeyIn);
 
@@ -630,6 +632,8 @@ public:
     uint32_t GetPQNextInternalIndex() const;
     const PQKeyRecord* GetPQKeyRecord(uint32_t index) const;
     void RebuildPQIndexes();
+    void RebuildPQUsedIndexes() EXCLUSIVE_LOCKS_REQUIRED(cs_wallet);
+    void NotePQTransactionOutputs(const CTransaction& tx) EXCLUSIVE_LOCKS_REQUIRED(cs_wallet);
     bool CreatePqctTransaction(const std::string& recipient,
                                CAmount amount,
                                CAmount fee,
