@@ -92,6 +92,11 @@ not the theorem.
 
 - `PqctAir::CheckTrace` is a separate direct AIR/trace checker from the
   STARK constraint evaluator, and is exercised by mutation tests.
+- `contrib/pqct-v5-reference/air_reference.py` is an independent Python
+  implementation of Goldilocks, the width-8 Poseidon2 permutation, the
+  commitment, and the direct AIR trace checks for the v5 fixture. Its mutation
+  suite rejects blinding, amount and prefix changes. It does not cover the
+  STARK/FRI verifier.
 - There is not yet a second implementation of the FRI verifier that does not
   share the C++ FRI/transcript code. This remains a required H-2 item.
 - No proof-size or verification-cost regression is introduced by this dossier;
