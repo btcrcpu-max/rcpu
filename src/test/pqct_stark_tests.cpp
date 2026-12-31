@@ -11,6 +11,8 @@
 
 #include <array>
 #include <cstdint>
+#include <cstdlib>
+#include <fstream>
 #include <string>
 #include <vector>
 
@@ -25,6 +27,23 @@ std::vector<pqct::Goldilocks> EvaluatePolynomial(const std::vector<pqct::Goldilo
     }
     pqct::Ntt(evaluations, false);
     return evaluations;
+}
+
+std::string HexBytes(const unsigned char* data, size_t len)
+{
+    static constexpr char DIGITS[] = "0123456789abcdef";
+    std::string out;
+    out.reserve(len * 2);
+    for (size_t i = 0; i < len; ++i) {
+        out.push_back(DIGITS[data[i] >> 4]);
+        out.push_back(DIGITS[data[i] & 0x0F]);
+    }
+    return out;
+}
+
+std::string HexHash(const pqct::Hash256& hash)
+{
+    return HexBytes(hash.data(), hash.size());
 }
 
 } // namespace
@@ -356,6 +375,85 @@ BOOST_AUTO_TEST_CASE(transcript_deterministic_and_domain_separated)
     reordered.Absorb(Goldilocks::FromU64(2));
     reordered.Absorb(Goldilocks::FromU64(1));
     BOOST_CHECK(f1 != reordered.SqueezeField("alpha"));
+}
+
+BOOST_AUTO_TEST_CASE(fri_reference_fixture)
+{
+    // Optional deterministic fixture for the independent Python FRI verifier.
+    // It is only written when the environment variable is set, so normal unit
+    // test runs remain side-effect free.
+    const char* path = std::getenv("RCPU_FRI_FIXTURE");
+    if (path == nullptr || *path == '\0') return;
+
+    using pqct::FriProof;
+    using pqct::FriProve;
+    using pqct::Goldilocks;
+    using pqct::Hash256;
+
+    constexpr size_t domain_size = 64;
+    constexpr size_t degree_bound = 8;
+    constexpr size_t query_count = 8;
+    const std::string domain = "pqct-fri-ref";
+    Hash256 binding{};
+    binding[0] = 0x01;
+
+    std::vector<Goldilocks> coefficients(4);
+    for (size_t i = 0; i < coefficients.size(); ++i) {
+        coefficients[i] = Goldilocks::FromU64(i + 1);
+    }
+    const auto evaluations = EvaluatePolynomial(coefficients, domain_size);
+    const FriProof proof = FriProve(evaluations, degree_bound, query_count, domain, binding);
+
+    std::ofstream out(path);
+    BOOST_REQUIRE(out.good());
+    const auto write_ints = [&out](const std::vector<Goldilocks>& values) {
+        out << "[";
+        for (size_t i = 0; i < values.size(); ++i) {
+            if (i != 0) out << ",";
+            out << values[i].Value();
+        }
+        out << "]";
+    };
+    const auto write_hex_array = [&out](const std::vector<Hash256>& values) {
+        out << "[";
+        for (size_t i = 0; i < values.size(); ++i) {
+            if (i != 0) out << ",";
+            out << "\"" << HexHash(values[i]) << "\"";
+        }
+        out << "]";
+    };
+
+    out << "{\"domain\":\"" << domain << "\","
+        << "\"binding\":\"" << HexHash(binding) << "\","
+        << "\"domain_size\":" << proof.domain_size << ","
+        << "\"degree_bound\":" << proof.degree_bound << ","
+        << "\"num_queries\":" << proof.num_queries << ","
+        << "\"roots\":";
+    write_hex_array(proof.roots);
+    out << ",\"final_root\":\"" << HexHash(proof.final_root) << "\","
+        << "\"final_value\":" << proof.final_value.Value() << ","
+        << "\"final_layer\":";
+    write_ints(proof.final_layer);
+    out << ",\"queries\":[";
+    for (size_t i = 0; i < proof.queries.size(); ++i) {
+        if (i != 0) out << ",";
+        const auto& query = proof.queries[i];
+        out << "{\"index\":" << query.index << ",\"layers\":[";
+        for (size_t j = 0; j < query.layers.size(); ++j) {
+            if (j != 0) out << ",";
+            const auto& layer = query.layers[j];
+            out << "{\"first\":" << layer.first.Value()
+                << ",\"second\":" << layer.second.Value()
+                << ",\"first_path\":";
+            write_hex_array(layer.first_path);
+            out << ",\"second_path\":";
+            write_hex_array(layer.second_path);
+            out << "}";
+        }
+        out << "]}";
+    }
+    out << "]}";
+    out.close();
 }
 
 BOOST_AUTO_TEST_SUITE_END()
