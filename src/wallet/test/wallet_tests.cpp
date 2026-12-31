@@ -1062,8 +1062,20 @@ BOOST_AUTO_TEST_CASE(pqct_wallet_key_generation_and_encryption)
     BOOST_CHECK(m_wallet.GetPQSecret(spend_secret));
     BOOST_CHECK(m_wallet.GetPQCTNoteSecret(note_secret));
     BOOST_CHECK_EQUAL(m_wallet.GetPQCTAddress(), pqct_text);
+
+    // The index-0 vectors above are not the only PQ secrets. Generate the
+    // first extra external key and verify Lock() clears its spend/note keys.
+    std::string extra_address;
+    BOOST_REQUIRE(m_wallet.GenerateNextPQKey(0, extra_address));
+    CKeyingMaterial extra_secret;
+    CKeyingMaterial extra_note_secret;
+    BOOST_REQUIRE(m_wallet.GetPQSecret(1, extra_secret));
+    BOOST_REQUIRE(m_wallet.GetPQCTNoteSecret(1, extra_note_secret));
+
     BOOST_CHECK(m_wallet.Lock());
     BOOST_CHECK(!m_wallet.GetPQCTNoteSecret(note_secret));
+    BOOST_CHECK(!m_wallet.GetPQSecret(1, extra_secret));
+    BOOST_CHECK(!m_wallet.GetPQCTNoteSecret(1, extra_note_secret));
 }
 
 BOOST_AUTO_TEST_CASE(pqct_wallet_v1_record_upgrade)

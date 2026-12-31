@@ -11,7 +11,7 @@ pool is retired. PQ CT v5 is scheduled for mainnet block 60,000, and transparent
 PQ M-of-N script activation is scheduled for block 90,000.
 
 **Repository**: https://github.com/btcrcpu-max/rcpu  
-**Current release**: **v2.5.0**
+**Current release**: **v2.5.1**
 
 ## Release hygiene
 
