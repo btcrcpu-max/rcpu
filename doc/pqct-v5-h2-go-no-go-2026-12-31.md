@@ -29,6 +29,10 @@ Mainnet `nPQCTV5ActivationHeight` remains `INT_MAX` and testnet v5 remains at
 5. The independent implementations are differential test aids, not an
    independent mathematical review.
 
+Route A proof draft: `doc/pqct-v5-route-a-proof-2026-12-31.md` records the
+intended AIR/dual-proof/FRI argument and its explicit assumptions. It is a
+draft for internal review; it does not change this NO-GO decision by itself.
+
 ## Re-evaluation conditions
 
 A later release may set a new mainnet height only after:
