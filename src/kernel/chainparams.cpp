@@ -333,11 +333,13 @@ consensus.fPowRandomX = true;
         // consensus rules, review and activation height. Every node must
         // upgrade before 40000 because v2.0.10 and earlier still activate v4.
         consensus.nPQCTActivationHeight = std::numeric_limits<int>::max();
-        // v5 transaction-format activation is independent of v4. Mainnet v5 is
-        // scheduled at 60000 (selected 2026-12-19; testnet v5 rehearsal is at
-        // 40000). Setting this height does not open the v4 transaction family;
-        // mainnet nPQCTActivationHeight remains INT_MAX.
-        consensus.nPQCTV5ActivationHeight = 60000;
+        // Mainnet v5 is not scheduled. The 2026-12-31 audit review left the
+        // H-2 gate open: the two 64-bit proofs target 2^-128 only under an
+        // independence argument that is not formally established, and AIR/FRI
+        // soundness remains unproved. Testnet v5 rehearsal remains at 40000;
+        // mainnet cannot reuse v4's 64-bit proof system. Re-enable only with a
+        // new consensus height after the H-2 evidence is complete.
+        consensus.nPQCTV5ActivationHeight = std::numeric_limits<int>::max();
         // RCPU (P1-1): canonical hash domain is byte-identical to the live
         // raw-memory domain (static_asserts in primitives/block.h), so no
         // consensus change occurs at this height; it is the versioning guard
