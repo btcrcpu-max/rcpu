@@ -35,9 +35,26 @@ Not confirmed as stated:
   2^120-sized domain does not force a collision. The 2^60 figure in the report
   is not correct.
 
-`nPQCTV5ActivationHeight` was therefore not changed by this patch. The H-2
-formal gap remains an explicit mainnet go/no-go decision; it is not closed by
-this note.
+`nPQCTV5ActivationHeight` was not changed by v2.5.1. After the second audit
+review, v2.5.2 defers mainnet v5 to `INT_MAX` (`not scheduled`): the H-2 gate
+now explicitly says the dual-proof 2^-128 target depends on an independence
+argument that is not formally established, and the AIR/FRI soundness remains
+unproved. Testnet v5 stays at 40000 and regtest at 600.
+
+The report's revised 2^120 figure is the cost of searching the 120-bit
+opening domain for a second opening/preimage, not a generic collision bound.
+For a 256-bit output, a generic collision is about 2^128 and collisions are
+not expected merely because the input domain is 2^120. The separate lack of
+script/outpoint binding is real and is not fixed by this schedule change.
+
+## L-4 / L-6
+
+- L-4: chain_id is the genesis hash. This is the standard Bitcoin-style
+  per-chain separation; it does not claim to distinguish two live forks of the
+  same genesis. No code change.
+- L-6: `g_con_elementsmode` / `g_isRandomX` are process-wide consensus inputs,
+  and the Etchash disk cache is local data. Both are known architecture limits;
+  no code change in this patch.
 
 ## Other findings
 

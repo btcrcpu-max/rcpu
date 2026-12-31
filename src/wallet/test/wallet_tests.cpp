@@ -1076,6 +1076,13 @@ BOOST_AUTO_TEST_CASE(pqct_wallet_key_generation_and_encryption)
     BOOST_CHECK(!m_wallet.GetPQCTNoteSecret(note_secret));
     BOOST_CHECK(!m_wallet.GetPQSecret(1, extra_secret));
     BOOST_CHECK(!m_wallet.GetPQCTNoteSecret(1, extra_note_secret));
+
+    // Re-unlocking must decrypt every extra record again; Lock() must not
+    // permanently destroy index>=1 keys.
+    BOOST_REQUIRE(m_wallet.Unlock("passphrase"));
+    BOOST_CHECK(m_wallet.GetPQSecret(1, extra_secret));
+    BOOST_CHECK(m_wallet.GetPQCTNoteSecret(1, extra_note_secret));
+    BOOST_CHECK(m_wallet.Lock());
 }
 
 BOOST_AUTO_TEST_CASE(pqct_wallet_v1_record_upgrade)
