@@ -9,9 +9,13 @@
 
 #include <chrono>
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
+#include <fstream>
 #include <string>
 #include <utility>
+
+#include <util/strencodings.h>
 
 namespace {
 
@@ -453,6 +457,66 @@ BOOST_AUTO_TEST_CASE(stark_proof_rejects_empty_statement)
     pqct::PqctStarkProof proof;
     BOOST_CHECK(!pqct::ProvePqctStark(statement, witness, context, TestSeed(), proof));
     BOOST_CHECK(!pqct::VerifyPqctStark(statement, context, proof));
+}
+
+BOOST_AUTO_TEST_CASE(v5_reference_fixture)
+{
+    // Optional full v5 fixture for the independent Python STARK verifier.
+    const char* path = std::getenv("RCPU_STARK_V5_FIXTURE");
+    if (path == nullptr || *path == '\0') return;
+
+    auto fixture = MakeFixture();
+    auto context = MakeContext(fixture.statement);
+    context.version = pqct::PQCT_V5_TX_VERSION;
+    pqct::PqctStarkProofV5 proof;
+    BOOST_REQUIRE(pqct::ProvePqctStarkV5(fixture.statement, fixture.witness, context, TestSeed(), proof));
+    const auto proof_bytes = pqct::SerializePqctStarkProofV5(proof);
+    BOOST_REQUIRE(!proof_bytes.empty());
+
+    std::ofstream out(path);
+    BOOST_REQUIRE(out.good());
+    const auto write_commitments = [&out](const std::vector<pqct::Commitment>& commitments) {
+        out << "[";
+        for (size_t i = 0; i < commitments.size(); ++i) {
+            if (i != 0) out << ",";
+            out << "[";
+            for (size_t word = 0; word < pqct::PQCT_COMMITMENT_WORDS; ++word) {
+                if (word != 0) out << ",";
+                out << commitments[i].lanes[word].Value();
+            }
+            out << "]";
+        }
+        out << "]";
+    };
+    out << "{\"statement\":{\"fee\":" << fixture.statement.fee << ",\"inputs\":";
+    write_commitments(fixture.statement.inputs);
+    out << ",\"outputs\":";
+    write_commitments(fixture.statement.outputs);
+    out << "},\"context\":{\"version\":" << context.version
+        << ",\"chain_id\":\"" << HexStr(context.chain_id) << "\""
+        << ",\"lock_time\":" << context.lock_time
+        << ",\"fee\":" << context.fee
+        << ",\"inputs\":[";
+    for (size_t i = 0; i < context.inputs.size(); ++i) {
+        if (i != 0) out << ",";
+        out << "{\"txid\":\"" << HexStr(context.inputs[i].outpoint.txid) << "\","
+            << "\"vout\":" << context.inputs[i].outpoint.vout << ","
+            << "\"sequence\":" << context.inputs[i].sequence << "}";
+    }
+    out << "],\"outputs\":[";
+    for (size_t i = 0; i < context.outputs.size(); ++i) {
+        if (i != 0) out << ",";
+        out << "{\"commitment\":[";
+        for (size_t word = 0; word < pqct::PQCT_COMMITMENT_WORDS; ++word) {
+            if (word != 0) out << ",";
+            out << context.outputs[i].commitment.lanes[word].Value();
+        }
+        out << "]}";
+    }
+    out << "]},\"proof_base64\":\""
+        << EncodeBase64(Span<const unsigned char>{proof_bytes.data(), proof_bytes.size()})
+        << "\"}";
+    out.close();
 }
 
 BOOST_AUTO_TEST_SUITE_END()
