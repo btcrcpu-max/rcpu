@@ -4936,6 +4936,22 @@ bool CWallet::Lock()
                 memory_cleanse(m_pqct_note_seckey.data(), m_pqct_note_seckey.size());
                 m_pqct_note_seckey.clear();
             }
+            for (auto& entry : m_pq_extra_seckeys) {
+                auto& secret = entry.second;
+                if (!secret.empty()) {
+                    memory_cleanse(secret.data(), secret.size());
+                    secret.clear();
+                }
+            }
+            m_pq_extra_seckeys.clear();
+            for (auto& entry : m_pq_extra_note_seckeys) {
+                auto& secret = entry.second;
+                if (!secret.empty()) {
+                    memory_cleanse(secret.data(), secret.size());
+                    secret.clear();
+                }
+            }
+            m_pq_extra_note_seckeys.clear();
             memory_cleanse(vMasterKey.data(), vMasterKey.size() * sizeof(decltype(vMasterKey)::value_type));
             vMasterKey.clear();
         }
