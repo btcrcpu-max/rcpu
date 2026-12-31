@@ -8,6 +8,7 @@ package is signed and a new height is chosen.
 
 - `doc/pqct-v5-route-a-proof-2026-12-31.md` — Route A argument draft.
 - `doc/pqct-v5-h2-fri-soundness-2026-12-31.md` — FRI parameter arithmetic.
+- `doc/pqct-v5-h2-fs-zk-analysis-2026-12-31.md` — Fiat-Shamir and ZK analysis.
 - `doc/pqct-v5-h2-closure-2026-12-31.md` — AIR coverage and open items.
 - `doc/pqct-v5-h2-go-no-go-2026-12-31.md` — current NO-GO decision.
 - `contrib/pqct-v5-reference/air_reference.py` — independent AIR implementation.
