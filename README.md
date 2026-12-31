@@ -7,11 +7,11 @@ RCPU is a CPU-mineable, post-quantum cryptocurrency. It is forked from Bitcoin
 Core 27.0, replaces SHA-256 PoW with **RandomX** for ASIC resistance, and adds
 an **Etchash light-verification dual-algo** mode from block 21,000. ML-DSA-65
 signatures activate at block 40,000; the legacy Confidential Transactions (CT)
-pool is retired. PQ CT v5 remains on testnet (mainnet is not scheduled while the H-2 gate is open), and transparent
+pool is retired. Mainnet PQ CT v5 is scheduled for block 100,000 under the Route A conditional internal GO, and transparent
 PQ M-of-N script activation is scheduled for block 90,000.
 
 **Repository**: https://github.com/btcrcpu-max/rcpu  
-**Current release**: **v2.5.2**
+**Current release**: **v2.5.3**
 
 ## Release hygiene
 

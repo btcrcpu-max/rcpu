@@ -3,9 +3,9 @@
 Status: **conditionally closed via Route A** by the project owner on
 2026-12-31, subject to the recorded random-oracle, dual-proof independence and
 ZK residual-risk assumptions. This is internal evidence, not a formal proof,
-not a human cryptography review, and not an external audit. Mainnet v5 remains
-**not scheduled** (`nPQCTV5ActivationHeight = INT_MAX`) until a new release
-sets the proposed 100000 height.
+not a human cryptography review, and not an external audit. Mainnet v5 is
+**scheduled at 100000** (`nPQCTV5ActivationHeight = 100000`) by v2.5.3 under
+the Route A conditional internal GO.
 
 This dossier is the working closure record for the H-2 gate in
 `doc/h2-v5-gate-2026-12-24.md`. It separates what the code does, what the
@@ -125,10 +125,10 @@ formal FRI/FS/ZK and AIR proof obligations are explicitly covered by the
 accepted assumptions and residual-risk record, not by a formal theorem.
 Therefore:
 
-- `nPQCTV5ActivationHeight` remains `INT_MAX` on mainnet;
+- `nPQCTV5ActivationHeight` is 100000 on mainnet by v2.5.3;
 - testnet v5 remains at 40000 for rehearsal;
-- mainnet v5 may be re-enabled only by a later release that records the
-  remaining closure evidence and sets a new height.
+- v2.5.3 is the release that records the conditional closure evidence and sets
+  the new height; any further height change requires another release.
 
 ## 6. Next closure steps
 

@@ -4,8 +4,8 @@ Decision: **conditional internal GO for Route A**, subject to the accepted
 random-oracle, dual-proof independence and ZK residual-risk assumptions.
 This is not a formal proof or external audit.
 
-Proposed activation height: **100000** (not yet written to consensus). Mainnet
-`nPQCTV5ActivationHeight` remains `INT_MAX` until a release sets it; testnet v5
+Activation height: **100000**, implemented in v2.5.3. Mainnet
+`nPQCTV5ActivationHeight` is 100000; testnet v5
 remains at 40000 for rehearsal. See
 `doc/pqct-v5-h2-conditional-go-2026-12-31.md`.
 

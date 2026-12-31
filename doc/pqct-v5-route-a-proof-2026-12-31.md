@@ -2,7 +2,7 @@
 
 Status: **proof draft for internal review**. Not a formal machine-checked
 proof, not an external audit, and not by itself an approval to re-enable v5.
-Mainnet `nPQCTV5ActivationHeight` remains `INT_MAX`.
+Mainnet `nPQCTV5ActivationHeight` is scheduled at 100000 by v2.5.3.
 
 This document is the Route A attempt: keep the current `PQCTSTK5` two-instance
 Goldilocks construction and try to close H-2 by making its assumptions and

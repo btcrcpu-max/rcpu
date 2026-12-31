@@ -3,6 +3,7 @@
 RCPU Core release notes live in [doc/release-notes/](release-notes/) and
 `doc/release-notes-v*.md` for recent top-level release notes:
 
+- [v2.5.3](release-notes-v2.5.3.md) - Mainnet PQ CT v5 at 100000 under Route A conditional internal GO; upgrade before 60000.
 - [v2.5.2](release-notes-v2.5.2.md) - Defer mainnet PQ CT v5 to INT_MAX; H-2 audit gate; additional wallet re-unlock test.
 - [v2.5.1](release-notes-v2.5.1.md) - Cleanse extra PQ/note secrets on wallet lock; audit response.
 - [v2.5.0](release-notes-v2.5.0.md) - Transparent PQ M-of-N at height 90000; new opcode, policy, wallet/PSBT/watch-only support.

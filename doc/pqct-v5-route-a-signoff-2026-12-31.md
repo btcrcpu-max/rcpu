@@ -2,7 +2,7 @@
 
 Status: **conditional GO recorded by the project owner in this session**. This
 is not an external audit and not a formal proof. Mainnet
-`nPQCTV5ActivationHeight` remains `INT_MAX` until a release sets a new height.
+`nPQCTV5ActivationHeight` is scheduled at 100000 by v2.5.3.
 
 ## Evidence package
 
@@ -28,7 +28,7 @@ is not an external audit and not a formal proof. Mainnet
 | 4 | Accept the AIR completeness argument in the Route A draft | Accepted for conditional GO |
 | 5 | Accept the independent AIR/FRI/STARK differential verifiers as evidence | Accepted |
 | 6 | Internal cryptography reviewer / owner sign-off | Owner conditional sign-off recorded |
-| 7 | New mainnet activation height, if GO | Proposed: `100000` (not written to consensus yet) |
+| 7 | New mainnet activation height, if GO | `100000` (implemented in v2.5.3) |
 
 ## Possible outcomes
 
