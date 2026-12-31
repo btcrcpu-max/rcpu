@@ -1,8 +1,11 @@
 # PQCT v5 H-2 closure dossier (2026-12-31)
 
-Status: **OPEN**. This is internal engineering evidence, not a formal proof,
+Status: **conditionally closed via Route A** by the project owner on
+2026-12-31, subject to the recorded random-oracle, dual-proof independence and
+ZK residual-risk assumptions. This is internal evidence, not a formal proof,
 not a human cryptography review, and not an external audit. Mainnet v5 remains
-**not scheduled** (`nPQCTV5ActivationHeight = INT_MAX`) after v2.5.2.
+**not scheduled** (`nPQCTV5ActivationHeight = INT_MAX`) until a new release
+sets the proposed 100000 height.
 
 This dossier is the working closure record for the H-2 gate in
 `doc/h2-v5-gate-2026-12-24.md`. It separates what the code does, what the
@@ -115,10 +118,12 @@ not the theorem.
 
 ## 5. Gate decision
 
-H-2 is **not closed**. The evidence in this dossier supports the AIR coverage
-review, the independent AIR/FRI/STARK implementations and the stated
-parallel-repetition target, but it does not supply the formal FRI/FS/ZK proof
-or a formal AIR completeness proof. Therefore:
+H-2 is **conditionally closed via Route A** by the owner's recorded decision.
+The evidence supports the AIR coverage review, independent AIR/FRI/STARK
+implementations and the stated parallel-repetition target. The remaining
+formal FRI/FS/ZK and AIR proof obligations are explicitly covered by the
+accepted assumptions and residual-risk record, not by a formal theorem.
+Therefore:
 
 - `nPQCTV5ActivationHeight` remains `INT_MAX` on mainnet;
 - testnet v5 remains at 40000 for rehearsal;

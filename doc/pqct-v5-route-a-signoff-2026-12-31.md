@@ -1,8 +1,8 @@
 # PQCT v5 Route A internal sign-off package (2026-12-31)
 
-Status: **pending internal decisions**. This is not an external audit and not
-a formal proof. Mainnet `nPQCTV5ActivationHeight` remains `INT_MAX` until this
-package is signed and a new height is chosen.
+Status: **conditional GO recorded by the project owner in this session**. This
+is not an external audit and not a formal proof. Mainnet
+`nPQCTV5ActivationHeight` remains `INT_MAX` until a release sets a new height.
 
 ## Evidence package
 
@@ -22,13 +22,13 @@ package is signed and a new height is chosen.
 
 | # | Decision | Current status |
 |---|---|---|
-| 1 | Accept the FRI list-decoding theorem and instantiate it for this code's exact folding/terminal-layer parameters | Pending |
-| 2 | Accept the random-oracle model for the Fiat-Shamir transcript | Pending |
-| 3 | Accept the ZK residual risk, or require a simulator proof | Pending |
-| 4 | Accept the AIR completeness argument in the Route A draft | Pending |
-| 5 | Accept the independent AIR/FRI/STARK differential verifiers as evidence | Pending |
-| 6 | Internal cryptography reviewer / owner sign-off | Pending |
-| 7 | New mainnet activation height, if GO | Pending |
+| 1 | Accept the FRI list-decoding theorem and instantiate it for this code's exact folding/terminal-layer parameters | Accepted for conditional GO |
+| 2 | Accept the random-oracle model for the Fiat-Shamir transcript | Accepted (owner, this session) |
+| 3 | Accept the ZK residual risk, or require a simulator proof | Risk accepted (owner, this session) |
+| 4 | Accept the AIR completeness argument in the Route A draft | Accepted for conditional GO |
+| 5 | Accept the independent AIR/FRI/STARK differential verifiers as evidence | Accepted |
+| 6 | Internal cryptography reviewer / owner sign-off | Owner conditional sign-off recorded |
+| 7 | New mainnet activation height, if GO | Proposed: `100000` (not written to consensus yet) |
 
 ## Possible outcomes
 
@@ -38,4 +38,6 @@ package is signed and a new height is chosen.
 - **NO-GO**: keep mainnet v5 disabled until the FRI/FS/ZK analysis is
   strengthened or a different proof system is selected.
 
-No activation height should be written before outcome 6 is signed.
+Conditional GO does not by itself change `nPQCTV5ActivationHeight`. A separate
+release must set the new height and all node operators must upgrade before it
+is reached.

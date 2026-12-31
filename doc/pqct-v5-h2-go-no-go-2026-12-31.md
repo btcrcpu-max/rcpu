@@ -1,9 +1,13 @@
 # PQCT v5 H-2 go/no-go decision (2026-12-31)
 
-Decision: **NO-GO for mainnet v5**.
+Decision: **conditional internal GO for Route A**, subject to the accepted
+random-oracle, dual-proof independence and ZK residual-risk assumptions.
+This is not a formal proof or external audit.
 
-Mainnet `nPQCTV5ActivationHeight` remains `INT_MAX` and testnet v5 remains at
-40000 for rehearsal.
+Proposed activation height: **100000** (not yet written to consensus). Mainnet
+`nPQCTV5ActivationHeight` remains `INT_MAX` until a release sets it; testnet v5
+remains at 40000 for rehearsal. See
+`doc/pqct-v5-h2-conditional-go-2026-12-31.md`.
 
 ## Evidence available
 
