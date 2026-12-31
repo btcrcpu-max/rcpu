@@ -1,7 +1,7 @@
 # PQCT v5 FRI soundness dossier (2026-12-31)
 
 Status: **candidate / conditional argument**, not a formal proof, not an external
-audit. Mainnet v5 remains `INT_MAX`.
+audit. Mainnet v5 is scheduled at 100000 by v2.5.3.
 
 ## 1. Parameters and target
 

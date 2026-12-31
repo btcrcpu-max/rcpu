@@ -1,7 +1,7 @@
 # PQCT v5 Route A conditional GO and activation-height proposal (2026-12-31)
 
 Status: **conditional internal GO**, not a formal proof, not an external audit.
-`nPQCTV5ActivationHeight` is still `INT_MAX` in the current code.
+`nPQCTV5ActivationHeight` is set to `100000` in v2.5.3.
 
 ## Decision
 
@@ -31,7 +31,7 @@ Reasons:
 - the last ECDSA-spendable height remains 145119, so the bridge migration
   deadline is unchanged.
 
-This is a proposal only. No consensus value is changed by this document.
+This height is implemented in v2.5.3. It was a proposal in the earlier conditional-GO record and became a consensus value only with that release.
 
 ## Operators must upgrade before 60000
 

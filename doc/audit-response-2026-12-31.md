@@ -41,6 +41,12 @@ now explicitly says the dual-proof 2^-128 target depends on an independence
 argument that is not formally established, and the AIR/FRI soundness remains
 unproved. Testnet v5 stays at 40000 and regtest at 600.
 
+v2.5.3 then records the Route A conditional internal GO accepted by the project
+owner and schedules mainnet v5 at **100000**. This is conditional internal
+evidence and explicit risk acceptance, not a formal proof or external audit.
+Nodes running v2.5.1 or earlier still activate v5 at 60000 and must upgrade
+before that height.
+
 The report's revised 2^120 figure is the cost of searching the 120-bit
 opening domain for a second opening/preimage, not a generic collision bound.
 For a 256-bit output, a generic collision is about 2^128 and collisions are

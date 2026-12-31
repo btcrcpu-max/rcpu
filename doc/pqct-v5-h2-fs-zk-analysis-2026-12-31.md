@@ -1,7 +1,7 @@
 # PQCT v5 Route A Fiat-Shamir and ZK analysis (2026-12-31)
 
 Status: **internal analysis draft**, not a formal proof, not an external audit.
-Mainnet v5 remains `INT_MAX`.
+Mainnet v5 is scheduled at 100000 by v2.5.3.
 
 This note addresses the two remaining non-AIR parts of the Route A closure:
 the Fiat-Shamir transcript and the zero-knowledge masking argument.
