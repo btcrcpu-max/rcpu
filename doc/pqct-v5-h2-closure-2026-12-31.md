@@ -9,6 +9,10 @@ This dossier is the working closure record for the H-2 gate in
 current tests establish, and what still requires mathematical or independent
 implementation evidence.
 
+The current formal FRI argument is recorded in
+`doc/pqct-v5-h2-fri-soundness-2026-12-31.md`; the resulting gate decision is
+**NO-GO** in `doc/pqct-v5-h2-go-no-go-2026-12-31.md`.
+
 ## 1. AIR constraint coverage
 
 The v5 proof verifies both instances of the `PQCTSTK4` AIR. The reduced trace
