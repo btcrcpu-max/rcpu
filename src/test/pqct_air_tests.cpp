@@ -112,6 +112,12 @@ BOOST_AUTO_TEST_CASE(air_trace_rejects_mutations)
     }
     {
         PqctTrace bad = trace;
+        bad.At(PqctAir::COLUMN_BLINDING, 0) += Goldilocks::FromU64(1);
+        BOOST_CHECK(!PqctAir::CheckTrace(bad, fixture.statement, error));
+        BOOST_CHECK(error == PqctValidationError::InvalidTraceConstraint);
+    }
+    {
+        PqctTrace bad = trace;
         bad.At(PqctAir::COLUMN_PREFIX, 1) += Goldilocks::FromU64(1);
         BOOST_CHECK(!PqctAir::CheckTrace(bad, fixture.statement, error));
         BOOST_CHECK(error == PqctValidationError::InvalidTraceConstraint);
