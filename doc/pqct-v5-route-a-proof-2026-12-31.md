@@ -88,6 +88,28 @@ Assumptions:
 - the FRI proof has the constant terminal layer as implemented;
 - the list-decoding radius is the conservative `delta = 1 - sqrt(rho)`.
 
+### Lemma 3.1 (FRI list-decoding form, standard theorem to instantiate)
+
+Let `L` be the trace-length multiplicative subgroup, let
+`C = RS[L, k]` be the Reed-Solomon code of rate `rho = k/|L| = 1/32`, and let
+`f : L -> F` be at distance at least `delta = 1 - sqrt(rho)` from `C`. For the
+standard FRI folding transcript with `r = log2(k)` rounds, `26` independent
+query pairs, and a constant terminal layer, if the prover commits before the
+fold/query challenges and the challenges follow the FRI list-decoding
+theorem, the acceptance probability is at most the FRI list-decoding bound
+plus the transcript/field terms. At the list-decoding radius, the per-query
+factor is `sqrt(rho)`, hence the `q = 26` query term is
+
+```text
+rho^(q/2) = (1/32)^13 = 2^-65.
+```
+
+This is the standard FRI low-degree-test theorem in list-decoding form
+(Ben-Sasson et al., FRI; the ethSTARK security analysis). It must be
+instantiated with this repository's exact extension factor, folding schedule,
+terminal-layer rule and query selection before it is a formal theorem for
+this code.
+
 Under the standard FRI low-degree-test theorem, with a word at distance
 `delta` or more, one random query succeeds with probability at most
 `sqrt(rho)`; 26 independent queries therefore give at most
