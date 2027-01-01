@@ -566,6 +566,62 @@ RPCHelpMan getpqpubkey()
     };
 }
 
+RPCHelpMan dumppqseed()
+{
+    return RPCHelpMan{
+        "dumppqseed",
+        "Returns the wallet's 32-byte deterministic PQ recovery seed as 64 hex characters.\n"
+        "The seed regenerates PQ keys created after the seed was established. Keep it offline; anyone with it can spend those PQ funds.\n",
+        {},
+        RPCResult{RPCResult::Type::STR_HEX, "seed", "32-byte PQ recovery seed, 64 hex characters"},
+        RPCExamples{HelpExampleCli("dumppqseed", "")},
+        [&](const RPCHelpMan& self, const JSONRPCRequest& request) -> UniValue {
+            const std::shared_ptr<CWallet> wallet = GetWalletForJSONRPCRequest(request);
+            if (!wallet) return UniValue::VNULL;
+            LOCK(wallet->cs_wallet);
+            if (wallet->IsCrypted() && wallet->IsLocked()) {
+                throw JSONRPCError(RPC_WALLET_UNLOCK_NEEDED, "Error: Please enter the wallet passphrase with walletpassphrase first.");
+            }
+            if (!wallet->EnsurePQSeed()) {
+                throw JSONRPCError(RPC_WALLET_ERROR, "Unable to create or read the PQ recovery seed");
+            }
+            std::vector<unsigned char> seed;
+            if (!wallet->GetPQSeed(seed)) {
+                throw JSONRPCError(RPC_WALLET_ERROR, "PQ recovery seed is not available");
+            }
+            return HexStr(seed);
+        },
+    };
+}
+
+RPCHelpMan importpqseed()
+{
+    return RPCHelpMan{
+        "importpqseed",
+        "Imports a 32-byte deterministic PQ recovery seed and derives all missing PQ keys.\n"
+        "This is intended for recovering a seed-based wallet. Existing keys created before the seed are not derivable from the seed and still require a wallet backup.\n",
+        {
+            {"seed", RPCArg::Type::STR_HEX, RPCArg::Optional::NO, "32-byte PQ recovery seed, 64 hex characters"},
+        },
+        RPCResult{RPCResult::Type::BOOL, "", "true when the seed was imported and missing PQ keys were derived"},
+        RPCExamples{HelpExampleCli("importpqseed", "\"<64-hex-seed>\"")},
+        [&](const RPCHelpMan& self, const JSONRPCRequest& request) -> UniValue {
+            const std::shared_ptr<CWallet> wallet = GetWalletForJSONRPCRequest(request);
+            if (!wallet) return UniValue::VNULL;
+            const std::string seed_hex = self.Arg<std::string>(0);
+            if (seed_hex.size() != 64 || !IsHex(seed_hex)) {
+                throw JSONRPCError(RPC_INVALID_PARAMETER, "seed must be exactly 64 hex characters");
+            }
+            const std::vector<unsigned char> seed = ParseHex(seed_hex);
+            std::string error;
+            if (!wallet->ImportPQSeed(seed, error)) {
+                throw JSONRPCError(RPC_WALLET_ERROR, error);
+            }
+            return true;
+        },
+    };
+}
+
 RPCHelpMan importpqmultisig()
 {
     return RPCHelpMan{

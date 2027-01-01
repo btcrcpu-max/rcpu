@@ -9,6 +9,17 @@ extern "C" {
 
 namespace pq {
 
+bool MLDSA65KeyPairFromSeed(std::vector<unsigned char>& pubkey,
+                            std::vector<unsigned char>& seckey,
+                            Span<const unsigned char> seed)
+{
+    if (seed.size() != MLDSA65_SEED_SIZE) return false;
+    pubkey.assign(MLDSA65_PUBKEY_SIZE, 0);
+    seckey.assign(PQCLEAN_MLDSA65_CLEAN_CRYPTO_SECRETKEYBYTES, 0);
+    return PQCLEAN_MLDSA65_CLEAN_crypto_sign_keypair_derand(
+               pubkey.data(), seckey.data(), seed.data()) == 0;
+}
+
 bool VerifyMLDSA65(Span<const unsigned char> pubkey,
                    Span<const unsigned char> signature,
                    Span<const unsigned char> message,

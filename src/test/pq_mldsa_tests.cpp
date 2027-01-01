@@ -277,6 +277,36 @@ BOOST_AUTO_TEST_CASE(pq_check_opcode_count)
     BOOST_CHECK_EQUAL(pq::CountPQCheckOpcodes(data_only), 0U);
 }
 
+BOOST_AUTO_TEST_CASE(mldsa65_deterministic_keygen)
+{
+    std::vector<unsigned char> seed(pq::MLDSA65_SEED_SIZE);
+    for (size_t i = 0; i < seed.size(); ++i) seed[i] = static_cast<unsigned char>(0x31 + i);
+    const Span<const unsigned char> seed_span{seed.data(), seed.size()};
+
+    std::vector<unsigned char> pk1, sk1, pk2, sk2;
+    BOOST_REQUIRE(pq::MLDSA65KeyPairFromSeed(pk1, sk1, seed_span));
+    BOOST_REQUIRE(pq::MLDSA65KeyPairFromSeed(pk2, sk2, seed_span));
+    BOOST_CHECK_EQUAL(pk1.size(), pq::MLDSA65_PUBKEY_SIZE);
+    BOOST_CHECK_EQUAL(sk1.size(), PQCLEAN_MLDSA65_CLEAN_CRYPTO_SECRETKEYBYTES);
+    BOOST_CHECK(pk1 == pk2);
+    BOOST_CHECK(sk1 == sk2);
+
+    std::vector<unsigned char> other_seed = seed;
+    other_seed[0] ^= 0x01;
+    std::vector<unsigned char> pk3, sk3;
+    BOOST_REQUIRE(pq::MLDSA65KeyPairFromSeed(pk3, sk3,
+        Span<const unsigned char>{other_seed.data(), other_seed.size()}));
+    BOOST_CHECK(pk1 != pk3);
+    BOOST_CHECK(sk1 != sk3);
+
+    std::vector<unsigned char> short_seed(seed.begin(), seed.end() - 1);
+    std::vector<unsigned char> pk4, sk4;
+    BOOST_CHECK(!pq::MLDSA65KeyPairFromSeed(pk4, sk4,
+        Span<const unsigned char>{short_seed.data(), short_seed.size()}));
+    BOOST_CHECK(pk4.empty());
+    BOOST_CHECK(sk4.empty());
+}
+
 BOOST_AUTO_TEST_SUITE_END()
 
 BOOST_FIXTURE_TEST_SUITE(pq_regtest_tests, RegTestingSetup)

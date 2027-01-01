@@ -8,6 +8,7 @@
 #include "symmetric.h"
 #include <stddef.h>
 #include <stdint.h>
+#include <string.h>
 
 static void wipe_secret(void *ptr, size_t len)
 {
@@ -19,18 +20,20 @@ static void wipe_secret(void *ptr, size_t len)
 }
 
 /*************************************************
-* Name:        PQCLEAN_MLDSA65_CLEAN_crypto_sign_keypair
+* Name:        PQCLEAN_MLDSA65_CLEAN_crypto_sign_keypair_derand
 *
-* Description: Generates public and private key.
+* Description: Generates public and private key from a fixed 32-byte seed.
 *
 * Arguments:   - uint8_t *pk: pointer to output public key (allocated
 *                             array of PQCLEAN_MLDSA65_CLEAN_CRYPTO_PUBLICKEYBYTES bytes)
 *              - uint8_t *sk: pointer to output private key (allocated
 *                             array of PQCLEAN_MLDSA65_CLEAN_CRYPTO_SECRETKEYBYTES bytes)
+*              - const uint8_t *seed: pointer to 32-byte key-generation seed
 *
 * Returns 0 (success)
 **************************************************/
-int PQCLEAN_MLDSA65_CLEAN_crypto_sign_keypair(uint8_t *pk, uint8_t *sk) {
+int PQCLEAN_MLDSA65_CLEAN_crypto_sign_keypair_derand(uint8_t *pk, uint8_t *sk,
+        const uint8_t *seed) {
     uint8_t seedbuf[2 * SEEDBYTES + CRHBYTES];
     uint8_t tr[TRBYTES];
     const uint8_t *rho, *rhoprime, *key;
@@ -38,11 +41,7 @@ int PQCLEAN_MLDSA65_CLEAN_crypto_sign_keypair(uint8_t *pk, uint8_t *sk) {
     polyvecl s1, s1hat;
     polyveck s2, t1, t0;
 
-    /* Get randomness for rho, rhoprime and key */
-    if (randombytes(seedbuf, SEEDBYTES) != 0) {
-        wipe_secret(seedbuf, sizeof(seedbuf));
-        return -1;
-    }
+    memcpy(seedbuf, seed, SEEDBYTES);
     seedbuf[SEEDBYTES + 0] = K;
     seedbuf[SEEDBYTES + 1] = L;
     shake256(seedbuf, 2 * SEEDBYTES + CRHBYTES, seedbuf, SEEDBYTES + 2);
@@ -85,6 +84,29 @@ int PQCLEAN_MLDSA65_CLEAN_crypto_sign_keypair(uint8_t *pk, uint8_t *sk) {
     wipe_secret(&t1, sizeof(t1));
     wipe_secret(&t0, sizeof(t0));
     return 0;
+}
+
+/*************************************************
+* Name:        PQCLEAN_MLDSA65_CLEAN_crypto_sign_keypair
+*
+* Description: Generates public and private key from fresh randomness.
+*
+* Arguments:   - uint8_t *pk: pointer to output public key (allocated
+*                             array of PQCLEAN_MLDSA65_CLEAN_CRYPTO_PUBLICKEYBYTES bytes)
+*              - uint8_t *sk: pointer to output private key (allocated
+*                             array of PQCLEAN_MLDSA65_CLEAN_CRYPTO_SECRETKEYBYTES bytes)
+*
+* Returns 0 (success)
+**************************************************/
+int PQCLEAN_MLDSA65_CLEAN_crypto_sign_keypair(uint8_t *pk, uint8_t *sk) {
+    uint8_t seed[SEEDBYTES];
+    if (randombytes(seed, SEEDBYTES) != 0) {
+        wipe_secret(seed, sizeof(seed));
+        return -1;
+    }
+    int ret = PQCLEAN_MLDSA65_CLEAN_crypto_sign_keypair_derand(pk, sk, seed);
+    wipe_secret(seed, sizeof(seed));
+    return ret;
 }
 
 /*************************************************

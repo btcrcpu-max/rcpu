@@ -1085,6 +1085,33 @@ BOOST_AUTO_TEST_CASE(pqct_wallet_key_generation_and_encryption)
     BOOST_CHECK(m_wallet.Lock());
 }
 
+BOOST_AUTO_TEST_CASE(pq_seed_deterministic_restore)
+{
+    BOOST_REQUIRE(m_wallet.GeneratePQKey());
+    std::string extra_address;
+    BOOST_REQUIRE(m_wallet.GenerateNextPQKey(0, extra_address));
+    const std::string index0 = m_wallet.GetPQAddress(0);
+    const std::string index1 = m_wallet.GetPQAddress(1);
+    BOOST_REQUIRE(!index0.empty());
+    BOOST_REQUIRE(!index1.empty());
+
+    std::vector<unsigned char> seed;
+    BOOST_REQUIRE(m_wallet.GetPQSeed(seed));
+    BOOST_CHECK_EQUAL(seed.size(), 32U);
+
+    WalletContext context;
+    context.args = &m_args;
+    context.chain = m_node.chain.get();
+    auto database = CreateMockableWalletDatabase();
+    auto wallet = TestLoadWallet(std::move(database), context, WALLET_FLAG_DESCRIPTORS);
+    std::string error;
+    BOOST_REQUIRE(wallet->ImportPQSeed(seed, error));
+    BOOST_CHECK_EQUAL(wallet->GetPQAddress(0), index0);
+    BOOST_CHECK_EQUAL(wallet->GetPQAddress(1), index1);
+    BOOST_CHECK(wallet->HasPQKey(1999));
+    TestUnloadWallet(std::move(wallet));
+}
+
 BOOST_AUTO_TEST_CASE(pqct_wallet_v1_record_upgrade)
 {
     std::vector<unsigned char> pubkey(PQCLEAN_MLDSA65_CLEAN_CRYPTO_PUBLICKEYBYTES, 0);
