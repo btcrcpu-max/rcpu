@@ -11,7 +11,7 @@ pool is retired. Mainnet PQ CT v5 is scheduled for block 100,000 under the Route
 PQ M-of-N script activation is scheduled for block 90,000.
 
 **Repository**: https://github.com/btcrcpu-max/rcpu  
-**Current release**: **v2.5.3**
+**Current release**: **v2.5.4**
 
 ## Release hygiene
 
