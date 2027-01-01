@@ -17,7 +17,9 @@ Confirmed:
 - One Goldilocks STARK instance is capped at about 2^-64 by the 64-bit field;
   the source comment explicitly says this is not a 128-bit claim.
 - FRI soundness, Fiat-Shamir, zero-knowledge and the independence argument for
-  the two v5 proofs are not formally established (H-2 remains open).
+  the two v5 proofs are not formally established. The later internal decision
+  accepts these residual assumptions; see
+  `doc/pqct-v5-risk-acceptance-2027-01-01.md`.
 
 Not confirmed as stated:
 

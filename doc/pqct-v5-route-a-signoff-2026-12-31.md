@@ -10,7 +10,9 @@ is not an external audit and not a formal proof. Mainnet
 - `doc/pqct-v5-h2-fri-soundness-2026-12-31.md` — FRI parameter arithmetic.
 - `doc/pqct-v5-h2-fs-zk-analysis-2026-12-31.md` — Fiat-Shamir and ZK analysis.
 - `doc/pqct-v5-h2-closure-2026-12-31.md` — AIR coverage and open items.
-- `doc/pqct-v5-h2-go-no-go-2026-12-31.md` — current NO-GO decision.
+- `doc/pqct-v5-h2-go-no-go-2026-12-31.md` — historical decision context.
+- `doc/pqct-v5-risk-acceptance-2027-01-01.md` — current authoritative risk
+  acceptance.
 - `contrib/pqct-v5-reference/air_reference.py` — independent AIR implementation.
 - `contrib/pqct-v5-reference/fri_reference.py` — independent FRI verifier.
 - `contrib/pqct-v5-reference/stark_reference.py` — independent full STARK
@@ -30,14 +32,14 @@ is not an external audit and not a formal proof. Mainnet
 | 6 | Internal cryptography reviewer / owner sign-off | Owner conditional sign-off recorded |
 | 7 | New mainnet activation height, if GO | `100000` (implemented in v2.5.3) |
 
-## Possible outcomes
+## Outcome
 
-- **Conditional GO (Route A)**: items 1-6 signed, with the random-oracle and
-  dual-proof independence assumptions explicitly recorded. This is still an
-  internal risk acceptance, not a formal proof or external audit.
-- **NO-GO**: keep mainnet v5 disabled until the FRI/FS/ZK analysis is
-  strengthened or a different proof system is selected.
+**Conditional GO (Route A)** was selected: items 1-6 are accepted, with the
+random-oracle, dual-proof independence and ZK residual-risk assumptions
+explicitly recorded. This is an internal risk acceptance, not a formal proof or
+external audit. The authoritative decision is
+`doc/pqct-v5-risk-acceptance-2027-01-01.md`.
 
-Conditional GO does not by itself change `nPQCTV5ActivationHeight`. A separate
-release must set the new height and all node operators must upgrade before it
-is reached.
+v2.5.3 set `nPQCTV5ActivationHeight` to 100000. No further height change is made
+by this record; any future change requires a new reproducible security finding
+or explicit consensus decision.

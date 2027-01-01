@@ -1,7 +1,8 @@
 # PQCT v5 Route A conditional GO and activation-height proposal (2026-12-31)
 
 Status: **conditional internal GO**, not a formal proof, not an external audit.
-`nPQCTV5ActivationHeight` is set to `100000` in v2.5.3.
+`nPQCTV5ActivationHeight` is set to `100000` in v2.5.3. The current
+authoritative record is `doc/pqct-v5-risk-acceptance-2027-01-01.md`.
 
 ## Decision
 
