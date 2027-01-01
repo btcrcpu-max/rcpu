@@ -98,6 +98,8 @@ Unit coverage:
 - deterministic ML-DSA-65 key generation from a fixed seed;
 - deterministic ML-KEM-768 key generation from a fixed seed;
 - seed restore produces identical address indexes;
+- legacy independently generated PQ keys survive seed creation unchanged;
+- automatic change addresses are reproducible from the seed;
 - encrypted seed is cleared on lock and restored on unlock.
 
 Functional coverage:
