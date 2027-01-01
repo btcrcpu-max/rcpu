@@ -80,7 +80,10 @@ Important:
 - `backupwallet` includes the PQ keys and recovery seed; losing `wallet.dat`
   without a backup loses the PQ funds. A seed only reconstructs keys created
   after the seed was established, so a wallet that already had legacy PQ keys
-  needs one fresh `wallet.dat` backup after the seed is created;
+  needs one fresh `wallet.dat` backup after the seed is created. A wallet with a
+  seed requires a binary that understands the seed record; do not downgrade it.
+  When restoring an older wallet backup, run `importpqseed` with the same seed
+  and rescan to derive any addresses created after that backup;
 - PQ transactions cannot use RBF;
 - `walletprocesspsbt` can sign PQ P2WSH inputs;
 - standard transactions are capped at 8 `OP_CHECKPQCSIG` checks (relay policy,

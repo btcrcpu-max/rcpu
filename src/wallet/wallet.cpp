@@ -1307,6 +1307,7 @@ bool CWallet::EnsurePQSeed()
 
     WalletBatch batch(GetDatabase());
     if (!batch.WritePQSeed(record)) return false;
+    if (GetVersion() < FEATURE_PQ_SEED) SetMinVersion(FEATURE_PQ_SEED, &batch);
     m_pq_seed_record = record;
     m_pq_seed = seed;
     return true;
@@ -1405,6 +1406,7 @@ bool CWallet::ImportPQSeed(const std::vector<unsigned char>& seed, std::string& 
             error = "Unable to save PQ recovery seed";
             return false;
         }
+        if (GetVersion() < FEATURE_PQ_SEED) SetMinVersion(FEATURE_PQ_SEED, &batch);
         m_pq_seed_record = record;
         m_pq_seed.assign(seed.begin(), seed.end());
     }
