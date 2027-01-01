@@ -46,7 +46,9 @@ the PQ key record. A wallet without the new record remains readable by older
 binaries through its ordinary PQ key records.
 
 The seed is encrypted with the wallet master key when the wallet is encrypted
-and cleared from memory when the wallet is locked. It is included in
+and cleared from memory when the wallet is locked. The seed record also stores a
+`legacy_keys` flag when PQ keys already existed before the seed was established;
+`getpqinfo` exposes this as `seed_legacy_keys`. It is included in
 `wallet.dat` backups. Writing a seed raises the wallet minimum version to
 `FEATURE_PQ_SEED`; older binaries must not reopen that wallet and continue
 generating non-derived keys.

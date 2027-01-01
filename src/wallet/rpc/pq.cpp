@@ -407,6 +407,7 @@ RPCHelpMan getpqinfo()
                 {RPCResult::Type::NUM, "created_height", /*optional=*/true, "height at which the key was created"},
                 {RPCResult::Type::BOOL, "encrypted", "whether the stored secret is encrypted"},
                 {RPCResult::Type::BOOL, "has_seed", "whether a deterministic PQ recovery seed is stored"},
+                {RPCResult::Type::BOOL, "seed_legacy_keys", "whether legacy PQ keys existed before the seed was established"},
                 {RPCResult::Type::BOOL, "has_pqct_key", "whether an ML-KEM note key is stored"},
                 {RPCResult::Type::STR, "pqct_address", /*optional=*/true, "PQ CT v2 receive address, if a note key exists"},
                 {RPCResult::Type::NUM, "pqct_activation_height", "Effective PQCT activation height, the earlier of v4 and v5 (INT_MAX means not scheduled)"},
@@ -450,6 +451,7 @@ RPCHelpMan getpqinfo()
             result.pushKV("activated", active);
             result.pushKV("encrypted", wallet->IsCrypted());
             result.pushKV("has_seed", wallet->HasPQSeed());
+            result.pushKV("seed_legacy_keys", wallet->HasPQSeedLegacyKeys());
             result.pushKV("has_pqct_key", wallet->HasPQCTKey());
             result.pushKV("pqct_activation_height", pqct_activation);
             result.pushKV("pqct_activated", pqct_active);

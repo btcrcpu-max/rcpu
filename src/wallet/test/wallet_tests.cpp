@@ -1129,6 +1129,7 @@ BOOST_AUTO_TEST_CASE(pq_legacy_key_survives_seed_creation)
     std::string extra_address;
     BOOST_REQUIRE(m_wallet.GenerateNextPQKey(0, extra_address));
     BOOST_CHECK(m_wallet.HasPQSeed());
+    BOOST_CHECK(m_wallet.HasPQSeedLegacyKeys());
     BOOST_CHECK_EQUAL(m_wallet.GetPQAddress(), address);
     BOOST_CHECK(!extra_address.empty());
     BOOST_CHECK(extra_address != address);
@@ -1150,6 +1151,7 @@ BOOST_AUTO_TEST_CASE(pq_seed_deterministic_restore)
     std::vector<unsigned char> seed;
     BOOST_REQUIRE(m_wallet.GetPQSeed(seed));
     BOOST_CHECK_EQUAL(seed.size(), 32U);
+    BOOST_CHECK(!m_wallet.HasPQSeedLegacyKeys());
 
     WalletContext context;
     context.args = &m_args;

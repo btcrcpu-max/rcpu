@@ -30,6 +30,7 @@ class WalletPQSeedTest(BitcoinTestFramework):
         seed = wallet.dumppqseed()
         assert_equal(len(seed), 64)
         assert_equal(wallet.getpqinfo()["has_seed"], True)
+        assert_equal(wallet.getpqinfo()["seed_legacy_keys"], False)
 
         index0 = wallet.getpqaddress(0)
         index1 = wallet.getpqaddress(1)
@@ -43,6 +44,7 @@ class WalletPQSeedTest(BitcoinTestFramework):
         assert_equal(restored.getpqaddress(1), index1)
         assert_equal(restored.getpqinfo()["has_key"], True)
         assert_equal(restored.getpqinfo()["has_seed"], True)
+        assert_equal(restored.getpqinfo()["seed_legacy_keys"], False)
         assert_equal(restored.getpqinfo()["next_external"], 1000)
 
         # A second seed must not silently replace the wallet's existing seed.

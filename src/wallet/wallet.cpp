@@ -1279,6 +1279,12 @@ bool CWallet::HasPQSeed() const
     return m_pq_seed_record.has_value();
 }
 
+bool CWallet::HasPQSeedLegacyKeys() const
+{
+    LOCK(cs_wallet);
+    return m_pq_seed_record && m_pq_seed_record->legacy_keys;
+}
+
 bool CWallet::EnsurePQSeed()
 {
     LOCK(cs_wallet);
@@ -1293,6 +1299,7 @@ bool CWallet::EnsurePQSeed()
     PQSeedRecord record;
     record.version = PQSeedRecord::CURRENT_VERSION;
     record.seed.assign(seed.begin(), seed.end());
+    record.legacy_keys = m_pq_key_record.has_value() || !m_pq_extra_records.empty();
     if (IsCrypted()) {
         if (vMasterKey.empty()) return false;
         CKeyingMaterial plain(seed.begin(), seed.end());
@@ -1324,7 +1331,7 @@ bool CWallet::GetPQSeed(std::vector<unsigned char>& seed) const
 bool CWallet::LoadPQSeed(const PQSeedRecord& record)
 {
     LOCK(cs_wallet);
-    if (record.version != PQSeedRecord::CURRENT_VERSION) return false;
+    if (record.version < 1 || record.version > PQSeedRecord::CURRENT_VERSION) return false;
     if (record.encrypted) {
         if (record.seed.empty() || record.iv.size() != 32) return false;
     } else {
@@ -1384,6 +1391,7 @@ bool CWallet::ImportPQSeed(const std::vector<unsigned char>& seed, std::string& 
         PQSeedRecord record;
         record.version = PQSeedRecord::CURRENT_VERSION;
         record.seed.assign(seed.begin(), seed.end());
+        record.legacy_keys = m_pq_key_record.has_value() || !m_pq_extra_records.empty();
         if (IsCrypted()) {
             if (vMasterKey.empty()) {
                 error = "Wallet master key is unavailable";

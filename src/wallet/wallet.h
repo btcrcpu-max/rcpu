@@ -383,22 +383,25 @@ struct PQKeyRecord
  */
 struct PQSeedRecord
 {
-    static constexpr int CURRENT_VERSION{1};
+    static constexpr int CURRENT_VERSION{2};
     int version{CURRENT_VERSION};
     bool encrypted{false};
     std::vector<unsigned char> seed; // 32-byte plaintext or AES ciphertext
     std::vector<unsigned char> iv;   // present when encrypted
+    bool legacy_keys{false};         // keys existed before this seed was established
 
     template <typename Stream>
     void Serialize(Stream& s) const
     {
         s << version << encrypted << seed << iv;
+        if (version >= 2) s << legacy_keys;
     }
 
     template <typename Stream>
     void Unserialize(Stream& s)
     {
         s >> version >> encrypted >> seed >> iv;
+        if (version >= 2) s >> legacy_keys;
     }
 };
 
@@ -644,6 +647,7 @@ public:
     bool HasPQKey() const;
     bool HasPQKey(uint32_t index) const;
     bool HasPQSeed() const;
+    bool HasPQSeedLegacyKeys() const;
     bool EnsurePQSeed();
     bool GetPQSeed(std::vector<unsigned char>& seed) const;
     bool ImportPQSeed(const std::vector<unsigned char>& seed, std::string& error);
