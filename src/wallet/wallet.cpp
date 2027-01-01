@@ -30,6 +30,7 @@ extern "C" {
 #include <chain.h>
 #include <chainparams.h>
 #include <coins.h>
+#include <crypto/hmac_sha512.h>
 #include <common/args.h>
 #include <common/settings.h>
 #include <common/system.h>
@@ -1266,12 +1267,185 @@ bool CWallet::SavePQExtraSet(WalletBatch& batch)
     return true;
 }
 
+bool CWallet::SavePQSeed(WalletBatch& batch)
+{
+    LOCK(cs_wallet);
+    return m_pq_seed_record && batch.WritePQSeed(*m_pq_seed_record);
+}
+
+bool CWallet::HasPQSeed() const
+{
+    LOCK(cs_wallet);
+    return m_pq_seed_record.has_value();
+}
+
+bool CWallet::HasPQSeedLegacyKeys() const
+{
+    LOCK(cs_wallet);
+    return m_pq_seed_record && m_pq_seed_record->legacy_keys;
+}
+
+bool CWallet::EnsurePQSeed()
+{
+    LOCK(cs_wallet);
+    if (m_pq_seed_record) {
+        return m_pq_seed.size() == 32;
+    }
+    if (IsCrypted() && IsLocked()) return false;
+
+    std::vector<unsigned char, secure_allocator<unsigned char>> seed(32);
+    GetStrongRandBytes(Span<unsigned char>{seed.data(), seed.size()});
+
+    PQSeedRecord record;
+    record.version = PQSeedRecord::CURRENT_VERSION;
+    record.seed.assign(seed.begin(), seed.end());
+    record.legacy_keys = m_pq_key_record.has_value() || !m_pq_extra_records.empty();
+    if (IsCrypted()) {
+        if (vMasterKey.empty()) return false;
+        CKeyingMaterial plain(seed.begin(), seed.end());
+        uint256 iv;
+        GetStrongRandBytes(iv);
+        std::vector<unsigned char> ciphertext;
+        if (!EncryptSecret(vMasterKey, plain, iv, ciphertext)) return false;
+        record.seed.assign(ciphertext.begin(), ciphertext.end());
+        record.iv.assign(iv.begin(), iv.end());
+        record.encrypted = true;
+    }
+
+    WalletBatch batch(GetDatabase());
+    if (!batch.WritePQSeed(record)) return false;
+    if (GetVersion() < FEATURE_PQ_SEED) SetMinVersion(FEATURE_PQ_SEED, &batch);
+    m_pq_seed_record = record;
+    m_pq_seed = seed;
+    return true;
+}
+
+bool CWallet::GetPQSeed(std::vector<unsigned char>& seed) const
+{
+    LOCK(cs_wallet);
+    if (m_pq_seed.size() != 32) return false;
+    seed.assign(m_pq_seed.begin(), m_pq_seed.end());
+    return true;
+}
+
+bool CWallet::LoadPQSeed(const PQSeedRecord& record)
+{
+    LOCK(cs_wallet);
+    if (record.version < 1 || record.version > PQSeedRecord::CURRENT_VERSION) return false;
+    if (record.encrypted) {
+        if (record.seed.empty() || record.iv.size() != 32) return false;
+    } else {
+        if (record.seed.size() != 32 || !record.iv.empty()) return false;
+    }
+    m_pq_seed_record = record;
+    m_pq_seed.clear();
+    if (!record.encrypted) {
+        m_pq_seed.assign(record.seed.begin(), record.seed.end());
+    }
+    return true;
+}
+
+bool CWallet::GenerateAllPQKeysFromSeed(std::string& error)
+{
+    LOCK(cs_wallet);
+    if (!m_pq_seed_record || m_pq_seed.size() != 32) {
+        error = "PQ recovery seed is not available; unlock the wallet first";
+        return false;
+    }
+    for (uint32_t index = 0; index <= 1999; ++index) {
+        if (HasPQKey(index)) continue;
+        const uint8_t purpose = index < 1000 ? 0 : 1;
+        if (!GeneratePQKeyAtIndex(index, purpose, /*batch_mode=*/true)) {
+            error = strprintf("Unable to derive PQ key at index %u", index);
+            return false;
+        }
+    }
+    if (!m_pq_extra_records.empty()) {
+        WalletBatch batch(GetDatabase());
+        if (!SavePQExtraSet(batch)) {
+            error = "Unable to save derived PQ keys";
+            return false;
+        }
+    }
+    RebuildPQIndexes();
+    return true;
+}
+
+bool CWallet::ImportPQSeed(const std::vector<unsigned char>& seed, std::string& error)
+{
+    LOCK(cs_wallet);
+    if (seed.size() != 32) {
+        error = "PQ recovery seed must be exactly 32 bytes (64 hex characters)";
+        return false;
+    }
+    if (IsCrypted() && IsLocked()) {
+        error = "Wallet is locked; unlock it before importing a PQ recovery seed";
+        return false;
+    }
+    if (m_pq_seed_record) {
+        if (m_pq_seed.size() != 32 || !std::equal(seed.begin(), seed.end(), m_pq_seed.begin())) {
+            error = "Wallet already has a different PQ recovery seed";
+            return false;
+        }
+    } else {
+        PQSeedRecord record;
+        record.version = PQSeedRecord::CURRENT_VERSION;
+        record.seed.assign(seed.begin(), seed.end());
+        record.legacy_keys = m_pq_key_record.has_value() || !m_pq_extra_records.empty();
+        if (IsCrypted()) {
+            if (vMasterKey.empty()) {
+                error = "Wallet master key is unavailable";
+                return false;
+            }
+            CKeyingMaterial plain(seed.begin(), seed.end());
+            uint256 iv;
+            GetStrongRandBytes(iv);
+            std::vector<unsigned char> ciphertext;
+            if (!EncryptSecret(vMasterKey, plain, iv, ciphertext)) {
+                error = "Unable to encrypt PQ recovery seed";
+                return false;
+            }
+            record.seed.assign(ciphertext.begin(), ciphertext.end());
+            record.iv.assign(iv.begin(), iv.end());
+            record.encrypted = true;
+        }
+        WalletBatch batch(GetDatabase());
+        if (!batch.WritePQSeed(record)) {
+            error = "Unable to save PQ recovery seed";
+            return false;
+        }
+        if (GetVersion() < FEATURE_PQ_SEED) SetMinVersion(FEATURE_PQ_SEED, &batch);
+        m_pq_seed_record = record;
+        m_pq_seed.assign(seed.begin(), seed.end());
+    }
+    return GenerateAllPQKeysFromSeed(error);
+}
+
 bool CWallet::GeneratePQKey()
 {
     return GeneratePQKeyAtIndex(0, 0);
 }
 
-bool CWallet::GeneratePQKeyAtIndex(uint32_t index, uint8_t purpose)
+static std::array<unsigned char, 64> DerivePQKeyMaterial(const std::vector<unsigned char, secure_allocator<unsigned char>>& seed,
+                                                         uint32_t index, uint8_t purpose)
+{
+    static constexpr char label[] = "RCPU-PQ-KEY-DERIVE-v1";
+    const unsigned char index_le[4] = {
+        static_cast<unsigned char>(index & 0xff),
+        static_cast<unsigned char>((index >> 8) & 0xff),
+        static_cast<unsigned char>((index >> 16) & 0xff),
+        static_cast<unsigned char>((index >> 24) & 0xff),
+    };
+    CHMAC_SHA512 hmac(seed.data(), seed.size());
+    hmac.Write(reinterpret_cast<const unsigned char*>(label), sizeof(label) - 1);
+    hmac.Write(index_le, sizeof(index_le));
+    hmac.Write(&purpose, 1);
+    std::array<unsigned char, 64> out{};
+    hmac.Finalize(out.data());
+    return out;
+}
+
+bool CWallet::GeneratePQKeyAtIndex(uint32_t index, uint8_t purpose, bool batch_mode)
 {
     LOCK(cs_wallet);
     if (index == 0 && m_pq_key_record) return true;
@@ -1279,15 +1453,23 @@ bool CWallet::GeneratePQKeyAtIndex(uint32_t index, uint8_t purpose)
     if (purpose > 1) return false;
     if (index != 0 && ((purpose == 0 && index >= 1000) || (purpose == 1 && (index < 1000 || index >= 2000)))) return false;
     if (IsCrypted() && IsLocked()) return false;
+    if (!m_pq_seed_record || m_pq_seed.size() != 32) {
+        if (!EnsurePQSeed()) return false;
+    }
 
+    const auto material = DerivePQKeyMaterial(m_pq_seed, index, purpose);
     PQKeyRecord record;
     record.version = PQKeyRecord::CURRENT_VERSION;
-    record.pubkey.resize(PQCLEAN_MLDSA65_CLEAN_CRYPTO_PUBLICKEYBYTES);
-    record.seckey.resize(PQCLEAN_MLDSA65_CLEAN_CRYPTO_SECRETKEYBYTES);
-    if (PQCLEAN_MLDSA65_CLEAN_crypto_sign_keypair(record.pubkey.data(), record.seckey.data()) != 0) return false;
+    std::vector<unsigned char> public_key;
+    std::vector<unsigned char> secret_key;
+    if (!pq::MLDSA65KeyPairFromSeed(public_key, secret_key,
+            Span<const unsigned char>{material.data(), pq::MLDSA65_SEED_SIZE})) return false;
+    record.pubkey = std::move(public_key);
+    record.seckey.assign(secret_key.begin(), secret_key.end());
 
     pqct::PqctNoteKey note_key;
-    if (!pqct::GeneratePqctNoteKey(note_key)) return false;
+    if (!pqct::GeneratePqctNoteKeyFromSeed(note_key,
+            Span<const unsigned char>{material.data() + pq::MLDSA65_SEED_SIZE, pq::MLKEM768_SEED_SIZE})) return false;
     record.note_pubkey = note_key.public_key;
     record.note_seckey.assign(note_key.secret_key.begin(), note_key.secret_key.end());
 
@@ -1334,7 +1516,7 @@ bool CWallet::GeneratePQKeyAtIndex(uint32_t index, uint8_t purpose)
         } else {
             m_pq_next_internal = std::max(m_pq_next_internal, index + 1);
         }
-        if (!SavePQExtraSet(batch)) {
+        if (!batch_mode && !SavePQExtraSet(batch)) {
             m_pq_extra_records.erase(index);
             if (purpose == 0) m_pq_next_external = old_next; else m_pq_next_internal = old_next;
             return false;
@@ -1342,7 +1524,7 @@ bool CWallet::GeneratePQKeyAtIndex(uint32_t index, uint8_t purpose)
         m_pq_extra_seckeys[index].assign(plain_secret.begin(), plain_secret.end());
         m_pq_extra_note_seckeys[index].assign(plain_note_secret.begin(), plain_note_secret.end());
     }
-    RebuildPQIndexes();
+    if (!batch_mode) RebuildPQIndexes();
     return true;
 }
 
@@ -1457,6 +1639,21 @@ bool CWallet::EncryptPQKey(const CKeyingMaterial& master_key, WalletBatch& batch
         m_pq_key_record = record;
     }
 
+    if (m_pq_seed_record && !m_pq_seed_record->encrypted) {
+        if (m_pq_seed.size() != 32) return false;
+        PQSeedRecord record = *m_pq_seed_record;
+        CKeyingMaterial plain(m_pq_seed.begin(), m_pq_seed.end());
+        uint256 iv;
+        GetStrongRandBytes(iv);
+        std::vector<unsigned char> ciphertext;
+        if (!EncryptSecret(master_key, plain, iv, ciphertext)) return false;
+        record.seed.assign(ciphertext.begin(), ciphertext.end());
+        record.iv.assign(iv.begin(), iv.end());
+        record.encrypted = true;
+        if (!batch.WritePQSeed(record)) return false;
+        m_pq_seed_record = record;
+    }
+
     bool extras_changed = false;
     for (auto& [index, record] : m_pq_extra_records) {
         if (record.encrypted) continue;
@@ -1529,6 +1726,17 @@ bool CWallet::DecryptPQKey(const CKeyingMaterial& master_key)
         }
         m_pq_extra_seckeys[index].assign(plain.begin(), plain.end());
         m_pq_extra_note_seckeys[index].assign(note_plain.begin(), note_plain.end());
+    }
+
+    if (m_pq_seed_record && m_pq_seed_record->encrypted) {
+        if (m_pq_seed_record->iv.size() != 32 || m_pq_seed_record->seed.empty()) return false;
+        uint256 iv;
+        std::copy(m_pq_seed_record->iv.begin(), m_pq_seed_record->iv.end(), iv.begin());
+        CKeyingMaterial plain;
+        const std::vector<unsigned char> ciphertext(m_pq_seed_record->seed.begin(), m_pq_seed_record->seed.end());
+        if (!DecryptSecret(master_key, ciphertext, iv, plain)) return false;
+        if (plain.size() != 32) return false;
+        m_pq_seed.assign(plain.begin(), plain.end());
     }
     return true;
 }
@@ -4935,6 +5143,10 @@ bool CWallet::Lock()
             if (!m_pqct_note_seckey.empty()) {
                 memory_cleanse(m_pqct_note_seckey.data(), m_pqct_note_seckey.size());
                 m_pqct_note_seckey.clear();
+            }
+            if (!m_pq_seed.empty()) {
+                memory_cleanse(m_pq_seed.data(), m_pq_seed.size());
+                m_pq_seed.clear();
             }
             for (auto& entry : m_pq_extra_seckeys) {
                 auto& secret = entry.second;

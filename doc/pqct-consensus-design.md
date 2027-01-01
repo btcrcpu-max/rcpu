@@ -26,8 +26,10 @@ upgrade, not a production privacy claim.
 - The transparent wallet has a legacy index-0 PQ spend key and, since v2.3.0,
   additional on-demand external PQ receive keys. Since v2.4.0 automatic
   transparent and PQCT change allocate a fresh internal index (falling back to
-  index 0 while the wallet is locked); there is still no BIP32-style derivation,
-  watch-only import or pre-generated keypool.
+  index 0 while the wallet is locked). New PQ keys are deterministically derived
+  from a wallet recovery seed; there is still no standard BIP32 chain derivation,
+  mnemonic phrase, watch-only import or pre-generated keypool. See
+  `doc/pq-deterministic-key-derivation.md`.
 
 ## 2. Version-4 wire format
 

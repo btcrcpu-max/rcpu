@@ -4,6 +4,8 @@
 #ifndef RCPU_PQCT_NOTE_KEY_H
 #define RCPU_PQCT_NOTE_KEY_H
 
+#include <span.h>
+
 #include <cstddef>
 #include <vector>
 
@@ -17,6 +19,9 @@ struct PqctNoteKey {
 
 /** Generate a fresh ML-KEM-768 note key pair. */
 bool GeneratePqctNoteKey(PqctNoteKey& key);
+
+/** Generate a deterministic ML-KEM-768 note key pair from a 32-byte seed. */
+bool GeneratePqctNoteKeyFromSeed(PqctNoteKey& key, Span<const unsigned char> seed);
 
 /** Check the expected ML-KEM-768 key sizes. */
 bool IsValidPqctNoteKey(const PqctNoteKey& key);

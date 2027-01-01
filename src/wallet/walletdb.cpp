@@ -55,6 +55,7 @@ const std::string OLD_KEY{"wkey"};
 const std::string ORDERPOSNEXT{"orderposnext"};
 const std::string POOL{"pool"};
 const std::string PQKEY{"walletpqkey"};
+const std::string PQSEED{"walletpqseed"};
 const std::string PQEXTRA{"walletpqextra"};
 const std::string PQMULTISIG{"walletpqmultisig"};
 const std::string PURPOSE{"purpose"};
@@ -115,6 +116,11 @@ bool WalletBatch::WriteKeyMetadata(const CKeyMetadata& meta, const CPubKey& pubk
 bool WalletBatch::WritePQKey(const PQKeyRecord& record)
 {
     return WriteIC(DBKeys::PQKEY, record);
+}
+
+bool WalletBatch::WritePQSeed(const PQSeedRecord& record)
+{
+    return WriteIC(DBKeys::PQSEED, record);
 }
 
 bool WalletBatch::WritePQExtraSet(const PQKeyExtraSet& extra)
@@ -464,6 +470,22 @@ bool LoadPQKey(CWallet* pwallet, DataStream& ssKey, DataStream& ssValue, std::st
     }
     if (!pwallet->LoadPQKeyRecord(record)) {
         strErr = "Error reading wallet database: PQ key validation failed";
+        return false;
+    }
+    return true;
+}
+
+bool LoadPQSeed(CWallet* pwallet, DataStream& ssKey, DataStream& ssValue, std::string& strErr)
+{
+    PQSeedRecord record;
+    try {
+        ssValue >> record;
+    } catch (const std::exception& e) {
+        strErr = strprintf("Error reading wallet database: PQ seed record corrupt: %s", e.what());
+        return false;
+    }
+    if (!pwallet->LoadPQSeed(record)) {
+        strErr = "Error reading wallet database: PQ seed validation failed";
         return false;
     }
     return true;
@@ -1248,6 +1270,11 @@ DBErrors WalletBatch::LoadWallet(CWallet* pwallet)
             return LoadPQKey(pwallet, key, value, err) ? DBErrors::LOAD_OK : DBErrors::CORRUPT;
         });
         result = std::max(result, pq_res.m_result);
+        LoadResult pq_seed_res = LoadRecords(pwallet, *m_batch, DBKeys::PQSEED,
+            [] (CWallet* pwallet, DataStream& key, DataStream& value, std::string& err) {
+            return LoadPQSeed(pwallet, key, value, err) ? DBErrors::LOAD_OK : DBErrors::CORRUPT;
+        });
+        result = std::max(result, pq_seed_res.m_result);
         LoadResult pq_extra_res = LoadRecords(pwallet, *m_batch, DBKeys::PQEXTRA,
             [] (CWallet* pwallet, DataStream& key, DataStream& value, std::string& err) {
             return LoadPQExtraSet(pwallet, key, value, err) ? DBErrors::LOAD_OK : DBErrors::CORRUPT;

@@ -375,6 +375,36 @@ struct PQKeyRecord
     }
 };
 
+/**
+ * Wallet-level PQ deterministic-derivation seed. The seed is stored separately
+ * from PQ key records so older binaries that predate deterministic PQ keys can
+ * still read the wallet's existing keys. Future PQ keys are derived from this
+ * seed; keys created before the seed was established remain plain wallet keys.
+ */
+struct PQSeedRecord
+{
+    static constexpr int CURRENT_VERSION{2};
+    int version{CURRENT_VERSION};
+    bool encrypted{false};
+    std::vector<unsigned char> seed; // 32-byte plaintext or AES ciphertext
+    std::vector<unsigned char> iv;   // present when encrypted
+    bool legacy_keys{false};         // keys existed before this seed was established
+
+    template <typename Stream>
+    void Serialize(Stream& s) const
+    {
+        s << version << encrypted << seed << iv;
+        if (version >= 2) s << legacy_keys;
+    }
+
+    template <typename Stream>
+    void Unserialize(Stream& s)
+    {
+        s >> version >> encrypted >> seed >> iv;
+        if (version >= 2) s >> legacy_keys;
+    }
+};
+
 /** Extra PQ keys beyond the legacy index-0 walletpqkey record. */
 struct PQKeyExtraSet
 {
@@ -425,6 +455,8 @@ private:
     std::optional<PQKeyRecord> m_pq_key_record GUARDED_BY(cs_wallet);
     std::vector<unsigned char, secure_allocator<unsigned char>> m_pq_seckey GUARDED_BY(cs_wallet);
     std::vector<unsigned char, secure_allocator<unsigned char>> m_pqct_note_seckey GUARDED_BY(cs_wallet);
+    std::optional<PQSeedRecord> m_pq_seed_record GUARDED_BY(cs_wallet);
+    std::vector<unsigned char, secure_allocator<unsigned char>> m_pq_seed GUARDED_BY(cs_wallet);
 
     // Multi-address PQ state. Index 0 remains the legacy m_pq_key_record; all
     // additional external/change records live in this extra set.
@@ -614,6 +646,14 @@ public:
     //! RCPU PQ wallet custody (Phase 1: key generation/storage/backup).
     bool HasPQKey() const;
     bool HasPQKey(uint32_t index) const;
+    bool HasPQSeed() const;
+    bool HasPQSeedLegacyKeys() const;
+    bool EnsurePQSeed();
+    bool GetPQSeed(std::vector<unsigned char>& seed) const;
+    bool ImportPQSeed(const std::vector<unsigned char>& seed, std::string& error);
+    bool GenerateAllPQKeysFromSeed(std::string& error);
+    bool LoadPQSeed(const PQSeedRecord& record) EXCLUSIVE_LOCKS_REQUIRED(cs_wallet);
+    bool SavePQSeed(WalletBatch& batch);
     bool HasPQCTKey() const;
     bool HasPQCTKey(uint32_t index) const;
     std::string GetPQAddress() const;
@@ -630,7 +670,7 @@ public:
     bool IsPQCTScript(const CScript& script) const;
     bool HasPQInput(const CMutableTransaction& tx) const;
     bool GeneratePQKey();
-    bool GeneratePQKeyAtIndex(uint32_t index, uint8_t purpose);
+    bool GeneratePQKeyAtIndex(uint32_t index, uint8_t purpose, bool batch_mode = false);
     bool GenerateNextPQKey(uint8_t purpose, std::string& address, uint32_t* out_index = nullptr);
     bool GetOrCreatePQChangeAddress(std::string& address, uint32_t* out_index = nullptr);
     bool GeneratePQCTNoteKey();

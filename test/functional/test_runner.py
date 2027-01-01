@@ -121,6 +121,7 @@ BASE_SCRIPTS = [
     'wallet_backup.py --legacy-wallet',
     'wallet_backup.py --descriptors',
     'wallet_pq_multi_address.py',
+    'wallet_pq_seed.py',
     'wallet_pqct_spend.py --descriptors',
     'wallet_pqct_v5.py --descriptors',
     'wallet_pqct_v5_migration.py --descriptors',

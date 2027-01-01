@@ -18,6 +18,17 @@ bool MLKEM768KeyPair(std::vector<unsigned char>& public_key,
                public_key.data(), secret_key.data()) == 0;
 }
 
+bool MLKEM768KeyPairFromSeed(std::vector<unsigned char>& public_key,
+                             std::vector<unsigned char>& secret_key,
+                             Span<const unsigned char> seed)
+{
+    if (seed.size() != MLKEM768_SEED_SIZE) return false;
+    public_key.assign(MLKEM768_PUBKEY_SIZE, 0);
+    secret_key.assign(MLKEM768_SECRETKEY_SIZE, 0);
+    return PQCLEAN_MLKEM768_CLEAN_crypto_kem_keypair_derand(
+               public_key.data(), secret_key.data(), seed.data()) == 0;
+}
+
 bool MLKEM768Encapsulate(Span<const unsigned char> public_key,
                          std::vector<unsigned char>& ciphertext,
                          std::vector<unsigned char>& shared_secret)

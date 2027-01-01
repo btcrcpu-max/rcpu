@@ -1053,15 +1053,22 @@ BOOST_AUTO_TEST_CASE(pqct_wallet_key_generation_and_encryption)
     BOOST_CHECK_EQUAL(note_secret.size(), pq::MLKEM768_SECRETKEY_SIZE);
     BOOST_CHECK_EQUAL(note_pubkey.size(), pq::MLKEM768_PUBKEY_SIZE);
 
+    std::vector<unsigned char> seed_before;
+    BOOST_REQUIRE(m_wallet.GetPQSeed(seed_before));
     BOOST_REQUIRE(m_wallet.EncryptWallet("passphrase"));
     BOOST_CHECK(m_wallet.IsCrypted());
     BOOST_CHECK(m_wallet.IsLocked());
     BOOST_CHECK(!m_wallet.GetPQSecret(spend_secret));
     BOOST_CHECK(!m_wallet.GetPQCTNoteSecret(note_secret));
+    std::vector<unsigned char> seed_locked;
+    BOOST_CHECK(!m_wallet.GetPQSeed(seed_locked));
     BOOST_REQUIRE(m_wallet.Unlock("passphrase"));
     BOOST_CHECK(m_wallet.GetPQSecret(spend_secret));
     BOOST_CHECK(m_wallet.GetPQCTNoteSecret(note_secret));
     BOOST_CHECK_EQUAL(m_wallet.GetPQCTAddress(), pqct_text);
+    std::vector<unsigned char> seed_after;
+    BOOST_REQUIRE(m_wallet.GetPQSeed(seed_after));
+    BOOST_CHECK(seed_before == seed_after);
 
     // The index-0 vectors above are not the only PQ secrets. Generate the
     // first extra external key and verify Lock() clears its spend/note keys.
@@ -1083,6 +1090,81 @@ BOOST_AUTO_TEST_CASE(pqct_wallet_key_generation_and_encryption)
     BOOST_CHECK(m_wallet.GetPQSecret(1, extra_secret));
     BOOST_CHECK(m_wallet.GetPQCTNoteSecret(1, extra_note_secret));
     BOOST_CHECK(m_wallet.Lock());
+}
+
+BOOST_AUTO_TEST_CASE(pq_legacy_key_survives_seed_creation)
+{
+    std::vector<unsigned char> pubkey(PQCLEAN_MLDSA65_CLEAN_CRYPTO_PUBLICKEYBYTES, 0);
+    std::vector<unsigned char> seckey(PQCLEAN_MLDSA65_CLEAN_CRYPTO_SECRETKEYBYTES, 0);
+    BOOST_REQUIRE(PQCLEAN_MLDSA65_CLEAN_crypto_sign_keypair(pubkey.data(), seckey.data()) == 0);
+    pqct::PqctNoteKey note_key;
+    BOOST_REQUIRE(pqct::GeneratePqctNoteKey(note_key));
+    std::string error;
+    std::string address;
+    BOOST_REQUIRE(pq::PQAddressForKey(pubkey, address, error));
+    pqct::PqctAddress pqct_address;
+    BOOST_REQUIRE(pqct::MakePqctAddress(
+        Span<const unsigned char>{pubkey.data(), pubkey.size()},
+        Span<const unsigned char>{note_key.public_key.data(), note_key.public_key.size()},
+        pqct_address));
+
+    PQKeyRecord legacy;
+    legacy.version = PQKeyRecord::CURRENT_VERSION;
+    legacy.pubkey = pubkey;
+    legacy.seckey.assign(seckey.begin(), seckey.end());
+    legacy.address = address;
+    legacy.note_pubkey = note_key.public_key;
+    legacy.note_seckey.assign(note_key.secret_key.begin(), note_key.secret_key.end());
+    legacy.pqct_address = pqct::EncodePqctAddressString(pqct_address);
+    legacy.index = 0;
+    legacy.purpose = 0;
+    legacy.used = true;
+    {
+        LOCK(m_wallet.cs_wallet);
+        BOOST_REQUIRE(m_wallet.LoadPQKeyRecord(legacy));
+    }
+    BOOST_CHECK(!m_wallet.HasPQSeed());
+    BOOST_CHECK_EQUAL(m_wallet.GetPQAddress(), address);
+
+    std::string extra_address;
+    BOOST_REQUIRE(m_wallet.GenerateNextPQKey(0, extra_address));
+    BOOST_CHECK(m_wallet.HasPQSeed());
+    BOOST_CHECK(m_wallet.HasPQSeedLegacyKeys());
+    BOOST_CHECK_EQUAL(m_wallet.GetPQAddress(), address);
+    BOOST_CHECK(!extra_address.empty());
+    BOOST_CHECK(extra_address != address);
+}
+
+BOOST_AUTO_TEST_CASE(pq_seed_deterministic_restore)
+{
+    BOOST_REQUIRE(m_wallet.GeneratePQKey());
+    std::string extra_address;
+    BOOST_REQUIRE(m_wallet.GenerateNextPQKey(0, extra_address));
+    const std::string index0 = m_wallet.GetPQAddress(0);
+    const std::string index1 = m_wallet.GetPQAddress(1);
+    BOOST_REQUIRE(!index0.empty());
+    BOOST_REQUIRE(!index1.empty());
+    std::string change_address;
+    BOOST_REQUIRE(m_wallet.GetOrCreatePQChangeAddress(change_address));
+    BOOST_REQUIRE(!change_address.empty());
+
+    std::vector<unsigned char> seed;
+    BOOST_REQUIRE(m_wallet.GetPQSeed(seed));
+    BOOST_CHECK_EQUAL(seed.size(), 32U);
+    BOOST_CHECK(!m_wallet.HasPQSeedLegacyKeys());
+
+    WalletContext context;
+    context.args = &m_args;
+    context.chain = m_node.chain.get();
+    auto database = CreateMockableWalletDatabase();
+    auto wallet = TestLoadWallet(std::move(database), context, WALLET_FLAG_DESCRIPTORS);
+    std::string error;
+    BOOST_REQUIRE(wallet->ImportPQSeed(seed, error));
+    BOOST_CHECK_EQUAL(wallet->GetPQAddress(0), index0);
+    BOOST_CHECK_EQUAL(wallet->GetPQAddress(1), index1);
+    BOOST_CHECK_EQUAL(wallet->GetPQAddress(1000), change_address);
+    BOOST_CHECK(wallet->HasPQKey(1999));
+    TestUnloadWallet(std::move(wallet));
 }
 
 BOOST_AUTO_TEST_CASE(pqct_wallet_v1_record_upgrade)
@@ -1329,6 +1411,8 @@ BOOST_AUTO_TEST_CASE(pqct_wallet_v2_record_db_reload)
     BOOST_REQUIRE(m_wallet.GeneratePQKey());
     const std::string address = m_wallet.GetPQCTAddress();
     BOOST_REQUIRE(!address.empty());
+    std::vector<unsigned char> seed_before;
+    BOOST_REQUIRE(m_wallet.GetPQSeed(seed_before));
     BOOST_REQUIRE(m_wallet.EncryptWallet("passphrase"));
 
     std::unique_ptr<WalletDatabase> database = DuplicateMockDatabase(m_wallet.GetDatabase());
@@ -1343,6 +1427,9 @@ BOOST_AUTO_TEST_CASE(pqct_wallet_v2_record_db_reload)
     CKeyingMaterial note_secret;
     BOOST_REQUIRE(reloaded->GetPQCTNoteSecret(note_secret));
     BOOST_CHECK_EQUAL(note_secret.size(), pq::MLKEM768_SECRETKEY_SIZE);
+    std::vector<unsigned char> seed_after;
+    BOOST_REQUIRE(reloaded->GetPQSeed(seed_after));
+    BOOST_CHECK(seed_before == seed_after);
 }
 
 BOOST_FIXTURE_TEST_CASE(pqct_wallet_send_broadcasts_to_mempool, TestChain100Setup)

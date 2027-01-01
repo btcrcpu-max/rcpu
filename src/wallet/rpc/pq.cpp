@@ -406,6 +406,8 @@ RPCHelpMan getpqinfo()
                 {RPCResult::Type::BOOL, "activated", "whether PQ is active for this chain at the current height"},
                 {RPCResult::Type::NUM, "created_height", /*optional=*/true, "height at which the key was created"},
                 {RPCResult::Type::BOOL, "encrypted", "whether the stored secret is encrypted"},
+                {RPCResult::Type::BOOL, "has_seed", "whether a deterministic PQ recovery seed is stored"},
+                {RPCResult::Type::BOOL, "seed_legacy_keys", "whether legacy PQ keys existed before the seed was established"},
                 {RPCResult::Type::BOOL, "has_pqct_key", "whether an ML-KEM note key is stored"},
                 {RPCResult::Type::STR, "pqct_address", /*optional=*/true, "PQ CT v2 receive address, if a note key exists"},
                 {RPCResult::Type::NUM, "pqct_activation_height", "Effective PQCT activation height, the earlier of v4 and v5 (INT_MAX means not scheduled)"},
@@ -448,6 +450,8 @@ RPCHelpMan getpqinfo()
             result.pushKV("height", height);
             result.pushKV("activated", active);
             result.pushKV("encrypted", wallet->IsCrypted());
+            result.pushKV("has_seed", wallet->HasPQSeed());
+            result.pushKV("seed_legacy_keys", wallet->HasPQSeedLegacyKeys());
             result.pushKV("has_pqct_key", wallet->HasPQCTKey());
             result.pushKV("pqct_activation_height", pqct_activation);
             result.pushKV("pqct_activated", pqct_active);
@@ -562,6 +566,62 @@ RPCHelpMan getpqpubkey()
                 throw JSONRPCError(RPC_WALLET_ERROR, "PQ public key not found");
             }
             return HexStr(pubkey);
+        },
+    };
+}
+
+RPCHelpMan dumppqseed()
+{
+    return RPCHelpMan{
+        "dumppqseed",
+        "Returns the wallet's 32-byte deterministic PQ recovery seed as 64 hex characters.\n"
+        "The seed regenerates PQ keys created after the seed was established. Keep it offline; anyone with it can spend those PQ funds.\n",
+        {},
+        RPCResult{RPCResult::Type::STR_HEX, "seed", "32-byte PQ recovery seed, 64 hex characters"},
+        RPCExamples{HelpExampleCli("dumppqseed", "")},
+        [&](const RPCHelpMan& self, const JSONRPCRequest& request) -> UniValue {
+            const std::shared_ptr<CWallet> wallet = GetWalletForJSONRPCRequest(request);
+            if (!wallet) return UniValue::VNULL;
+            LOCK(wallet->cs_wallet);
+            if (wallet->IsCrypted() && wallet->IsLocked()) {
+                throw JSONRPCError(RPC_WALLET_UNLOCK_NEEDED, "Error: Please enter the wallet passphrase with walletpassphrase first.");
+            }
+            if (!wallet->EnsurePQSeed()) {
+                throw JSONRPCError(RPC_WALLET_ERROR, "Unable to create or read the PQ recovery seed");
+            }
+            std::vector<unsigned char> seed;
+            if (!wallet->GetPQSeed(seed)) {
+                throw JSONRPCError(RPC_WALLET_ERROR, "PQ recovery seed is not available");
+            }
+            return HexStr(seed);
+        },
+    };
+}
+
+RPCHelpMan importpqseed()
+{
+    return RPCHelpMan{
+        "importpqseed",
+        "Imports a 32-byte deterministic PQ recovery seed and derives all missing PQ keys.\n"
+        "This is intended for recovering a seed-based wallet. Run rescanblockchain afterward to find historic outputs. Existing keys created before the seed are not derivable from the seed and still require a wallet backup.\n",
+        {
+            {"seed", RPCArg::Type::STR_HEX, RPCArg::Optional::NO, "32-byte PQ recovery seed, 64 hex characters"},
+        },
+        RPCResult{RPCResult::Type::BOOL, "", "true when the seed was imported and missing PQ keys were derived"},
+        RPCExamples{HelpExampleCli("importpqseed", "\"<64-hex-seed>\"")},
+        [&](const RPCHelpMan& self, const JSONRPCRequest& request) -> UniValue {
+            const std::shared_ptr<CWallet> wallet = GetWalletForJSONRPCRequest(request);
+            if (!wallet) return UniValue::VNULL;
+            const std::string seed_hex = self.Arg<std::string>(0);
+            if (seed_hex.size() != 64 || !IsHex(seed_hex)) {
+                throw JSONRPCError(RPC_INVALID_PARAMETER, "seed must be exactly 64 hex characters");
+            }
+            const std::vector<unsigned char> seed = ParseHex(seed_hex);
+            std::string error;
+            if (!wallet->ImportPQSeed(seed, error)) {
+                throw JSONRPCError(RPC_WALLET_ERROR, error);
+            }
+            return true;
         },
     };
 }

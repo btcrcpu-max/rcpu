@@ -29,7 +29,9 @@ enum WalletFeature
 
     FEATURE_PQ_MULTI = 169901, // Wallet contains the multi-address PQ extra key set
 
-    FEATURE_LATEST = FEATURE_PQ_MULTI
+    FEATURE_PQ_SEED = 169902, // Wallet contains the deterministic PQ recovery seed
+
+    FEATURE_LATEST = FEATURE_PQ_SEED
 };
 
 bool IsFeatureSupported(int wallet_version, int feature_version);
