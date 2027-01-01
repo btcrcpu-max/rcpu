@@ -1,5 +1,8 @@
 # PQ CT v5 Scheme A implementation review
 
+> Superseded: mainnet v5 activation height is 100000. Testnet 40000 / regtest 600 unchanged.
+> See doc/pqct-v5-risk-acceptance-2027-01-01.md.
+
 Status: **AI-assisted internal audit completed, 2026-12-19**. This is not an
 independent audit or a human cryptography review. Testnet is scheduled at
 40000; mainnet v5 is scheduled at 60000. The testnet rehearsal does not satisfy

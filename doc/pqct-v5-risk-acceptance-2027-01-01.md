@@ -67,6 +67,41 @@ FRI and full STARK verifiers, deterministic fixtures, and the accepted Route A
 argument. This is the internal evidence package. It must not be described as an
 external audit or a formal cryptographic proof.
 
+## Review trigger
+
+Height **90000-2016 (87984)** or **2027-06-30**, whichever is earlier.
+
+Scope: M-2/M-3 status, 128-bit field feasibility, and whether the 100000
+acceptance still holds. The review records a decision only; it does not change
+the activation height.
+
+## Sign-off
+
+- Accepted by: project owner
+- Date: 2027-01-01
+- Internal review method: internal review + AI-assisted evidence +
+  independent Python differential verifiers. No external audit and no human
+  cryptography review.
+
+## Known historical documents still describing 60000
+
+Annotated with a superseded banner (metadata only; no height changes):
+
+- `doc/pqct-v5-scheme-a-design.md`
+- `doc/pqct-v5-roadmap.md`
+- `doc/pqct-v5-scheme-a-review.md`
+- `doc/pqct-build-verification.md`
+
+Intentionally preserved as dated history (not rewritten):
+
+- `doc/pqct-v5-design.md`
+- `doc/pqct-v5-internal-review.md`
+- `doc/pqct-v5-soundness-analysis.md`
+- `doc/pqct-v5-internal-redteam-ai.md`
+- `doc/announcement-*.md`
+- `doc/release-notes-*.md`
+- `doc/audit-*.md`
+
 ## Operator note
 
 - v2.5.1 and earlier: v5 at 60000.

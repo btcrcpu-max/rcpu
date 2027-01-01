@@ -114,7 +114,8 @@ not the theorem.
   combinations, FRI and statement/context binding. It accepts the C++-generated
   v5 fixture and rejects context and fee mutations.
 - No proof-size or verification-cost regression is introduced by this dossier;
-  v5 remains disabled on mainnet.
+  mainnet v5 activation is scheduled at 100000 (conditional internal risk
+  acceptance, v2.5.3).
 
 ## 5. Gate decision
 
