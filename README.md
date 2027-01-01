@@ -45,6 +45,8 @@ notes and the public release key.
 | Height | Event |
 |---:|---|
 | **40000** | ML-DSA-65 PQ wallet addresses become available on mainnet |
+| **90000** | Transparent PQ M-of-N script activation |
+| **100000** | PQ CT v5 activation (Route A conditional internal GO) |
 | **145120** | ECDSA spend path retires; non-PQ spends are rejected |
 
 The node wallet can generate, store, back up, restore and spend
@@ -89,8 +91,9 @@ history.
 - **Etchash dual-algorithm** (height ≥ 21,000): ECIP-1099-style light
   verification on version-bit-30 blocks, competing freely with RandomX.
 - **Post-quantum ownership**: ML-DSA-65 signatures activate at block 40,000.
-- **PQ CT v5**: testnet rehearsal at block 40,000; mainnet no earlier than
-  60,000, with a go/no-go review at 60,000 - 2016.
+- **PQ CT v5**: mainnet activation is scheduled at block 100,000 under the
+  Route A conditional internal GO; testnet rehearsal is at block 40,000.
+  This is internal risk acceptance, not a formal proof or external audit.
 - **ASERT difficulty adjustment**: 2-day half-life, adjusted every block.
 - **5-minute block time**: 288 blocks per day.
 - **No pre-mine, no ICO.**
@@ -104,6 +107,7 @@ history.
 | P2P Port | **7227** |
 | RPC Port | **7337** |
 | PQ Activation | Block **40000** (mainnet), **35000** (testnet) |
+| PQ CT v5 Activation | Block **100000** (mainnet), **40000** (testnet), **600** (regtest) |
 | ECDSA Sunset | Block **145120** |
 | ASERT Activation | Block **0** (genesis) |
 | Dual-Algo Activation | Block **21,000** (activated 2026-11-02) |
