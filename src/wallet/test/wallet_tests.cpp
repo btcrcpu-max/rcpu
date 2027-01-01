@@ -1101,6 +1101,9 @@ BOOST_AUTO_TEST_CASE(pq_seed_deterministic_restore)
     const std::string index1 = m_wallet.GetPQAddress(1);
     BOOST_REQUIRE(!index0.empty());
     BOOST_REQUIRE(!index1.empty());
+    std::string change_address;
+    BOOST_REQUIRE(m_wallet.GetOrCreatePQChangeAddress(change_address));
+    BOOST_REQUIRE(!change_address.empty());
 
     std::vector<unsigned char> seed;
     BOOST_REQUIRE(m_wallet.GetPQSeed(seed));
@@ -1115,6 +1118,7 @@ BOOST_AUTO_TEST_CASE(pq_seed_deterministic_restore)
     BOOST_REQUIRE(wallet->ImportPQSeed(seed, error));
     BOOST_CHECK_EQUAL(wallet->GetPQAddress(0), index0);
     BOOST_CHECK_EQUAL(wallet->GetPQAddress(1), index1);
+    BOOST_CHECK_EQUAL(wallet->GetPQAddress(1000), change_address);
     BOOST_CHECK(wallet->HasPQKey(1999));
     TestUnloadWallet(std::move(wallet));
 }
