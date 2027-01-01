@@ -7,7 +7,7 @@
 from decimal import Decimal
 
 from test_framework.test_framework import BitcoinTestFramework
-from test_framework.util import assert_equal
+from test_framework.util import assert_equal, assert_raises_rpc_error
 
 
 class WalletPqctV5Test(BitcoinTestFramework):
@@ -28,6 +28,7 @@ class WalletPqctV5Test(BitcoinTestFramework):
         node.createwallet(wallet_name="pqct", descriptors=True)
         wallet = node.get_wallet_rpc("pqct")
         mine = wallet.getnewaddress("", "bech32")
+        assert_equal(node.getblockchaininfo()["pqct_proof_format"], "none")
 
         # v4 activates at 500; v5 proof format is the regtest rehearsal at 600.
         while node.getblockcount() < 500:
@@ -38,6 +39,14 @@ class WalletPqctV5Test(BitcoinTestFramework):
         self.generatetoaddress(node, 1, mine)
         assert_equal(wallet.getpqctbalance(), Decimal("1.0"))
         assert_equal(node.getblockchaininfo()["pqct_proof_format"], "PQCTSTK4")
+
+        while node.getblockcount() < 599:
+            self.generatetoaddress(node, min(50, 599 - node.getblockcount()), mine)
+        info = wallet.getpqinfo()
+        assert_equal(info["pqct_v5_activation_height"], 600)
+        assert_equal(info["pqct_v5_scheduled"], True)
+        assert_equal(info["pqct_v5_activated"], True)
+        assert_equal(node.getblockchaininfo()["pqct_proof_format"], "PQCTSTK5")
 
         while node.getblockcount() < 600:
             self.generatetoaddress(node, min(50, 600 - node.getblockcount()), mine)
@@ -69,8 +78,11 @@ class WalletPqctV5Test(BitcoinTestFramework):
         assert_equal(recv_unspent[0]["txid"], send_txid)
 
         # v5 exit: a transparent output is public and the remaining value stays
-        # as a PQCT change note.
-        withdraw_addr = wallet.getnewaddress()
+        # as a PQCT change note. After the ECDSA sunset the wallet rejects
+        # ECDSA-only destinations but accepts a transparent PQ P2WSH output.
+        assert_raises_rpc_error(-5, "ECDSA-only", wallet.withdrawpqct, mine,
+                                Decimal("0.1"), Decimal("0.01"))
+        withdraw_addr = wallet.getpqaddress()
         withdraw_txid = wallet.withdrawpqct(withdraw_addr, Decimal("0.5"), Decimal("0.01"))
         withdraw_entry = node.getmempoolentry(withdraw_txid)
         print("v5 withdraw mempool weight:", withdraw_entry["weight"],

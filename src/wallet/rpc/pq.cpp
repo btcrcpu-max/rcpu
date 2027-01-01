@@ -361,7 +361,14 @@ RPCHelpMan withdrawpqct()
 
             LOCK(wallet->cs_wallet);
             const int height = wallet->GetLastBlockHeight();
-            const int activation = Params().GetConsensus().nPQCTV5ActivationHeight;
+            const auto& consensus = Params().GetConsensus();
+            if (height + 1 >= consensus.nECDSASunsetHeight &&
+                (std::holds_alternative<PKHash>(dest) ||
+                 std::holds_alternative<WitnessV0KeyHash>(dest))) {
+                throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY,
+                    "Withdraw destination cannot be an ECDSA-only output after the ECDSA sunset height");
+            }
+            const int activation = consensus.nPQCTV5ActivationHeight;
             if (height + 1 < activation) {
                 throw JSONRPCError(RPC_WALLET_ERROR,
                     activation == std::numeric_limits<int>::max()
@@ -404,7 +411,8 @@ RPCHelpMan getpqinfo()
                 {RPCResult::Type::NUM, "pqct_activation_height", "Effective PQCT activation height, the earlier of v4 and v5 (INT_MAX means not scheduled)"},
                 {RPCResult::Type::BOOL, "pqct_activated", "whether PQ CT is active for this chain at the current height"},
                 {RPCResult::Type::NUM, "pqct_v5_activation_height", "PQ CT v5 transaction-format activation height (INT_MAX means not scheduled)"},
-                {RPCResult::Type::BOOL, "pqct_v5_activated", "whether the v5 transaction format is required at the current height"},
+                {RPCResult::Type::BOOL, "pqct_v5_scheduled", "whether the v5 transaction format has a scheduled activation height on this chain"},
+                {RPCResult::Type::BOOL, "pqct_v5_activated", "whether the v5 transaction format is required for the next block"},
                 {RPCResult::Type::NUM, "next_external", "next external PQ address index"},
                 {RPCResult::Type::NUM, "next_internal", "next internal PQ address index"},
                 {RPCResult::Type::ARR, "addresses", "all wallet PQ addresses",
@@ -432,7 +440,8 @@ RPCHelpMan getpqinfo()
             const bool active = PQActiveForWallet(*wallet, height, activation);
             const bool pqct_active = PQCTActiveForWallet(*wallet, pqct_height, pqct_activation);
             const int pqct_v5_activation = Params().GetConsensus().nPQCTV5ActivationHeight;
-            const bool pqct_v5_active = pqct_height >= pqct_v5_activation;
+            const bool pqct_v5_scheduled = pqct_v5_activation != std::numeric_limits<int>::max();
+            const bool pqct_v5_active = pqct_height + 1 >= pqct_v5_activation;
             UniValue result{UniValue::VOBJ};
             result.pushKV("has_key", wallet->HasPQKey());
             result.pushKV("activation_height", activation);
@@ -443,6 +452,7 @@ RPCHelpMan getpqinfo()
             result.pushKV("pqct_activation_height", pqct_activation);
             result.pushKV("pqct_activated", pqct_active);
             result.pushKV("pqct_v5_activation_height", pqct_v5_activation);
+            result.pushKV("pqct_v5_scheduled", pqct_v5_scheduled);
             result.pushKV("pqct_v5_activated", pqct_v5_active);
             result.pushKV("next_external", wallet->GetPQNextExternalIndex());
             result.pushKV("next_internal", wallet->GetPQNextInternalIndex());
