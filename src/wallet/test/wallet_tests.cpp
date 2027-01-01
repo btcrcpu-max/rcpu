@@ -1363,6 +1363,8 @@ BOOST_AUTO_TEST_CASE(pqct_wallet_v2_record_db_reload)
     BOOST_REQUIRE(m_wallet.GeneratePQKey());
     const std::string address = m_wallet.GetPQCTAddress();
     BOOST_REQUIRE(!address.empty());
+    std::vector<unsigned char> seed_before;
+    BOOST_REQUIRE(m_wallet.GetPQSeed(seed_before));
     BOOST_REQUIRE(m_wallet.EncryptWallet("passphrase"));
 
     std::unique_ptr<WalletDatabase> database = DuplicateMockDatabase(m_wallet.GetDatabase());
@@ -1377,6 +1379,9 @@ BOOST_AUTO_TEST_CASE(pqct_wallet_v2_record_db_reload)
     CKeyingMaterial note_secret;
     BOOST_REQUIRE(reloaded->GetPQCTNoteSecret(note_secret));
     BOOST_CHECK_EQUAL(note_secret.size(), pq::MLKEM768_SECRETKEY_SIZE);
+    std::vector<unsigned char> seed_after;
+    BOOST_REQUIRE(reloaded->GetPQSeed(seed_after));
+    BOOST_CHECK(seed_before == seed_after);
 }
 
 BOOST_FIXTURE_TEST_CASE(pqct_wallet_send_broadcasts_to_mempool, TestChain100Setup)
