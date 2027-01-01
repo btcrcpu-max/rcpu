@@ -1347,11 +1347,19 @@ bool CWallet::GenerateAllPQKeysFromSeed(std::string& error)
     for (uint32_t index = 0; index <= 1999; ++index) {
         if (HasPQKey(index)) continue;
         const uint8_t purpose = index < 1000 ? 0 : 1;
-        if (!GeneratePQKeyAtIndex(index, purpose)) {
+        if (!GeneratePQKeyAtIndex(index, purpose, /*batch_mode=*/true)) {
             error = strprintf("Unable to derive PQ key at index %u", index);
             return false;
         }
     }
+    if (!m_pq_extra_records.empty()) {
+        WalletBatch batch(GetDatabase());
+        if (!SavePQExtraSet(batch)) {
+            error = "Unable to save derived PQ keys";
+            return false;
+        }
+    }
+    RebuildPQIndexes();
     return true;
 }
 
@@ -1427,7 +1435,7 @@ static std::array<unsigned char, 64> DerivePQKeyMaterial(const std::vector<unsig
     return out;
 }
 
-bool CWallet::GeneratePQKeyAtIndex(uint32_t index, uint8_t purpose)
+bool CWallet::GeneratePQKeyAtIndex(uint32_t index, uint8_t purpose, bool batch_mode)
 {
     LOCK(cs_wallet);
     if (index == 0 && m_pq_key_record) return true;
@@ -1442,8 +1450,12 @@ bool CWallet::GeneratePQKeyAtIndex(uint32_t index, uint8_t purpose)
     const auto material = DerivePQKeyMaterial(m_pq_seed, index, purpose);
     PQKeyRecord record;
     record.version = PQKeyRecord::CURRENT_VERSION;
-    if (!pq::MLDSA65KeyPairFromSeed(record.pubkey, record.seckey,
+    std::vector<unsigned char> public_key;
+    std::vector<unsigned char> secret_key;
+    if (!pq::MLDSA65KeyPairFromSeed(public_key, secret_key,
             Span<const unsigned char>{material.data(), pq::MLDSA65_SEED_SIZE})) return false;
+    record.pubkey = std::move(public_key);
+    record.seckey.assign(secret_key.begin(), secret_key.end());
 
     pqct::PqctNoteKey note_key;
     if (!pqct::GeneratePqctNoteKeyFromSeed(note_key,
@@ -1494,7 +1506,7 @@ bool CWallet::GeneratePQKeyAtIndex(uint32_t index, uint8_t purpose)
         } else {
             m_pq_next_internal = std::max(m_pq_next_internal, index + 1);
         }
-        if (!SavePQExtraSet(batch)) {
+        if (!batch_mode && !SavePQExtraSet(batch)) {
             m_pq_extra_records.erase(index);
             if (purpose == 0) m_pq_next_external = old_next; else m_pq_next_internal = old_next;
             return false;
@@ -1502,7 +1514,7 @@ bool CWallet::GeneratePQKeyAtIndex(uint32_t index, uint8_t purpose)
         m_pq_extra_seckeys[index].assign(plain_secret.begin(), plain_secret.end());
         m_pq_extra_note_seckeys[index].assign(plain_note_secret.begin(), plain_note_secret.end());
     }
-    RebuildPQIndexes();
+    if (!batch_mode) RebuildPQIndexes();
     return true;
 }
 

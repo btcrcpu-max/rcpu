@@ -599,7 +599,7 @@ RPCHelpMan importpqseed()
     return RPCHelpMan{
         "importpqseed",
         "Imports a 32-byte deterministic PQ recovery seed and derives all missing PQ keys.\n"
-        "This is intended for recovering a seed-based wallet. Existing keys created before the seed are not derivable from the seed and still require a wallet backup.\n",
+        "This is intended for recovering a seed-based wallet. Run rescanblockchain afterward to find historic outputs. Existing keys created before the seed are not derivable from the seed and still require a wallet backup.\n",
         {
             {"seed", RPCArg::Type::STR_HEX, RPCArg::Optional::NO, "32-byte PQ recovery seed, 64 hex characters"},
         },

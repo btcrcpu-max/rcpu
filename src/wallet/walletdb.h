@@ -26,6 +26,7 @@ class CMasterKey;
 class CWallet;
 class CWalletTx;
 struct PQKeyRecord;
+struct PQSeedRecord;
 struct PQKeyExtraSet;
 struct PQMultisigSet;
 struct WalletContext;
