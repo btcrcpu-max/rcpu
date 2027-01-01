@@ -9,6 +9,10 @@ Activation height: **100000**, implemented in v2.5.3. Mainnet
 remains at 40000 for rehearsal. See
 `doc/pqct-v5-h2-conditional-go-2026-12-31.md`.
 
+The current authoritative record is
+`doc/pqct-v5-risk-acceptance-2027-01-01.md`. The sections below are retained as
+the historical decision context; they do not override that record.
+
 ## Evidence available
 
 - AIR constraint coverage table and mutation tests (`PqctAir::CheckTrace`,
@@ -22,7 +26,7 @@ remains at 40000 for rehearsal. See
   (`doc/pqct-v5-h2-fri-soundness-2026-12-31.md`) with a conditional 64-bit
   per-instance / 128-bit dual target.
 
-## Why NO-GO
+## Residual gaps accepted in the internal risk decision
 
 1. The FRI low-degree/Johnson soundness theorem for rate 1/32, 26 queries and
    the terminal constant-layer rule is not formally established.
@@ -34,20 +38,15 @@ remains at 40000 for rehearsal. See
    independent mathematical review.
 
 Route A proof draft: `doc/pqct-v5-route-a-proof-2026-12-31.md` records the
-intended AIR/dual-proof/FRI argument and its explicit assumptions. It is a
-draft for internal review; it does not change this NO-GO decision by itself.
+intended AIR/dual-proof/FRI argument and its explicit assumptions. It is part
+of the accepted internal evidence; the final decision is the risk-acceptance
+record above.
 
-## Re-evaluation conditions
+## Future changes
 
-A later release may set a new mainnet height only after:
-
-- the FRI soundness theorem and its exact parameters are written and reviewed;
-- the Fiat-Shamir and ZK assumptions are either proved or explicitly accepted
-  as a documented risk decision that is not described as a formal proof;
-- the AIR completeness proof is completed;
-- the independent verifier's test fixture is checked into a reproducible
-  differential test path;
-- the new consensus height is published in a release before it is reached.
+No further height change is made by this record. A later change requires a new,
+reproducible security finding or an explicit new consensus decision and a
+release that publishes the new height before it is reached.
 
 This is an internal decision; it is not an external audit and not a formal
 cryptographic proof.

@@ -69,5 +69,7 @@ Route A sign-off **conditional on**:
 - explicitly accepting the residual ZK gap or completing the simulator proof;
 - an internal cryptography reviewer or owner signature.
 
-Without those explicit decisions, H-2 remains NO-GO and no new mainnet height
-should be set.
+The project owner accepted those conditions in the internal risk-acceptance
+record `doc/pqct-v5-risk-acceptance-2027-01-01.md`. This is a conditional
+internal decision, not a formal proof or external audit; the accepted mainnet
+height is 100000.

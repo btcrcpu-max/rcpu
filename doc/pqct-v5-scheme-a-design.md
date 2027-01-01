@@ -1,5 +1,8 @@
 # PQ CT v5 Scheme A design
 
+> Superseded: mainnet v5 activation height is 100000. Testnet 40000 / regtest 600 unchanged.
+> See doc/pqct-v5-risk-acceptance-2027-01-01.md.
+
 Status: **implementation complete; testnet height 40000, mainnet height 60000;
 shipped in v2.1.0 and v2.2.0; red-team hardening in v2.2.1**. This design
 supersedes the earlier proof-format-only v5 candidate.

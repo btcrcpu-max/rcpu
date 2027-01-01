@@ -1,5 +1,8 @@
 # PQ CT full-build verification
 
+> Superseded: mainnet v5 activation height is 100000. Testnet 40000 / regtest 600 unchanged.
+> See doc/pqct-v5-risk-acceptance-2027-01-01.md.
+
 This note records the first full MSYS2/MinGW build and `make check` run of the
 `feature/pqct` branch (code at commit `0921b7a`, based on `origin/main`
 `85fd059`).

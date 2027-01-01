@@ -80,6 +80,9 @@ fixed by this arithmetic.
 ## 5. Gate result
 
 The candidate bound is consistent with a **64-bit per-instance / 128-bit dual**
-target only under the listed assumptions. Because the assumptions and the
-formal FRI/FS/ZK analysis are not closed, this dossier is **not** a successful
-H-2 closure. The documented go/no-go decision remains **NO-GO for mainnet v5**.
+target only under the listed assumptions. This dossier is not a formal proof
+or external audit. The assumptions and residual ZK risk are accepted in the
+internal risk-acceptance record
+`doc/pqct-v5-risk-acceptance-2027-01-01.md`, which is the current decision.
+H-2 is internally closed on that conditional basis; mainnet v5 remains at the
+recorded 100000 height.

@@ -152,19 +152,13 @@ complete ZK simulator proof. The current mask degree is 128 and the two
 instances have independent mask seeds; those implementation facts do not
 replace the simulator argument.
 
-## 6. Remaining closure requirements
+## 6. Closure conditions and final internal decision
 
-Route A can be closed internally only when:
-
-1. the FRI theorem above is instantiated for the exact implementation
-   parameters;
-2. the AIR completeness argument is accepted by an internal reviewer;
-3. the random-oracle assumption is explicitly accepted (or a standard-model
-   theorem is supplied);
-4. the ZK simulator or an explicit ZK risk acceptance is recorded;
-5. the independent AIR/FRI/STARK verifiers and fixture are accepted as
-   differential evidence;
-6. an internal sign-off records the residual risk and the later activation
-   height.
-
-Until then the H-2 decision remains **NO-GO** and mainnet v5 remains disabled.
+Route A closure requires the FRI theorem instance, the AIR completeness
+argument, an explicit Fiat-Shamir model choice, the ZK simulator or an explicit
+ZK risk acceptance, independent differential evidence, and an internal
+sign-off. The internal risk-acceptance record
+`doc/pqct-v5-risk-acceptance-2027-01-01.md` accepts these as the evidence basis
+and accepts the residual assumptions. This is a conditional internal closure,
+not a formal proof. The mainnet activation height remains 100000; no further
+height change is made by this record.

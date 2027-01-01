@@ -1,5 +1,8 @@
 # PQ CT v5 roadmap
 
+> Superseded: mainnet v5 activation height is 100000. Testnet 40000 / regtest 600 unchanged.
+> See doc/pqct-v5-risk-acceptance-2027-01-01.md.
+
 Status: **testnet rehearsal scheduled at 40000; mainnet v5 scheduled at 60000;
 shipped in v2.1.0 (testnet) and v2.2.0 (mainnet schedule); red-team hardening in
 v2.2.1**. Regtest rehearsal is at height 600. This roadmap records the current
