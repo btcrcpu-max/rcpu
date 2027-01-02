@@ -87,6 +87,10 @@ RPCHelpMan walletpassphrase()
         relock_time = pwallet->nRelockTime;
     }
 
+    // PQ seed-backed keys may have been expanded during Unlock; rescan only
+    // after releasing cs_wallet.
+    pwallet->RescanPQSeedKeysIfNeeded();
+
     // rpcRunLater must be called without cs_wallet held otherwise a deadlock
     // can occur. The deadlock would happen when RPCRunLater removes the
     // previous timer (and waits for the callback to finish if already running)
