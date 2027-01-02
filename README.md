@@ -11,7 +11,7 @@ pool is retired. Mainnet PQ CT v5 is scheduled for block 100,000 under the Route
 PQ M-of-N script activation is scheduled for block 90,000.
 
 **Repository**: https://github.com/btcrcpu-max/rcpu  
-**Current release**: **v2.5.7**
+**Current release**: **v2.5.8**
 
 ## Release hygiene
 
@@ -66,25 +66,30 @@ regtest is available for tests. The Qt Receive dialog has **PQ address** and
 
 Important:
 
-- new wallets establish the PQ recovery seed at wallet creation; existing
-  wallets do so when loaded or unlocked. New PQ addresses and automatic
-  transparent/PQCT change are deterministically derived from that seed; the
-  legacy index-0 key and keys created before the seed are independent ML-DSA-65
-  keys and remain preserved. Automatic change rotates internal indexes, falling
-  back to index 0 if the wallet is locked;
+- new wallets establish the PQ recovery seed at wallet creation. Existing
+  wallets establish/read it only when they already have a PQ key or a seed
+  record; a pure ECDSA wallet is not given a seed or pre-expanded PQ keys.
+  Writing a seed raises the wallet minimum version to `FEATURE_PQ_SEED`; that
+  upgrade is one-way, and older binaries must not reopen the wallet. New PQ
+  addresses and automatic transparent/PQCT change are deterministically derived
+  from that seed; the legacy index-0 key and keys created before the seed are
+  independent ML-DSA-65 keys and remain preserved. Automatic change rotates
+  internal indexes, falling back to index 0 if the wallet is locked;
 - there is no standard BIP32 chain derivation, mnemonic phrase or watch-only
   seed import. The recovery seed is a 32-byte value (64 hex characters) exported
   with `dumppqseed` (an object containing `seed`, `legacy_keys`,
   `backup_required` and `warning`) and restored with `importpqseed`. Importing
   derives the whole current PQ index space and, by default, automatically
   rescans the chain; new addresses/change reuse remaining derived indexes;
-- opening a wallet that already contains a seed record automatically derives
-  any missing seed-backed PQ keys. If that expansion adds keys, the wallet automatically
-  rescans from its birth height so balances on addresses created after the
-  backup become visible. Encrypted wallets perform the same expansion and
-  rescan on their first successful unlock. `getpqinfo` lists allocated/used
-  addresses and reports real `used` flags, rather than displaying every
-  pre-derived key;
+- opening a wallet that contains both a seed record and PQ keys automatically
+  derives missing seed-backed PQ keys. If that expansion adds keys, the wallet
+  schedules a rescan from its birth height after chain attachment. The pending
+  rescan is persisted in the wallet; if the node lacks the required pruned or
+  assumeutxo blocks, the wallet still loads and `getpqinfo.pq_rescan_pending`
+  remains true for a later retry on a fully synced non-pruned node. Encrypted
+  wallets perform the same expansion and run the pending rescan, off the Qt UI
+  thread, after unlock. `getpqinfo` lists allocated/used addresses and reports
+  real `used` flags, rather than displaying every pre-derived key;
 - the recovery seed and PQ secrets are encrypted with the wallet master key
   when the wallet is encrypted and cleared on lock;
 - `backupwallet` includes the PQ keys and recovery seed; losing `wallet.dat`

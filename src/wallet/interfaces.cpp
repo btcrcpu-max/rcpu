@@ -172,7 +172,13 @@ public:
     bool unlock(const SecureString& wallet_passphrase) override
     {
         if (!m_wallet->Unlock(wallet_passphrase)) return false;
-        m_wallet->RescanPQSeedKeysIfNeeded();
+        // Run the potentially long PQ recovery rescan off the UI thread.
+        std::weak_ptr<CWallet> weak_wallet = m_wallet;
+        m_wallet->chain().rpcRunLater("pqrescan(" + m_wallet->GetName() + ")", [weak_wallet] {
+            if (std::shared_ptr<CWallet> wallet = weak_wallet.lock()) {
+                wallet->RescanPQSeedKeysIfNeeded();
+            }
+        }, 0);
         return true;
     }
     bool isLocked() override { return m_wallet->IsLocked(); }

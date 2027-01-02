@@ -472,7 +472,7 @@ private:
     // scriptPubKey -> witnessScript for registered transparent PQ M-of-N scripts.
     std::map<CScript, CScript> m_pq_multisig_scripts GUARDED_BY(cs_wallet);
 
-    bool Unlock(const CKeyingMaterial& vMasterKeyIn);
+    bool Unlock(const CKeyingMaterial& vMasterKeyIn, bool expand_pq_keys = true);
 
     std::atomic<bool> fAbortRescan{false};
     std::atomic<bool> fScanningWallet{false}; // controlled by WalletRescanReserver
@@ -654,8 +654,11 @@ public:
     bool GenerateAllPQKeysFromSeed(std::string& error);
     /** Derive any missing seed-backed PQ keys without rewinding allocation cursors. */
     bool ExpandPQSeedKeys(bool& derived_any);
-    /** Run the pending seed-expansion rescan after an interactive unlock. */
-    void RescanPQSeedKeysIfNeeded();
+    /** Run the pending seed-expansion rescan; returns false when it stays pending. */
+    bool RescanPQSeedKeysIfNeeded();
+    bool IsPQRescanPending() const;
+    void SetPQRescanRequired(bool required);
+    bool LoadPQRescan(bool required);
     bool LoadPQSeed(const PQSeedRecord& record) EXCLUSIVE_LOCKS_REQUIRED(cs_wallet);
     bool SavePQSeed(WalletBatch& batch);
     bool HasPQCTKey() const;
@@ -845,7 +848,7 @@ public:
     // Used to prevent deleting the passphrase from memory when it is still in use.
     RecursiveMutex m_relock_mutex;
 
-    bool Unlock(const SecureString& strWalletPassphrase);
+    bool Unlock(const SecureString& strWalletPassphrase, bool expand_pq_keys = true);
     bool ChangeWalletPassphrase(const SecureString& strOldWalletPassphrase, const SecureString& strNewWalletPassphrase);
     bool EncryptWallet(const SecureString& strWalletPassphrase);
 
@@ -1330,7 +1333,7 @@ public:
     //! RCPU CT: flag to trigger full rescan after confidential SPK managers are backfilled
     bool m_needs_confidential_rescan GUARDED_BY(cs_wallet) = false;
 
-    //! RCPU PQ: flag to trigger a rescan after seed-backed keys are expanded on unlock
+    //! RCPU PQ: persisted flag for a pending seed-expansion recovery rescan
     bool m_needs_pq_rescan GUARDED_BY(cs_wallet) = false;
 
     //! Return the DescriptorScriptPubKeyMan for a WalletDescriptor if it is already in the wallet
