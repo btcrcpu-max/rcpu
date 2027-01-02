@@ -8,12 +8,13 @@ format change. Mainnet PQ CT v5 remains scheduled at **100000**.
 
 - **N-8 early-backup window:** a backup made before the first PQ key contains
   the seed but no PQ key record. Restoring it now derives the small window
-  external 0..19 and internal 1000..1019 and schedules the pending recovery
+  external 0..19 and internal 1000..1019 before the normal chain-attachment
   rescan, instead of silently leaving the first post-backup PQ funds invisible.
-  The small window is about 40 keys rather than 2000. A seeded wallet with no
-  observed PQ usage keeps only this window across later opens; when PQ usage
-  (or a non-default allocation cursor) is present, the full index space is
-  expanded as before.
+  An encrypted wallet sets the persisted pending rescan on unlock because its
+  load-time scan ran while locked. The small window is about 40 keys rather than
+  2000. A seeded wallet with no observed PQ usage keeps only this window across
+  later opens; when PQ usage (or a non-default allocation cursor) is present,
+  the full index space is expanded as before.
 - **N-10 pending-allocation guard:** while a recovery rescan is pending, new PQ
   receive/change allocation is refused. A received-but-not-yet-scanned index
   can no longer be handed out as a "new" address. RPC callers receive a pending

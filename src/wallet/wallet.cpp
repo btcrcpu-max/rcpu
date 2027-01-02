@@ -1456,11 +1456,9 @@ bool CWallet::ExpandPQSeedWindow(bool& derived_any)
             if (!SavePQExtraSet(batch)) return false;
         }
         RebuildPQIndexes();
-        m_needs_pq_rescan = true;
-        WalletBatch state_batch(GetDatabase());
-        if (!state_batch.WritePQRescan(true)) {
-            WalletLogPrintf("Warning: Unable to persist pending PQ recovery rescan state\n");
-        }
+        // Unencrypted LoadWallet() derives this window before AttachChain, so
+        // the normal locator-based wallet rescan finds the first post-backup
+        // transactions. The encrypted unlock path sets the pending flag itself.
     }
     return true;
 }
@@ -5581,6 +5579,8 @@ bool CWallet::Unlock(const CKeyingMaterial& vMasterKeyIn, bool expand_pq_keys)
                     } else {
                         if (!ExpandPQSeedWindow(derived_any)) {
                             WalletLogPrintf("Warning: Unable to expand the PQ recovery window from the seed\n");
+                        } else if (derived_any) {
+                            SetPQRescanRequired(true);
                         }
                     }
                 }

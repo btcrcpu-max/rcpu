@@ -23,12 +23,13 @@ Fix target: `v2.5.9`
 ### N-8: early-backup recovery window
 
 When a wallet has a seed record but no PQ key record, `ExpandPQSeedWindow`
-derives external 0..19 and internal 1000..1019 (40 keys) and sets the persisted
-pending rescan. This restores the first post-backup receive/change window while
-avoiding the 2000-key expansion cost. A seeded wallet with no observed PQ usage
-keeps only the window on later opens; PQ usage or a non-default allocation
-cursor triggers the full expansion. Backups that already contain used PQ keys
-or a non-default cursor use the full expansion.
+derives external 0..19 and internal 1000..1019 (40 keys). Unencrypted load uses
+the normal chain-attachment rescan with those keys present; an encrypted wallet
+sets the persisted pending rescan on unlock. This restores the first post-backup
+receive/change window while avoiding the 2000-key expansion cost. A seeded
+wallet with no observed PQ usage keeps only the window on later opens; PQ usage
+or a non-default allocation cursor triggers the full expansion. Backups that
+already contain used PQ keys or a non-default cursor use the full expansion.
 
 ### N-10: no allocation while recovery is pending
 

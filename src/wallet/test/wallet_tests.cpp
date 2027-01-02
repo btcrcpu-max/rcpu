@@ -1063,6 +1063,7 @@ BOOST_AUTO_TEST_CASE(pqct_wallet_key_generation_and_encryption)
     std::vector<unsigned char> seed_locked;
     BOOST_CHECK(!m_wallet.GetPQSeed(seed_locked));
     BOOST_REQUIRE(m_wallet.Unlock("passphrase"));
+    m_wallet.SetPQRescanRequired(false);
     BOOST_CHECK(m_wallet.GetPQSecret(spend_secret));
     BOOST_CHECK(m_wallet.GetPQCTNoteSecret(note_secret));
     BOOST_CHECK_EQUAL(m_wallet.GetPQCTAddress(), pqct_text);
@@ -1193,6 +1194,7 @@ BOOST_AUTO_TEST_CASE(pq_seed_deterministic_restore)
     BOOST_CHECK_EQUAL(reloaded->LoadWallet(), DBErrors::LOAD_OK);
     BOOST_CHECK_EQUAL(reloaded->GetPQNextExternalIndex(), 1U);
     BOOST_CHECK_EQUAL(reloaded->GetPQNextInternalIndex(), 1000U);
+    wallet->SetPQRescanRequired(false);
     std::string restored_next;
     BOOST_REQUIRE(wallet->GenerateNextPQKey(0, restored_next));
     BOOST_CHECK_EQUAL(restored_next, index1);
