@@ -20,7 +20,7 @@ struct PqctNoteKey {
 /** Generate a fresh ML-KEM-768 note key pair. */
 bool GeneratePqctNoteKey(PqctNoteKey& key);
 
-/** Generate a deterministic ML-KEM-768 note key pair from a 32-byte seed. */
+/** Generate a deterministic ML-KEM-768 note key pair from 64 seed bytes (d || z). */
 bool GeneratePqctNoteKeyFromSeed(PqctNoteKey& key, Span<const unsigned char> seed);
 
 /** Check the expected ML-KEM-768 key sizes. */

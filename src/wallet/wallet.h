@@ -386,7 +386,7 @@ struct PQSeedRecord
     static constexpr int CURRENT_VERSION{2};
     int version{CURRENT_VERSION};
     bool encrypted{false};
-    std::vector<unsigned char> seed; // 32-byte plaintext or AES ciphertext
+    CKeyingMaterial seed; // 32-byte plaintext or AES ciphertext; secure-allocator-backed
     std::vector<unsigned char> iv;   // present when encrypted
     bool legacy_keys{false};         // keys existed before this seed was established
 

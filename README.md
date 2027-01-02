@@ -11,7 +11,7 @@ pool is retired. Mainnet PQ CT v5 is scheduled for block 100,000 under the Route
 PQ M-of-N script activation is scheduled for block 90,000.
 
 **Repository**: https://github.com/btcrcpu-max/rcpu  
-**Current release**: **v2.5.5**
+**Current release**: **v2.5.6**
 
 ## Release hygiene
 
@@ -66,25 +66,29 @@ regtest is available for tests. The Qt Receive dialog has **PQ address** and
 
 Important:
 
-- new PQ addresses and automatic transparent/PQCT change after the wallet
-  recovery seed exists are deterministically derived from that seed; the legacy
-  index-0 key and keys created before the seed are independent ML-DSA-65 keys
-  and remain preserved. Automatic change rotates internal indexes, falling back
-  to index 0 if the wallet is locked;
+- new wallets establish the PQ recovery seed at wallet creation; existing
+  wallets do so when loaded or unlocked. New PQ addresses and automatic
+  transparent/PQCT change are deterministically derived from that seed; the
+  legacy index-0 key and keys created before the seed are independent ML-DSA-65
+  keys and remain preserved. Automatic change rotates internal indexes, falling
+  back to index 0 if the wallet is locked;
 - there is no standard BIP32 chain derivation, mnemonic phrase, watch-only
   import or pre-generated keypool yet. The recovery seed is a 32-byte value
-  (64 hex characters) exported with `dumppqseed` and restored with
-  `importpqseed`; importing it derives all current PQ key indexes;
+  (64 hex characters) exported with `dumppqseed` (an object containing `seed`,
+  `legacy_keys`, `backup_required` and `warning`) and restored with
+  `importpqseed`; importing it derives all current PQ key indexes, and new
+  addresses/change reuse the remaining derived indexes;
 - the recovery seed and PQ secrets are encrypted with the wallet master key
   when the wallet is encrypted and cleared on lock;
 - `backupwallet` includes the PQ keys and recovery seed; losing `wallet.dat`
   without a backup loses the PQ funds. A seed only reconstructs keys created
   after the seed was established, so a wallet that already had legacy PQ keys
   needs one fresh `wallet.dat` backup after the seed is created; `getpqinfo`
-  reports this as `seed_legacy_keys=true`. A wallet with a seed requires a
-  binary that understands the seed record; do not downgrade it.
-  When restoring an older wallet backup, run `importpqseed` with the same seed
-  and rescan to derive any addresses created after that backup;
+  reports this as `seed_legacy_keys=true` and `dumppqseed` reports
+  `legacy_keys=true`. A wallet with a seed requires a binary that understands the
+  seed record; do not downgrade it. When restoring an older wallet backup, run
+  `importpqseed` with the same seed and rescan to derive any addresses created
+  after that backup;
 - PQ transactions cannot use RBF;
 - `walletprocesspsbt` can sign PQ P2WSH inputs;
 - standard transactions are capped at 8 `OP_CHECKPQCSIG` checks (relay policy,

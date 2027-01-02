@@ -174,6 +174,49 @@ BOOST_AUTO_TEST_CASE(mlkem768_deterministic_keygen)
         Span<const unsigned char>{short_seed.data(), short_seed.size()}));
     BOOST_CHECK(pk4.empty());
     BOOST_CHECK(sk4.empty());
+
+    std::vector<unsigned char> short_seed32(seed.begin(), seed.begin() + 32);
+    std::vector<unsigned char> pk5, sk5;
+    BOOST_CHECK(!pq::MLKEM768KeyPairFromSeed(pk5, sk5,
+        Span<const unsigned char>{short_seed32.data(), short_seed32.size()}));
+    BOOST_CHECK(pk5.empty());
+    BOOST_CHECK(sk5.empty());
+}
+
+BOOST_AUTO_TEST_CASE(mlkem768_implicit_rejection_z_does_not_change_public_key)
+{
+    std::array<unsigned char, pq::MLKEM768_SEED_SIZE> coins1{};
+    std::array<unsigned char, pq::MLKEM768_SEED_SIZE> coins2{};
+    for (size_t i = 0; i < coins1.size(); ++i) coins1[i] = static_cast<unsigned char>(0x20 + i);
+    coins2 = coins1;
+    coins2[32] ^= 0x01; // only the implicit-rejection secret z changes
+
+    std::vector<unsigned char> pk1(pq::MLKEM768_PUBKEY_SIZE, 0);
+    std::vector<unsigned char> sk1(pq::MLKEM768_SECRETKEY_SIZE, 0);
+    std::vector<unsigned char> pk2(pq::MLKEM768_PUBKEY_SIZE, 0);
+    std::vector<unsigned char> sk2(pq::MLKEM768_SECRETKEY_SIZE, 0);
+    BOOST_REQUIRE_EQUAL(PQCLEAN_MLKEM768_CLEAN_crypto_kem_keypair_derand(
+        pk1.data(), sk1.data(), coins1.data()), 0);
+    BOOST_REQUIRE_EQUAL(PQCLEAN_MLKEM768_CLEAN_crypto_kem_keypair_derand(
+        pk2.data(), sk2.data(), coins2.data()), 0);
+    BOOST_CHECK(pk1 == pk2);
+    BOOST_CHECK(sk1 != sk2);
+
+    std::vector<unsigned char> ciphertext;
+    std::vector<unsigned char> sender_secret;
+    BOOST_REQUIRE(pq::MLKEM768Encapsulate(
+        Span<const unsigned char>{pk1.data(), pk1.size()}, ciphertext, sender_secret));
+
+    std::vector<unsigned char> recovered1;
+    std::vector<unsigned char> recovered2;
+    BOOST_REQUIRE(pq::MLKEM768Decapsulate(
+        Span<const unsigned char>{ciphertext.data(), ciphertext.size()},
+        Span<const unsigned char>{sk1.data(), sk1.size()}, recovered1));
+    BOOST_REQUIRE(pq::MLKEM768Decapsulate(
+        Span<const unsigned char>{ciphertext.data(), ciphertext.size()},
+        Span<const unsigned char>{sk2.data(), sk2.size()}, recovered2));
+    BOOST_CHECK(recovered1 == sender_secret);
+    BOOST_CHECK(recovered2 == sender_secret);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

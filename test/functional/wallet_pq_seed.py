@@ -20,6 +20,7 @@ class WalletPQSeedTest(BitcoinTestFramework):
         node = self.nodes[0]
         node.createwallet(wallet_name="pq", descriptors=True)
         wallet = node.get_wallet_rpc("pq")
+        assert_equal(wallet.getpqinfo()["has_seed"], True)
 
         mine = wallet.getnewaddress("", "bech32")
         while node.getblockcount() < 500:
@@ -27,8 +28,10 @@ class WalletPQSeedTest(BitcoinTestFramework):
 
         wallet.getpqaddress()
         wallet.getpqaddress(new=True)
-        seed = wallet.dumppqseed()
+        seed_info = wallet.dumppqseed()
+        seed = seed_info["seed"]
         assert_equal(len(seed), 64)
+        assert_equal(seed_info["legacy_keys"], False)
         assert_equal(wallet.getpqinfo()["has_seed"], True)
         assert_equal(wallet.getpqinfo()["seed_legacy_keys"], False)
 
@@ -45,10 +48,15 @@ class WalletPQSeedTest(BitcoinTestFramework):
         assert_equal(restored.getpqinfo()["has_key"], True)
         assert_equal(restored.getpqinfo()["has_seed"], True)
         assert_equal(restored.getpqinfo()["seed_legacy_keys"], False)
-        assert_equal(restored.getpqinfo()["next_external"], 1000)
+        assert_equal(restored.getpqinfo()["next_external"], 1)
+        assert_equal(restored.getnewaddress("", "pq"), index1)
+        assert_equal(restored.getpqinfo()["next_external"], 2)
+        assert_equal(restored.getpqaddress(new=True), restored.getpqaddress(2))
 
         # A second seed must not silently replace the wallet's existing seed.
-        other_seed = "00" * 32
+        assert_raises_rpc_error(-4, "must not be all zero",
+            restored.importpqseed, "00" * 32)
+        other_seed = "01" * 32
         assert_raises_rpc_error(-4, "different PQ recovery seed",
             restored.importpqseed, other_seed)
 

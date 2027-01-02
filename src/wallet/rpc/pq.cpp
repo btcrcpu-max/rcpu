@@ -8,6 +8,7 @@
 #include <pq/pq_script.h>
 #include <pqct/address.h>
 #include <rpc/util.h>
+#include <support/cleanse.h>
 #include <univalue.h>
 #include <util/chaintype.h>
 #include <util/strencodings.h>
@@ -575,9 +576,15 @@ RPCHelpMan dumppqseed()
     return RPCHelpMan{
         "dumppqseed",
         "Returns the wallet's 32-byte deterministic PQ recovery seed as 64 hex characters.\n"
-        "The seed regenerates PQ keys created after the seed was established. Keep it offline; anyone with it can spend those PQ funds.\n",
+        "The seed regenerates PQ keys created after the seed was established. If legacy_keys is true, keys created before the seed are not recoverable from it; keep a wallet.dat backup made after the seed was created. Keep the seed offline; anyone with it can spend seed-derived PQ funds.\n",
         {},
-        RPCResult{RPCResult::Type::STR_HEX, "seed", "32-byte PQ recovery seed, 64 hex characters"},
+        RPCResult{RPCResult::Type::OBJ, "", "",
+            {
+                {RPCResult::Type::STR_HEX, "seed", "32-byte PQ recovery seed, 64 hex characters"},
+                {RPCResult::Type::BOOL, "legacy_keys", "whether independently generated PQ keys predated this seed"},
+                {RPCResult::Type::BOOL, "backup_required", "whether a wallet.dat backup is required in addition to the seed"},
+                {RPCResult::Type::STR, "warning", "coverage and storage warning"},
+            }},
         RPCExamples{HelpExampleCli("dumppqseed", "")},
         [&](const RPCHelpMan& self, const JSONRPCRequest& request) -> UniValue {
             const std::shared_ptr<CWallet> wallet = GetWalletForJSONRPCRequest(request);
@@ -586,14 +593,23 @@ RPCHelpMan dumppqseed()
             if (wallet->IsCrypted() && wallet->IsLocked()) {
                 throw JSONRPCError(RPC_WALLET_UNLOCK_NEEDED, "Error: Please enter the wallet passphrase with walletpassphrase first.");
             }
-            if (!wallet->EnsurePQSeed()) {
-                throw JSONRPCError(RPC_WALLET_ERROR, "Unable to create or read the PQ recovery seed");
+            if (!wallet->HasPQSeed()) {
+                throw JSONRPCError(RPC_WALLET_ERROR, "No PQ recovery seed exists in this wallet; generate a new PQ address first");
             }
             std::vector<unsigned char> seed;
             if (!wallet->GetPQSeed(seed)) {
                 throw JSONRPCError(RPC_WALLET_ERROR, "PQ recovery seed is not available");
             }
-            return HexStr(seed);
+            const bool legacy = wallet->HasPQSeedLegacyKeys();
+            UniValue result(UniValue::VOBJ);
+            result.pushKV("seed", HexStr(seed));
+            result.pushKV("legacy_keys", legacy);
+            result.pushKV("backup_required", legacy);
+            result.pushKV("warning", legacy
+                ? "This seed does not reconstruct legacy PQ keys created before the seed. Keep the wallet.dat backup made after the seed was created."
+                : "Store the seed offline. Anyone with it can spend seed-derived PQ funds.");
+            memory_cleanse(seed.data(), seed.size());
+            return result;
         },
     };
 }
@@ -616,9 +632,11 @@ RPCHelpMan importpqseed()
             if (seed_hex.size() != 64 || !IsHex(seed_hex)) {
                 throw JSONRPCError(RPC_INVALID_PARAMETER, "seed must be exactly 64 hex characters");
             }
-            const std::vector<unsigned char> seed = ParseHex(seed_hex);
+            std::vector<unsigned char> seed = ParseHex(seed_hex);
             std::string error;
-            if (!wallet->ImportPQSeed(seed, error)) {
+            const bool imported = wallet->ImportPQSeed(seed, error);
+            memory_cleanse(seed.data(), seed.size());
+            if (!imported) {
                 throw JSONRPCError(RPC_WALLET_ERROR, error);
             }
             return true;

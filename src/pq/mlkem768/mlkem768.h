@@ -15,13 +15,13 @@ inline constexpr size_t MLKEM768_PUBKEY_SIZE{1184};
 inline constexpr size_t MLKEM768_SECRETKEY_SIZE{2400};
 inline constexpr size_t MLKEM768_CIPHERTEXT_SIZE{1088};
 inline constexpr size_t MLKEM768_SHARED_SECRET_SIZE{32};
-inline constexpr size_t MLKEM768_SEED_SIZE{32};
+inline constexpr size_t MLKEM768_SEED_SIZE{64};
 
 /** Generate an ML-KEM-768 key pair. */
 bool MLKEM768KeyPair(std::vector<unsigned char>& public_key,
                      std::vector<unsigned char>& secret_key);
 
-/** Generate a deterministic ML-KEM-768 key pair from a 32-byte seed. */
+/** Generate a deterministic ML-KEM-768 key pair from 64 seed bytes (d || z). */
 bool MLKEM768KeyPairFromSeed(std::vector<unsigned char>& public_key,
                              std::vector<unsigned char>& secret_key,
                              Span<const unsigned char> seed);

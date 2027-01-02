@@ -1119,18 +1119,20 @@ BOOST_AUTO_TEST_CASE(pq_legacy_key_survives_seed_creation)
     legacy.index = 0;
     legacy.purpose = 0;
     legacy.used = true;
+    auto wallet = std::make_unique<CWallet>(m_node.chain.get(), "", CreateMockableWalletDatabase());
+    BOOST_REQUIRE_EQUAL(wallet->LoadWallet(), DBErrors::LOAD_OK);
     {
-        LOCK(m_wallet.cs_wallet);
-        BOOST_REQUIRE(m_wallet.LoadPQKeyRecord(legacy));
+        LOCK(wallet->cs_wallet);
+        BOOST_REQUIRE(wallet->LoadPQKeyRecord(legacy));
     }
-    BOOST_CHECK(!m_wallet.HasPQSeed());
-    BOOST_CHECK_EQUAL(m_wallet.GetPQAddress(), address);
+    BOOST_CHECK(!wallet->HasPQSeed());
+    BOOST_CHECK_EQUAL(wallet->GetPQAddress(), address);
 
     std::string extra_address;
-    BOOST_REQUIRE(m_wallet.GenerateNextPQKey(0, extra_address));
-    BOOST_CHECK(m_wallet.HasPQSeed());
-    BOOST_CHECK(m_wallet.HasPQSeedLegacyKeys());
-    BOOST_CHECK_EQUAL(m_wallet.GetPQAddress(), address);
+    BOOST_REQUIRE(wallet->GenerateNextPQKey(0, extra_address));
+    BOOST_CHECK(wallet->HasPQSeed());
+    BOOST_CHECK(wallet->HasPQSeedLegacyKeys());
+    BOOST_CHECK_EQUAL(wallet->GetPQAddress(), address);
     BOOST_CHECK(!extra_address.empty());
     BOOST_CHECK(extra_address != address);
 }
@@ -1164,6 +1166,19 @@ BOOST_AUTO_TEST_CASE(pq_seed_deterministic_restore)
     BOOST_CHECK_EQUAL(wallet->GetPQAddress(1), index1);
     BOOST_CHECK_EQUAL(wallet->GetPQAddress(1000), change_address);
     BOOST_CHECK(wallet->HasPQKey(1999));
+    BOOST_CHECK_EQUAL(wallet->GetPQNextExternalIndex(), 1U);
+    auto reload_database = DuplicateMockDatabase(wallet->GetDatabase());
+    auto reloaded = std::make_unique<CWallet>(m_node.chain.get(), "", std::move(reload_database));
+    BOOST_CHECK_EQUAL(reloaded->LoadWallet(), DBErrors::LOAD_OK);
+    BOOST_CHECK_EQUAL(reloaded->GetPQNextExternalIndex(), 1U);
+    BOOST_CHECK_EQUAL(reloaded->GetPQNextInternalIndex(), 1000U);
+    std::string restored_next;
+    BOOST_REQUIRE(wallet->GenerateNextPQKey(0, restored_next));
+    BOOST_CHECK_EQUAL(restored_next, index1);
+    BOOST_CHECK_EQUAL(wallet->GetPQNextExternalIndex(), 2U);
+    std::string restored_change;
+    BOOST_REQUIRE(wallet->GetOrCreatePQChangeAddress(restored_change));
+    BOOST_CHECK_EQUAL(restored_change, change_address);
     TestUnloadWallet(std::move(wallet));
 }
 

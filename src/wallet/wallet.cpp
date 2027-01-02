@@ -1216,8 +1216,6 @@ bool CWallet::LoadPQExtraSet(const PQKeyExtraSet& extra)
     if (extra.version != PQKeyExtraSet::CURRENT_VERSION) return false;
     if (extra.next_external == 0 || extra.next_external > 1000) return false;
     if (extra.next_internal < 1000 || extra.next_internal > 2000) return false;
-    uint32_t max_external = 0;
-    uint32_t max_internal = 999;
     m_pq_extra_records.clear();
     m_pq_extra_seckeys.clear();
     m_pq_extra_note_seckeys.clear();
@@ -1226,10 +1224,8 @@ bool CWallet::LoadPQExtraSet(const PQKeyExtraSet& extra)
         if (record.version < 3 || !ValidatePQKeyRecord(record)) return false;
         if (record.purpose == 0) {
             if (index >= 1000) return false;
-            max_external = std::max(max_external, index);
         } else {
             if (index < 1000 || index >= 2000) return false;
-            max_internal = std::max(max_internal, index);
         }
         m_pq_extra_records[index] = record;
         if (!record.encrypted) {
@@ -1241,8 +1237,12 @@ bool CWallet::LoadPQExtraSet(const PQKeyExtraSet& extra)
             }
         }
     }
-    m_pq_next_external = std::max(extra.next_external, max_external + 1);
-    m_pq_next_internal = std::max(extra.next_internal, max_internal + 1);
+    // v2.5.5 seed recovery filled the whole index space and left these pointers
+    // at the hard limits. Treat a limit pointer as "scan from the beginning";
+    // GenerateNextPQKey skips keys already present in wallet transactions and
+    // allocates the remaining derived keys.
+    m_pq_next_external = extra.next_external == 1000 ? 1 : extra.next_external;
+    m_pq_next_internal = extra.next_internal == 2000 ? 1000 : extra.next_internal;
     RebuildPQIndexes();
     return true;
 }
@@ -1313,8 +1313,8 @@ bool CWallet::EnsurePQSeed()
     }
 
     WalletBatch batch(GetDatabase());
-    if (!batch.WritePQSeed(record)) return false;
     if (GetVersion() < FEATURE_PQ_SEED) SetMinVersion(FEATURE_PQ_SEED, &batch);
+    if (!batch.WritePQSeed(record)) return false;
     m_pq_seed_record = record;
     m_pq_seed = seed;
     return true;
@@ -1333,7 +1333,7 @@ bool CWallet::LoadPQSeed(const PQSeedRecord& record)
     LOCK(cs_wallet);
     if (record.version < 1 || record.version > PQSeedRecord::CURRENT_VERSION) return false;
     if (record.encrypted) {
-        if (record.seed.empty() || record.iv.size() != 32) return false;
+        if (record.seed.size() != 48 || record.iv.size() != 32) return false;
     } else {
         if (record.seed.size() != 32 || !record.iv.empty()) return false;
     }
@@ -1360,6 +1360,12 @@ bool CWallet::GenerateAllPQKeysFromSeed(std::string& error)
             return false;
         }
     }
+    // Recovery derives the whole current index space so every historical
+    // address can be found by a rescan. Keep allocation pointers at the first
+    // slots: GenerateNextPQKey skips transaction-used entries and reuses the
+    // remaining derived keys instead of reporting the index space exhausted.
+    m_pq_next_external = 1;
+    m_pq_next_internal = 1000;
     if (!m_pq_extra_records.empty()) {
         WalletBatch batch(GetDatabase());
         if (!SavePQExtraSet(batch)) {
@@ -1378,16 +1384,27 @@ bool CWallet::ImportPQSeed(const std::vector<unsigned char>& seed, std::string& 
         error = "PQ recovery seed must be exactly 32 bytes (64 hex characters)";
         return false;
     }
+    if (std::all_of(seed.begin(), seed.end(), [](unsigned char byte) { return byte == 0; })) {
+        error = "PQ recovery seed must not be all zero";
+        return false;
+    }
     if (IsCrypted() && IsLocked()) {
         error = "Wallet is locked; unlock it before importing a PQ recovery seed";
         return false;
     }
+    bool replace_existing = false;
     if (m_pq_seed_record) {
-        if (m_pq_seed.size() != 32 || !std::equal(seed.begin(), seed.end(), m_pq_seed.begin())) {
-            error = "Wallet already has a different PQ recovery seed";
-            return false;
+        const bool same_seed = m_pq_seed.size() == 32 &&
+                               std::equal(seed.begin(), seed.end(), m_pq_seed.begin());
+        if (!same_seed) {
+            if (m_pq_key_record || !m_pq_extra_records.empty()) {
+                error = "Wallet already has a different PQ recovery seed and existing PQ keys";
+                return false;
+            }
+            replace_existing = true;
         }
-    } else {
+    }
+    if (!m_pq_seed_record || replace_existing) {
         PQSeedRecord record;
         record.version = PQSeedRecord::CURRENT_VERSION;
         record.seed.assign(seed.begin(), seed.end());
@@ -1410,11 +1427,11 @@ bool CWallet::ImportPQSeed(const std::vector<unsigned char>& seed, std::string& 
             record.encrypted = true;
         }
         WalletBatch batch(GetDatabase());
+        if (GetVersion() < FEATURE_PQ_SEED) SetMinVersion(FEATURE_PQ_SEED, &batch);
         if (!batch.WritePQSeed(record)) {
             error = "Unable to save PQ recovery seed";
             return false;
         }
-        if (GetVersion() < FEATURE_PQ_SEED) SetMinVersion(FEATURE_PQ_SEED, &batch);
         m_pq_seed_record = record;
         m_pq_seed.assign(seed.begin(), seed.end());
     }
@@ -1425,6 +1442,12 @@ bool CWallet::GeneratePQKey()
 {
     return GeneratePQKeyAtIndex(0, 0);
 }
+
+struct SensitiveBufferGuard {
+    void* data;
+    size_t size;
+    ~SensitiveBufferGuard() { memory_cleanse(data, size); }
+};
 
 static std::array<unsigned char, 64> DerivePQKeyMaterial(const std::vector<unsigned char, secure_allocator<unsigned char>>& seed,
                                                          uint32_t index, uint8_t purpose)
@@ -1445,6 +1468,28 @@ static std::array<unsigned char, 64> DerivePQKeyMaterial(const std::vector<unsig
     return out;
 }
 
+static std::array<unsigned char, 32> DerivePQKeyZMaterial(const std::vector<unsigned char, secure_allocator<unsigned char>>& seed,
+                                                          uint32_t index, uint8_t purpose)
+{
+    static constexpr char label[] = "RCPU-PQ-KEY-DERIVE-Z-v1";
+    const unsigned char index_le[4] = {
+        static_cast<unsigned char>(index & 0xff),
+        static_cast<unsigned char>((index >> 8) & 0xff),
+        static_cast<unsigned char>((index >> 16) & 0xff),
+        static_cast<unsigned char>((index >> 24) & 0xff),
+    };
+    CHMAC_SHA512 hmac(seed.data(), seed.size());
+    hmac.Write(reinterpret_cast<const unsigned char*>(label), sizeof(label) - 1);
+    hmac.Write(index_le, sizeof(index_le));
+    hmac.Write(&purpose, 1);
+    std::array<unsigned char, 64> out{};
+    hmac.Finalize(out.data());
+    std::array<unsigned char, 32> result{};
+    std::copy(out.begin(), out.begin() + result.size(), result.begin());
+    memory_cleanse(out.data(), out.size());
+    return result;
+}
+
 bool CWallet::GeneratePQKeyAtIndex(uint32_t index, uint8_t purpose, bool batch_mode)
 {
     LOCK(cs_wallet);
@@ -1457,19 +1502,28 @@ bool CWallet::GeneratePQKeyAtIndex(uint32_t index, uint8_t purpose, bool batch_m
         if (!EnsurePQSeed()) return false;
     }
 
-    const auto material = DerivePQKeyMaterial(m_pq_seed, index, purpose);
+    auto material = DerivePQKeyMaterial(m_pq_seed, index, purpose);
+    SensitiveBufferGuard material_guard{material.data(), material.size()};
     PQKeyRecord record;
     record.version = PQKeyRecord::CURRENT_VERSION;
     std::vector<unsigned char> public_key;
     std::vector<unsigned char> secret_key;
     if (!pq::MLDSA65KeyPairFromSeed(public_key, secret_key,
             Span<const unsigned char>{material.data(), pq::MLDSA65_SEED_SIZE})) return false;
+    SensitiveBufferGuard dsa_secret_guard{secret_key.data(), secret_key.size()};
     record.pubkey = std::move(public_key);
     record.seckey.assign(secret_key.begin(), secret_key.end());
 
+    std::array<unsigned char, pq::MLKEM768_SEED_SIZE> kem_coins{};
+    SensitiveBufferGuard kem_guard{kem_coins.data(), kem_coins.size()};
+    std::copy(material.begin() + pq::MLDSA65_SEED_SIZE, material.end(), kem_coins.begin());
+    auto z_material = DerivePQKeyZMaterial(m_pq_seed, index, purpose);
+    SensitiveBufferGuard z_guard{z_material.data(), z_material.size()};
+    std::copy(z_material.begin(), z_material.end(), kem_coins.begin() + pq::MLKEM768_SHARED_SECRET_SIZE);
     pqct::PqctNoteKey note_key;
     if (!pqct::GeneratePqctNoteKeyFromSeed(note_key,
-            Span<const unsigned char>{material.data() + pq::MLDSA65_SEED_SIZE, pq::MLKEM768_SEED_SIZE})) return false;
+            Span<const unsigned char>{kem_coins.data(), kem_coins.size()})) return false;
+    SensitiveBufferGuard note_secret_guard{note_key.secret_key.data(), note_key.secret_key.size()};
     record.note_pubkey = note_key.public_key;
     record.note_seckey.assign(note_key.secret_key.begin(), note_key.secret_key.end());
 
@@ -1540,12 +1594,45 @@ bool CWallet::GenerateNextPQKey(uint8_t purpose, std::string& address, uint32_t*
             return !address.empty();
         }
     }
-    const uint32_t index = purpose == 0 ? m_pq_next_external : m_pq_next_internal;
-    if ((purpose == 0 && index >= 1000) || (purpose == 1 && index >= 2000)) return false;
-    if (!GeneratePQKeyAtIndex(index, purpose)) return false;
-    address = GetPQAddress(index);
-    if (out_index) *out_index = index;
-    return !address.empty();
+    if (!m_pq_used_indexes_built) RebuildPQUsedIndexes();
+    uint32_t index = purpose == 0 ? m_pq_next_external : m_pq_next_internal;
+    const uint32_t limit = purpose == 0 ? 1000 : 2000;
+    while (index < limit) {
+        if (HasPQKey(index)) {
+            if (m_pq_used_indexes.count(index) != 0) {
+                ++index;
+                continue;
+            }
+            const uint32_t old_next = purpose == 0 ? m_pq_next_external : m_pq_next_internal;
+            if (purpose == 0) {
+                m_pq_next_external = index + 1;
+            } else {
+                m_pq_next_internal = index + 1;
+            }
+            WalletBatch batch(GetDatabase());
+            if (!SavePQExtraSet(batch)) {
+                if (purpose == 0) m_pq_next_external = old_next; else m_pq_next_internal = old_next;
+                return false;
+            }
+            address = GetPQAddress(index);
+            if (out_index) *out_index = index;
+            return !address.empty();
+        }
+        if (!GeneratePQKeyAtIndex(index, purpose)) return false;
+        address = GetPQAddress(index);
+        if (out_index) *out_index = index;
+        return !address.empty();
+    }
+    if (purpose == 0 && m_pq_next_external != limit) {
+        m_pq_next_external = limit;
+        WalletBatch batch(GetDatabase());
+        if (!SavePQExtraSet(batch)) return false;
+    } else if (purpose == 1 && m_pq_next_internal != limit) {
+        m_pq_next_internal = limit;
+        WalletBatch batch(GetDatabase());
+        if (!SavePQExtraSet(batch)) return false;
+    }
+    return false;
 }
 
 bool CWallet::GetOrCreatePQChangeAddress(std::string& address, uint32_t* out_index)
@@ -1685,6 +1772,17 @@ bool CWallet::EncryptPQKey(const CKeyingMaterial& master_key, WalletBatch& batch
 bool CWallet::DecryptPQKey(const CKeyingMaterial& master_key)
 {
     LOCK(cs_wallet);
+    CKeyingMaterial seed_plain;
+    bool have_seed_plain = false;
+    if (m_pq_seed_record && m_pq_seed_record->encrypted) {
+        if (m_pq_seed_record->iv.size() != 32 || m_pq_seed_record->seed.size() != 48) return false;
+        uint256 iv;
+        std::copy(m_pq_seed_record->iv.begin(), m_pq_seed_record->iv.end(), iv.begin());
+        const std::vector<unsigned char> ciphertext(m_pq_seed_record->seed.begin(), m_pq_seed_record->seed.end());
+        if (!DecryptSecret(master_key, ciphertext, iv, seed_plain)) return false;
+        if (seed_plain.size() != 32) return false;
+        have_seed_plain = true;
+    }
     if (m_pq_key_record && m_pq_key_record->encrypted) {
         if (m_pq_key_record->iv.size() != 32) return false;
         uint256 iv;
@@ -1728,15 +1826,8 @@ bool CWallet::DecryptPQKey(const CKeyingMaterial& master_key)
         m_pq_extra_note_seckeys[index].assign(note_plain.begin(), note_plain.end());
     }
 
-    if (m_pq_seed_record && m_pq_seed_record->encrypted) {
-        if (m_pq_seed_record->iv.size() != 32 || m_pq_seed_record->seed.empty()) return false;
-        uint256 iv;
-        std::copy(m_pq_seed_record->iv.begin(), m_pq_seed_record->iv.end(), iv.begin());
-        CKeyingMaterial plain;
-        const std::vector<unsigned char> ciphertext(m_pq_seed_record->seed.begin(), m_pq_seed_record->seed.end());
-        if (!DecryptSecret(master_key, ciphertext, iv, plain)) return false;
-        if (plain.size() != 32) return false;
-        m_pq_seed.assign(plain.begin(), plain.end());
+    if (have_seed_plain) {
+        m_pq_seed.assign(seed_plain.begin(), seed_plain.end());
     }
     return true;
 }
@@ -4879,6 +4970,21 @@ std::shared_ptr<CWallet> CWallet::Create(WalletContext& context, const std::stri
         }
     }
 
+    // RCPU: establish a PQ recovery seed at creation, and for existing wallets
+    // that already hold PQ keys, so the next wallet backup covers future PQ
+    // addresses. Encrypted wallets do this again after a successful unlock.
+    const bool pq_seed_eligible =
+        !walletInstance->IsWalletFlagSet(WALLET_FLAG_DISABLE_PRIVATE_KEYS) &&
+        !walletInstance->IsWalletFlagSet(WALLET_FLAG_BLANK_WALLET) &&
+        !walletInstance->IsWalletFlagSet(WALLET_FLAG_EXTERNAL_SIGNER);
+    if (pq_seed_eligible &&
+        !(walletInstance->IsCrypted() && walletInstance->IsLocked())) {
+        LOCK(walletInstance->cs_wallet);
+        if (!walletInstance->EnsurePQSeed()) {
+            warnings.push_back(_("Warning: Unable to create or read the PQ recovery seed"));
+        }
+    }
+
     return walletInstance;
 }
 
@@ -5261,6 +5367,15 @@ bool CWallet::Unlock(const CKeyingMaterial& vMasterKeyIn)
             return false;
         }
         vMasterKey = vMasterKeyIn;
+        const bool pq_seed_eligible =
+            !IsWalletFlagSet(WALLET_FLAG_DISABLE_PRIVATE_KEYS) &&
+            !IsWalletFlagSet(WALLET_FLAG_BLANK_WALLET) &&
+            !IsWalletFlagSet(WALLET_FLAG_EXTERNAL_SIGNER);
+        if (pq_seed_eligible) {
+            if (!EnsurePQSeed()) {
+                WalletLogPrintf("Warning: Unable to create or read the PQ recovery seed after unlock\n");
+            }
+        }
     }
     NotifyStatusChanged(this);
 
