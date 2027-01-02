@@ -30,6 +30,14 @@ static bool PQActiveForWallet(const CWallet& wallet, int& height, int& activatio
     return Params().GetChainType() == ChainType::RCPUREGTEST || height >= activation;
 }
 
+static std::string PQGenerateError(const CWallet& wallet)
+{
+    if (wallet.IsPQRescanPending()) {
+        return "PQ recovery rescan is pending; wait for it to complete and retry";
+    }
+    return "Unable to generate PQ key; unlock the wallet and retry";
+}
+
 static int PQCTEffectiveActivationHeight()
 {
     const auto& consensus = Params().GetConsensus();
@@ -83,7 +91,7 @@ RPCHelpMan getpqaddress()
             if (make_new) {
                 std::string address;
                 if (!wallet->GenerateNextPQKey(0, address)) {
-                    throw JSONRPCError(RPC_WALLET_ERROR, "Unable to generate PQ key; unlock the wallet and retry");
+                    throw JSONRPCError(RPC_WALLET_ERROR, PQGenerateError(*wallet));
                 }
                 return address;
             }
@@ -129,7 +137,7 @@ RPCHelpMan getpqctaddress()
             if (make_new) {
                 std::string address;
                 if (!wallet->GenerateNextPQKey(0, address)) {
-                    throw JSONRPCError(RPC_WALLET_ERROR, "Unable to generate PQ key; unlock the wallet and retry");
+                    throw JSONRPCError(RPC_WALLET_ERROR, PQGenerateError(*wallet));
                 }
                 const uint32_t next_index = wallet->GetPQNextExternalIndex() - 1;
                 if (!wallet->HasPQCTKey(next_index)) {

@@ -1422,6 +1422,47 @@ bool CWallet::ExpandPQSeedKeys(bool& derived_any)
     return true;
 }
 
+bool CWallet::ExpandPQSeedWindow(bool& derived_any)
+{
+    LOCK(cs_wallet);
+    derived_any = false;
+    if (!m_pq_seed_record || m_pq_seed.size() != 32) return false;
+
+    // A backup made immediately after wallet creation contains the seed but no
+    // PQ key record. Derive the first receive/change window so a subsequent
+    // address and its funds can still be discovered, without expanding the
+    // entire 2000-key space for every seeded wallet.
+    const uint32_t old_next_external = m_pq_next_external;
+    const uint32_t old_next_internal = m_pq_next_internal;
+    bool ok = true;
+    auto derive = [&](uint32_t index, uint8_t purpose) {
+        if (HasPQKey(index)) return true;
+        if (!GeneratePQKeyAtIndex(index, purpose, /*batch_mode=*/true)) return false;
+        derived_any = true;
+        return true;
+    };
+    for (uint32_t index = 0; index <= 19 && ok; ++index) {
+        ok = derive(index, 0);
+    }
+    for (uint32_t index = 1000; index <= 1019 && ok; ++index) {
+        ok = derive(index, 1);
+    }
+    m_pq_next_external = old_next_external;
+    m_pq_next_internal = old_next_internal;
+    if (!ok) return false;
+    if (derived_any) {
+        if (!m_pq_extra_records.empty()) {
+            WalletBatch batch(GetDatabase());
+            if (!SavePQExtraSet(batch)) return false;
+        }
+        RebuildPQIndexes();
+        // Unencrypted LoadWallet() derives this window before AttachChain, so
+        // the normal locator-based wallet rescan finds the first post-backup
+        // transactions. The encrypted unlock path sets the pending flag itself.
+    }
+    return true;
+}
+
 bool CWallet::LoadPQRescan(bool required)
 {
     LOCK(cs_wallet);
@@ -1455,7 +1496,10 @@ bool CWallet::RescanPQSeedKeysIfNeeded()
         locked = IsCrypted() && IsLocked();
     }
     if (!needs_rescan) return true;
-    if (locked) return true; // deferred until an interactive unlock
+    if (locked) {
+        WalletLogPrintf("RCPU PQ: pending recovery rescan deferred because the wallet is locked\n");
+        return true; // retried after a later interactive unlock
+    }
     if (!m_chain) return false;
 
     int64_t start_time = GetBirthTime();
@@ -1699,6 +1743,10 @@ bool CWallet::GenerateNextPQKey(uint8_t purpose, std::string& address, uint32_t*
 {
     LOCK(cs_wallet);
     if (purpose > 1) return false;
+    if (m_needs_pq_rescan) {
+        WalletLogPrintf("RCPU PQ: refusing to allocate a new address while a recovery rescan is pending\n");
+        return false;
+    }
     if (!m_pq_key_record) {
         if (!GeneratePQKeyAtIndex(0, 0)) return false;
         if (purpose == 0) {
@@ -5076,10 +5124,20 @@ std::shared_ptr<CWallet> CWallet::Create(WalletContext& context, const std::stri
         if (fFirstRun || had_pq_seed || has_pq_keys) {
             if (!walletInstance->EnsurePQSeed()) {
                 warnings.push_back(_("Warning: Unable to create or read the PQ recovery seed"));
-            } else if (!fFirstRun && had_pq_seed && has_pq_keys) {
+            } else if (!fFirstRun && had_pq_seed) {
+                const bool pq_key_usage =
+                    !walletInstance->GetPQUsedIndexes().empty() ||
+                    walletInstance->GetPQNextExternalIndex() > 1 ||
+                    walletInstance->GetPQNextInternalIndex() > 1000;
                 bool derived_any = false;
-                if (!walletInstance->ExpandPQSeedKeys(derived_any)) {
-                    warnings.push_back(_("Warning: Unable to expand all PQ addresses from the recovery seed"));
+                if (has_pq_keys && pq_key_usage) {
+                    if (!walletInstance->ExpandPQSeedKeys(derived_any)) {
+                        warnings.push_back(_("Warning: Unable to expand all PQ addresses from the recovery seed"));
+                    }
+                } else {
+                    if (!walletInstance->ExpandPQSeedWindow(derived_any)) {
+                        warnings.push_back(_("Warning: Unable to expand the PQ recovery window from the seed"));
+                    }
                 }
             }
         }
@@ -5112,7 +5170,7 @@ std::shared_ptr<CWallet> CWallet::Create(WalletContext& context, const std::stri
     // RCPU PQ: run the pending seed-expansion rescan only after the chain is
     // attached. A pruned/assumeutxo data gap leaves the wallet loaded and the
     // pending flag persisted for a later retry instead of failing wallet load.
-    if (!walletInstance->RescanPQSeedKeysIfNeeded()) {
+    if (walletInstance->HaveChain() && !walletInstance->RescanPQSeedKeysIfNeeded()) {
         warnings.push_back(_("Warning: PQ recovery rescan did not complete; it will be retried later"));
     }
 
@@ -5508,10 +5566,22 @@ bool CWallet::Unlock(const CKeyingMaterial& vMasterKeyIn, bool expand_pq_keys)
             if (had_pq_seed || has_pq_keys) {
                 if (!EnsurePQSeed()) {
                     WalletLogPrintf("Warning: Unable to create or read the PQ recovery seed after unlock\n");
-                } else if (had_pq_seed && has_pq_keys) {
+                } else if (had_pq_seed) {
+                    const bool pq_key_usage =
+                        !GetPQUsedIndexes().empty() ||
+                        GetPQNextExternalIndex() > 1 ||
+                        GetPQNextInternalIndex() > 1000;
                     bool derived_any = false;
-                    if (!ExpandPQSeedKeys(derived_any)) {
-                        WalletLogPrintf("Warning: Unable to expand all PQ addresses from the recovery seed\n");
+                    if (has_pq_keys && pq_key_usage) {
+                        if (!ExpandPQSeedKeys(derived_any)) {
+                            WalletLogPrintf("Warning: Unable to expand all PQ addresses from the recovery seed\n");
+                        }
+                    } else {
+                        if (!ExpandPQSeedWindow(derived_any)) {
+                            WalletLogPrintf("Warning: Unable to expand the PQ recovery window from the seed\n");
+                        } else if (derived_any) {
+                            SetPQRescanRequired(true);
+                        }
                     }
                 }
             }

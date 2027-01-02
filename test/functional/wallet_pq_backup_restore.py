@@ -5,7 +5,7 @@
 
 from decimal import Decimal
 from test_framework.test_framework import BitcoinTestFramework
-from test_framework.util import assert_equal
+from test_framework.util import assert_equal, assert_raises_rpc_error
 
 
 class WalletPQBackupRestoreTest(BitcoinTestFramework):
@@ -20,22 +20,41 @@ class WalletPQBackupRestoreTest(BitcoinTestFramework):
     def run_test(self):
         node = self.nodes[0]
 
-        # A pure ECDSA wallet must not acquire or pre-expand a PQ key set merely
-        # because it was reopened by a PQ-capable binary.
-        node.createwallet(wallet_name="plain", descriptors=True)
-        plain = node.get_wallet_rpc("plain")
-        assert_equal(plain.getpqinfo()["addresses"], [])
-        node.unloadwallet("plain")
-        node.loadwallet("plain")
-        plain = node.get_wallet_rpc("plain")
-        assert_equal(plain.getpqinfo()["has_key"], False)
-        assert_equal(plain.getpqinfo()["addresses"], [])
-
         node.createwallet(wallet_name="miner", descriptors=True)
         miner = node.get_wallet_rpc("miner")
         mining_address = miner.getnewaddress("", "bech32")
         while node.getblockcount() < 500:
             self.generatetoaddress(node, min(10, 500 - node.getblockcount()), mining_address)
+
+        amount = Decimal("1.8")
+
+        # A seeded wallet with no PQ usage gets only the small recovery window,
+        # not the full 2000-key space.
+        node.createwallet(wallet_name="plain", descriptors=True)
+        node.unloadwallet("plain")
+        node.loadwallet("plain")
+        plain = node.get_wallet_rpc("plain")
+        assert len(plain.getpqaddress(19)) > 0
+        assert_raises_rpc_error(-8, "Unknown PQ address index", plain.getpqaddress, 20)
+
+        # A backup made before the first PQ address still contains the seed.
+        # Restoring it must derive a small PQ window, not require a manually
+        # imported seed before the first received coin can be found.
+        node.createwallet(wallet_name="early", descriptors=True)
+        early = node.get_wallet_rpc("early")
+        early_backup = self.options.tmpdir + "/pq-early.backup"
+        early.backupwallet(early_backup)
+        early_address = early.getnewaddress("", "pq")
+        miner.sendtoaddress(early_address, amount)
+        self.generatetoaddress(node, 1, mining_address)
+
+        node.restorewallet("earlyrestored", early_backup)
+        restored_early = node.get_wallet_rpc("earlyrestored")
+        assert_equal(restored_early.getpqinfo()["has_seed"], True)
+        assert_equal(restored_early.getpqinfo()["has_key"], True)
+        assert_equal(restored_early.getpqinfo()["pq_rescan_pending"], False)
+        assert_equal(restored_early.getpqaddress(0), early_address)
+        assert_equal(restored_early.getbalances()["mine"]["trusted"], amount)
 
         node.createwallet(wallet_name="pqsrc", descriptors=True)
         source = node.get_wallet_rpc("pqsrc")
@@ -48,7 +67,6 @@ class WalletPQBackupRestoreTest(BitcoinTestFramework):
         source.backupwallet(backup)
 
         new_address = source.getnewaddress("", "pq")
-        amount = Decimal("1.8")
         miner.sendtoaddress(new_address, amount)
         self.generatetoaddress(node, 1, mining_address)
 

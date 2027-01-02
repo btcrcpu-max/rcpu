@@ -49,12 +49,17 @@ the PQ key record. New wallets create it at wallet creation. Existing wallets
 create/read it only when they already have PQ keys or a seed record; a pure
 ECDSA wallet is not given a seed or pre-expanded PQ keys. When a wallet that
 contains both a seed record and PQ keys is opened, missing seed-backed PQ keys
-are derived before chain attachment; allocation cursors are preserved. The
-recovery rescan is scheduled after chain attachment and uses the wallet birth
-time. A failed/pruned/assumeutxo rescan does not fail wallet loading: the
-pending state is persisted in `walletpqrescan`, exposed as
-`getpqinfo.pq_rescan_pending`, and retried later. The same expansion and
-pending rescan run after the first successful unlock of an encrypted wallet.
+are derived before chain attachment; allocation cursors are preserved. A
+backup made before the first PQ key (seed record but no PQ keys) derives the
+small recovery window external 0..19 and internal 1000..1019. A seeded wallet
+with no observed PQ usage keeps only that window; PQ usage or a non-default
+allocation cursor triggers the full index-space expansion. The recovery
+rescan is scheduled after chain attachment and uses the wallet birth time. A
+failed/pruned/assumeutxo rescan does not fail wallet loading: the pending state
+is persisted in `walletpqrescan`, exposed as
+`getpqinfo.pq_rescan_pending`, and retried later. New PQ address allocation is
+refused while that recovery rescan is pending. The same expansion and pending
+rescan run after the first successful unlock of an encrypted wallet.
 
 The seed is encrypted with the wallet master key when the wallet is encrypted
 and cleared from memory when the wallet is locked. The seed record also stores a
@@ -108,7 +113,10 @@ recovery material is a raw 32-byte seed encoded as hex, not a mnemonic phrase.
 
 1. Restore the `wallet.dat` backup, or create a wallet with a current binary.
    Opening an older seed-bearing PQ backup expands missing seed-derived
-   addresses and schedules a birth-height rescan after chain attachment.
+   addresses and schedules a birth-height rescan after chain attachment. A
+   backup made before the first PQ key uses the first 20 external and 20
+   internal indexes as its recovery window; use `importpqseed` if addresses
+   beyond that window were issued.
 2. If the node is pruned or using assumeutxo and cannot scan the required
    blocks, the wallet remains loaded with `pq_rescan_pending=true`; reopen it on
    a fully synced non-pruned node to finish the scan.
@@ -135,7 +143,8 @@ Unit coverage:
 - automatic change addresses are reproducible from the seed;
 - encrypted seed is cleared on lock and restored on unlock;
 - the persisted PQ recovery-rescan flag survives reload and is retained when no
-  chain is available to complete the scan.
+  chain is available to complete the scan;
+- new PQ allocation is refused while a recovery rescan is pending.
 
 Functional coverage:
 
@@ -145,5 +154,5 @@ Functional coverage:
 - `wallet_pq_backup_restore.py` verifies that restoring a backup made before a
   new PQ address automatically expands the key space, preserves allocation
   cursors, rescans and shows the post-backup balance, including for encrypted
-  wallets after unlock; it also checks real `used` flags and pending rescan
-  reporting.
+  wallets after unlock; it also covers a backup taken before the first PQ key,
+  real `used` flags and pending rescan reporting.
