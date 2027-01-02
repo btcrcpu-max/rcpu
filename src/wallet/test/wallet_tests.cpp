@@ -1137,6 +1137,25 @@ BOOST_AUTO_TEST_CASE(pq_legacy_key_survives_seed_creation)
     BOOST_CHECK(extra_address != address);
 }
 
+BOOST_AUTO_TEST_CASE(pq_rescan_state_persists)
+{
+    BOOST_CHECK(!m_wallet.IsPQRescanPending());
+    m_wallet.SetPQRescanRequired(true);
+    BOOST_CHECK(m_wallet.IsPQRescanPending());
+    auto database = DuplicateMockDatabase(m_wallet.GetDatabase());
+    auto reloaded = std::make_unique<CWallet>(m_node.chain.get(), "", std::move(database));
+    BOOST_CHECK_EQUAL(reloaded->LoadWallet(), DBErrors::LOAD_OK);
+    BOOST_CHECK(reloaded->IsPQRescanPending());
+    reloaded->SetPQRescanRequired(false);
+    BOOST_CHECK(!reloaded->IsPQRescanPending());
+
+    auto no_chain = std::make_unique<CWallet>(nullptr, "", CreateMockableWalletDatabase());
+    BOOST_CHECK_EQUAL(no_chain->LoadWallet(), DBErrors::LOAD_OK);
+    no_chain->SetPQRescanRequired(true);
+    BOOST_CHECK(!no_chain->RescanPQSeedKeysIfNeeded());
+    BOOST_CHECK(no_chain->IsPQRescanPending());
+}
+
 BOOST_AUTO_TEST_CASE(pq_seed_deterministic_restore)
 {
     BOOST_REQUIRE(m_wallet.GeneratePQKey());

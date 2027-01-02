@@ -47,6 +47,7 @@ class WalletPQSeedTest(BitcoinTestFramework):
         assert_equal(restored.getpqaddress(1), index1)
         assert_equal(restored.getpqinfo()["has_key"], True)
         assert_equal(restored.getpqinfo()["has_seed"], True)
+        assert_equal(restored.getpqinfo()["pq_rescan_pending"], False)
         assert_equal(restored.getpqinfo()["seed_legacy_keys"], False)
         assert_equal(restored.getpqinfo()["next_external"], 1)
         assert_equal(restored.getnewaddress("", "pq"), index1)

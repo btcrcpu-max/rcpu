@@ -56,6 +56,7 @@ const std::string ORDERPOSNEXT{"orderposnext"};
 const std::string POOL{"pool"};
 const std::string PQKEY{"walletpqkey"};
 const std::string PQSEED{"walletpqseed"};
+const std::string PQRESCAN{"walletpqrescan"};
 const std::string PQEXTRA{"walletpqextra"};
 const std::string PQMULTISIG{"walletpqmultisig"};
 const std::string PURPOSE{"purpose"};
@@ -121,6 +122,11 @@ bool WalletBatch::WritePQKey(const PQKeyRecord& record)
 bool WalletBatch::WritePQSeed(const PQSeedRecord& record)
 {
     return WriteIC(DBKeys::PQSEED, record);
+}
+
+bool WalletBatch::WritePQRescan(bool required)
+{
+    return WriteIC(DBKeys::PQRESCAN, required);
 }
 
 bool WalletBatch::WritePQExtraSet(const PQKeyExtraSet& extra)
@@ -1275,6 +1281,10 @@ DBErrors WalletBatch::LoadWallet(CWallet* pwallet)
             return LoadPQSeed(pwallet, key, value, err) ? DBErrors::LOAD_OK : DBErrors::CORRUPT;
         });
         result = std::max(result, pq_seed_res.m_result);
+        bool pq_rescan_required = false;
+        if (m_batch->Read(DBKeys::PQRESCAN, pq_rescan_required)) {
+            pwallet->LoadPQRescan(pq_rescan_required);
+        }
         LoadResult pq_extra_res = LoadRecords(pwallet, *m_batch, DBKeys::PQEXTRA,
             [] (CWallet* pwallet, DataStream& key, DataStream& value, std::string& err) {
             return LoadPQExtraSet(pwallet, key, value, err) ? DBErrors::LOAD_OK : DBErrors::CORRUPT;

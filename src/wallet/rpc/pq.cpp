@@ -408,6 +408,7 @@ RPCHelpMan getpqinfo()
                 {RPCResult::Type::NUM, "created_height", /*optional=*/true, "height at which the key was created"},
                 {RPCResult::Type::BOOL, "encrypted", "whether the stored secret is encrypted"},
                 {RPCResult::Type::BOOL, "has_seed", "whether a deterministic PQ recovery seed is stored"},
+                {RPCResult::Type::BOOL, "pq_rescan_pending", "whether a seed-expansion recovery rescan is still pending"},
                 {RPCResult::Type::BOOL, "seed_legacy_keys", "whether legacy PQ keys existed before the seed was established"},
                 {RPCResult::Type::BOOL, "has_pqct_key", "whether an ML-KEM note key is stored"},
                 {RPCResult::Type::STR, "pqct_address", /*optional=*/true, "PQ CT v2 receive address, if a note key exists"},
@@ -418,13 +419,13 @@ RPCHelpMan getpqinfo()
                 {RPCResult::Type::BOOL, "pqct_v5_activated", "whether the v5 transaction format is required for the next block"},
                 {RPCResult::Type::NUM, "next_external", "next external PQ address index"},
                 {RPCResult::Type::NUM, "next_internal", "next internal PQ address index"},
-                {RPCResult::Type::ARR, "addresses", "all wallet PQ addresses",
+                {RPCResult::Type::ARR, "addresses", "allocated or used wallet PQ addresses",
                     {
                         {RPCResult::Type::OBJ, "", "",
                             {
                                 {RPCResult::Type::NUM, "index", "address index"},
                                 {RPCResult::Type::NUM, "purpose", "0=receive, 1=change"},
-                                {RPCResult::Type::BOOL, "used", "whether the address was allocated"},
+                                {RPCResult::Type::BOOL, "used", "whether an output for this address appears in wallet transactions"},
                                 {RPCResult::Type::STR, "address", "PQ P2WSH address"},
                                 {RPCResult::Type::STR, "pqct_address", /*optional=*/true, "PQ CT v2 address"},
                                 {RPCResult::Type::NUM, "created_height", "creation height"},
@@ -452,6 +453,7 @@ RPCHelpMan getpqinfo()
             result.pushKV("activated", active);
             result.pushKV("encrypted", wallet->IsCrypted());
             result.pushKV("has_seed", wallet->HasPQSeed());
+            result.pushKV("pq_rescan_pending", wallet->IsPQRescanPending());
             result.pushKV("seed_legacy_keys", wallet->HasPQSeedLegacyKeys());
             result.pushKV("has_pqct_key", wallet->HasPQCTKey());
             result.pushKV("pqct_activation_height", pqct_activation);
@@ -648,11 +650,11 @@ RPCHelpMan importpqseed()
                 throw JSONRPCError(RPC_WALLET_ERROR, error);
             }
             if (self.Arg<bool>(1)) {
-                WalletRescanReserver reserver(*wallet);
-                if (!reserver.reserve()) {
-                    throw JSONRPCError(RPC_WALLET_ERROR, "Wallet is currently rescanning");
+                if (!wallet->RescanPQSeedKeysIfNeeded()) {
+                    throw JSONRPCError(RPC_WALLET_ERROR,
+                        "PQ recovery seed was imported, but the recovery rescan did not complete; "
+                        "it remains pending and will be retried. A non-pruned, fully synced node is required.");
                 }
-                wallet->RescanFromTime(0, reserver, /*update=*/true);
             }
             return true;
         },

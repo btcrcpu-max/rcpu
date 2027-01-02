@@ -242,6 +242,7 @@ public:
     bool WriteKeyMetadata(const CKeyMetadata& meta, const CPubKey& pubkey, const bool overwrite);
     bool WritePQKey(const PQKeyRecord& record);
     bool WritePQSeed(const PQSeedRecord& record);
+    bool WritePQRescan(bool required);
     bool WritePQExtraSet(const PQKeyExtraSet& extra);
     bool WritePQMultisigSet(const PQMultisigSet& set);
 

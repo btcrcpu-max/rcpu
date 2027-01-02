@@ -101,11 +101,10 @@ class WalletPQMultiAddressTest(BitcoinTestFramework):
         enc_addr = enc.getnewaddress("", "pq")
         enc.walletlock()
         assert_equal(enc.getpqaddress(1), enc_addr)
-        # The unlocked wallet expanded the seed-backed index space, so a locked
-        # wallet can still hand out an existing address. Signing remains locked.
+        assert_raises_rpc_error(-4, "unlock the wallet and retry", enc.getnewaddress, "", "pq")
+        enc.walletpassphrase("testpass", 60)
         enc_addr2 = enc.getnewaddress("", "pq")
         assert enc_addr2 != enc_addr
-        enc.walletpassphrase("testpass", 60)
         rpc_new = enc.getpqaddress(new=True)
         assert rpc_new != enc_addr2
         assert_equal(enc.getpqaddress(3), rpc_new)
