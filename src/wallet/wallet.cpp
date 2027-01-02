@@ -1176,6 +1176,13 @@ std::vector<uint32_t> CWallet::GetPQAddressIndexes() const
     return result;
 }
 
+std::set<uint32_t> CWallet::GetPQUsedIndexes()
+{
+    LOCK(cs_wallet);
+    if (!m_pq_used_indexes_built) RebuildPQUsedIndexes();
+    return m_pq_used_indexes;
+}
+
 uint32_t CWallet::GetPQNextExternalIndex() const
 {
     LOCK(cs_wallet);
@@ -1375,6 +1382,61 @@ bool CWallet::GenerateAllPQKeysFromSeed(std::string& error)
     }
     RebuildPQIndexes();
     return true;
+}
+
+bool CWallet::ExpandPQSeedKeys(bool& derived_any)
+{
+    LOCK(cs_wallet);
+    derived_any = false;
+    if (!m_pq_seed_record || m_pq_seed.size() != 32) return false;
+    if (m_pq_key_record && m_pq_extra_records.size() == 1999) return true;
+
+    // Deriving the whole space must not move the live allocation cursors.
+    const uint32_t old_next_external = m_pq_next_external;
+    const uint32_t old_next_internal = m_pq_next_internal;
+    bool ok = true;
+    for (uint32_t index = 0; index <= 1999; ++index) {
+        if (HasPQKey(index)) continue;
+        const uint8_t purpose = index < 1000 ? 0 : 1;
+        if (!GeneratePQKeyAtIndex(index, purpose, /*batch_mode=*/true)) {
+            ok = false;
+            break;
+        }
+        derived_any = true;
+    }
+    m_pq_next_external = old_next_external;
+    m_pq_next_internal = old_next_internal;
+    if (!ok) return false;
+    if (derived_any) {
+        if (!m_pq_extra_records.empty()) {
+            WalletBatch batch(GetDatabase());
+            if (!SavePQExtraSet(batch)) return false;
+        }
+        RebuildPQIndexes();
+    }
+    return true;
+}
+
+void CWallet::RescanPQSeedKeysIfNeeded()
+{
+    bool needs_rescan = false;
+    {
+        LOCK(cs_wallet);
+        needs_rescan = m_needs_pq_rescan;
+    }
+    if (!needs_rescan) return;
+
+    WalletRescanReserver reserver(*this);
+    if (!reserver.reserve()) {
+        WalletLogPrintf("RCPU PQ: rescan is already in progress; seed-expansion rescan retained\n");
+        return;
+    }
+    {
+        LOCK(cs_wallet);
+        m_needs_pq_rescan = false;
+    }
+    WalletLogPrintf("RCPU PQ: rescanning after seed-backed keys were expanded\n");
+    RescanFromTime(0, reserver, /*update=*/true);
 }
 
 bool CWallet::ImportPQSeed(const std::vector<unsigned char>& seed, std::string& error)
@@ -2226,6 +2288,8 @@ bool CWallet::EncryptWallet(const SecureString& strWalletPassphrase)
 
         Lock();
         Unlock(strWalletPassphrase);
+        // Encryption of an already-loaded wallet does not require a chain rescan.
+        m_needs_pq_rescan = false;
 
         // If we are using descriptors, make new descriptors with a new seed
         if (IsWalletFlagSet(WALLET_FLAG_DESCRIPTORS) && !IsWalletFlagSet(WALLET_FLAG_BLANK_WALLET)) {
@@ -4946,6 +5010,33 @@ std::shared_ptr<CWallet> CWallet::Create(WalletContext& context, const std::stri
     }
     if (time_first_key) walletInstance->MaybeUpdateBirthTime(*time_first_key);
 
+    // RCPU: establish a PQ recovery seed at creation and for existing wallets,
+    // and expand seed-backed keys before chain attachment so the normal wallet
+    // rescan can find historical outputs for addresses created after a backup.
+    // Encrypted wallets do the expansion again after a successful unlock.
+    const bool pq_seed_eligible =
+        !walletInstance->IsWalletFlagSet(WALLET_FLAG_DISABLE_PRIVATE_KEYS) &&
+        !walletInstance->IsWalletFlagSet(WALLET_FLAG_BLANK_WALLET) &&
+        !walletInstance->IsWalletFlagSet(WALLET_FLAG_EXTERNAL_SIGNER);
+    if (pq_seed_eligible &&
+        !(walletInstance->IsCrypted() && walletInstance->IsLocked())) {
+        LOCK(walletInstance->cs_wallet);
+        const bool had_pq_seed = walletInstance->HasPQSeed();
+        if (!walletInstance->EnsurePQSeed()) {
+            warnings.push_back(_("Warning: Unable to create or read the PQ recovery seed"));
+        } else if (!fFirstRun && had_pq_seed) {
+            bool derived_any = false;
+            if (!walletInstance->ExpandPQSeedKeys(derived_any)) {
+                warnings.push_back(_("Warning: Unable to expand all PQ addresses from the recovery seed"));
+            } else if (derived_any) {
+                // The restored backup may predate both the expanded keys and the
+                // transactions paying them, so force a rescan from the wallet's
+                // birth height.
+                rescan_required = true;
+            }
+        }
+    }
+
     if (chain && !AttachChain(walletInstance, *chain, rescan_required, error, warnings)) {
         walletInstance->m_chain_notifications_handler.reset(); // Reset this pointer so that the wallet will actually be unloaded
         return nullptr;
@@ -4967,21 +5058,6 @@ std::shared_ptr<CWallet> CWallet::Create(WalletContext& context, const std::stri
             walletInstance->WalletLogPrintf("RCPU CT: full rescan triggered for historical confidential outputs\n");
             walletInstance->RescanFromTime(0, reserver, /*update=*/true);
             walletInstance->m_needs_confidential_rescan = false;
-        }
-    }
-
-    // RCPU: establish a PQ recovery seed at creation, and for existing wallets
-    // that already hold PQ keys, so the next wallet backup covers future PQ
-    // addresses. Encrypted wallets do this again after a successful unlock.
-    const bool pq_seed_eligible =
-        !walletInstance->IsWalletFlagSet(WALLET_FLAG_DISABLE_PRIVATE_KEYS) &&
-        !walletInstance->IsWalletFlagSet(WALLET_FLAG_BLANK_WALLET) &&
-        !walletInstance->IsWalletFlagSet(WALLET_FLAG_EXTERNAL_SIGNER);
-    if (pq_seed_eligible &&
-        !(walletInstance->IsCrypted() && walletInstance->IsLocked())) {
-        LOCK(walletInstance->cs_wallet);
-        if (!walletInstance->EnsurePQSeed()) {
-            warnings.push_back(_("Warning: Unable to create or read the PQ recovery seed"));
         }
     }
 
@@ -5372,8 +5448,16 @@ bool CWallet::Unlock(const CKeyingMaterial& vMasterKeyIn)
             !IsWalletFlagSet(WALLET_FLAG_BLANK_WALLET) &&
             !IsWalletFlagSet(WALLET_FLAG_EXTERNAL_SIGNER);
         if (pq_seed_eligible) {
+            const bool had_pq_seed = HasPQSeed();
             if (!EnsurePQSeed()) {
                 WalletLogPrintf("Warning: Unable to create or read the PQ recovery seed after unlock\n");
+            } else if (had_pq_seed) {
+                bool derived_any = false;
+                if (!ExpandPQSeedKeys(derived_any)) {
+                    WalletLogPrintf("Warning: Unable to expand all PQ addresses from the recovery seed\n");
+                } else if (derived_any) {
+                    m_needs_pq_rescan = true;
+                }
             }
         }
     }

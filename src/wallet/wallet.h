@@ -652,6 +652,10 @@ public:
     bool GetPQSeed(std::vector<unsigned char>& seed) const;
     bool ImportPQSeed(const std::vector<unsigned char>& seed, std::string& error);
     bool GenerateAllPQKeysFromSeed(std::string& error);
+    /** Derive any missing seed-backed PQ keys without rewinding allocation cursors. */
+    bool ExpandPQSeedKeys(bool& derived_any);
+    /** Run the pending seed-expansion rescan after an interactive unlock. */
+    void RescanPQSeedKeysIfNeeded();
     bool LoadPQSeed(const PQSeedRecord& record) EXCLUSIVE_LOCKS_REQUIRED(cs_wallet);
     bool SavePQSeed(WalletBatch& batch);
     bool HasPQCTKey() const;
@@ -700,6 +704,7 @@ public:
     bool GetPQCTNotePublicKey(std::vector<unsigned char>& pubkey) const;
     bool GetPQCTNotePublicKey(uint32_t index, std::vector<unsigned char>& pubkey) const;
     std::vector<uint32_t> GetPQAddressIndexes() const;
+    std::set<uint32_t> GetPQUsedIndexes();
     uint32_t GetPQNextExternalIndex() const;
     uint32_t GetPQNextInternalIndex() const;
     const PQKeyRecord* GetPQKeyRecord(uint32_t index) const;
@@ -1324,6 +1329,9 @@ public:
 
     //! RCPU CT: flag to trigger full rescan after confidential SPK managers are backfilled
     bool m_needs_confidential_rescan GUARDED_BY(cs_wallet) = false;
+
+    //! RCPU PQ: flag to trigger a rescan after seed-backed keys are expanded on unlock
+    bool m_needs_pq_rescan GUARDED_BY(cs_wallet) = false;
 
     //! Return the DescriptorScriptPubKeyMan for a WalletDescriptor if it is already in the wallet
     DescriptorScriptPubKeyMan* GetDescriptorScriptPubKeyMan(const WalletDescriptor& desc) const;

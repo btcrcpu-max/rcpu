@@ -459,14 +459,21 @@ RPCHelpMan getpqinfo()
             result.pushKV("pqct_v5_activation_height", pqct_v5_activation);
             result.pushKV("pqct_v5_scheduled", pqct_v5_scheduled);
             result.pushKV("pqct_v5_activated", pqct_v5_active);
-            result.pushKV("next_external", wallet->GetPQNextExternalIndex());
-            result.pushKV("next_internal", wallet->GetPQNextInternalIndex());
+            const uint32_t next_external = wallet->GetPQNextExternalIndex();
+            const uint32_t next_internal = wallet->GetPQNextInternalIndex();
+            const std::set<uint32_t> used_indexes = wallet->GetPQUsedIndexes();
+            result.pushKV("next_external", next_external);
+            result.pushKV("next_internal", next_internal);
             UniValue addresses(UniValue::VARR);
             for (const uint32_t index : wallet->GetPQAddressIndexes()) {
+                const bool allocated = index == 0 ||
+                    (index < 1000 && index < next_external) ||
+                    (index >= 1000 && index < next_internal);
+                if (!allocated && used_indexes.count(index) == 0) continue;
                 UniValue entry(UniValue::VOBJ);
                 entry.pushKV("index", index);
                 entry.pushKV("purpose", index >= 1000 ? 1 : 0);
-                entry.pushKV("used", true);
+                entry.pushKV("used", used_indexes.count(index) != 0);
                 entry.pushKV("address", wallet->GetPQAddress(index));
                 if (wallet->HasPQCTKey(index)) entry.pushKV("pqct_address", wallet->GetPQCTAddress(index));
                 entry.pushKV("created_height", wallet->GetPQKeyCreatedHeight(index));
@@ -619,9 +626,10 @@ RPCHelpMan importpqseed()
     return RPCHelpMan{
         "importpqseed",
         "Imports a 32-byte deterministic PQ recovery seed and derives all missing PQ keys.\n"
-        "This is intended for recovering a seed-based wallet. Run rescanblockchain afterward to find historic outputs. Existing keys created before the seed are not derivable from the seed and still require a wallet backup.\n",
+        "This is intended for recovering a seed-based wallet. By default the wallet is rescanned so historic outputs on the derived addresses become visible. Existing keys created before the seed are not derivable from the seed and still require a wallet backup.\n",
         {
             {"seed", RPCArg::Type::STR_HEX, RPCArg::Optional::NO, "32-byte PQ recovery seed, 64 hex characters"},
+            {"rescan", RPCArg::Type::BOOL, RPCArg::Default{true}, "Rescan the chain after importing to find historic outputs"},
         },
         RPCResult{RPCResult::Type::BOOL, "", "true when the seed was imported and missing PQ keys were derived"},
         RPCExamples{HelpExampleCli("importpqseed", "\"<64-hex-seed>\"")},
@@ -638,6 +646,13 @@ RPCHelpMan importpqseed()
             memory_cleanse(seed.data(), seed.size());
             if (!imported) {
                 throw JSONRPCError(RPC_WALLET_ERROR, error);
+            }
+            if (self.Arg<bool>(1)) {
+                WalletRescanReserver reserver(*wallet);
+                if (!reserver.reserve()) {
+                    throw JSONRPCError(RPC_WALLET_ERROR, "Wallet is currently rescanning");
+                }
+                wallet->RescanFromTime(0, reserver, /*update=*/true);
             }
             return true;
         },
