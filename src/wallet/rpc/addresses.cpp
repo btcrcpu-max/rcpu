@@ -107,6 +107,9 @@ RPCHelpMan getnewaddress()
             }
             std::string pq_address;
             if (!TryGetOrCreatePQReceiveAddress(*pwallet, 0, pq_address)) {
+                if (pwallet->IsPQRescanPending()) {
+                    throw JSONRPCError(RPC_WALLET_ERROR, "PQ recovery rescan is pending; wait for it to complete and retry.");
+                }
                 throw JSONRPCError(RPC_WALLET_ERROR, "Unable to generate a PQ receive key; unlock the wallet and retry.");
             }
             LabelPQAddress(*pwallet, pq_address, label);
@@ -124,6 +127,9 @@ RPCHelpMan getnewaddress()
         // wallet cannot generate its PQ key (for example, it is encrypted and
         // locked). At the ECDSA sunset there is no ECDSA fallback.
         std::string pq_address;
+        if (pwallet->IsPQRescanPending()) {
+            throw JSONRPCError(RPC_WALLET_ERROR, "PQ recovery rescan is pending; wait for it to complete and retry.");
+        }
         if (TryGetOrCreatePQReceiveAddress(*pwallet, 0, pq_address)) {
             LabelPQAddress(*pwallet, pq_address, label);
             return pq_address;

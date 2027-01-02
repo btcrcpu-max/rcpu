@@ -3,6 +3,7 @@
 RCPU Core release notes live in [doc/release-notes/](release-notes/) and
 `doc/release-notes-v*.md` for recent top-level release notes:
 
+- [v2.5.9](release-notes-v2.5.9.md) - Early-backup PQ recovery window and pending-rescan allocation guard.
 - [v2.5.8](release-notes-v2.5.8.md) - Pruned/assumeutxo-safe PQ recovery rescan, persisted retry state, PQ-only expansion, and encryption-time derivation fix.
 - [v2.5.7](release-notes-v2.5.7.md) - Automatically expand and rescan seed-derived PQ addresses when restoring older wallet backups; real getpqinfo usage flags.
 - [v2.5.6](release-notes-v2.5.6.md) - Fix deterministic ML-KEM input, seed-recovery allocation, seed export warnings and seed lifecycle.

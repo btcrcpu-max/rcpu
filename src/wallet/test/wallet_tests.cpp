@@ -1142,6 +1142,8 @@ BOOST_AUTO_TEST_CASE(pq_rescan_state_persists)
     BOOST_CHECK(!m_wallet.IsPQRescanPending());
     m_wallet.SetPQRescanRequired(true);
     BOOST_CHECK(m_wallet.IsPQRescanPending());
+    std::string blocked_address;
+    BOOST_CHECK(!m_wallet.GenerateNextPQKey(0, blocked_address));
     auto database = DuplicateMockDatabase(m_wallet.GetDatabase());
     auto reloaded = std::make_unique<CWallet>(m_node.chain.get(), "", std::move(database));
     BOOST_CHECK_EQUAL(reloaded->LoadWallet(), DBErrors::LOAD_OK);

@@ -11,7 +11,7 @@ pool is retired. Mainnet PQ CT v5 is scheduled for block 100,000 under the Route
 PQ M-of-N script activation is scheduled for block 90,000.
 
 **Repository**: https://github.com/btcrcpu-max/rcpu  
-**Current release**: **v2.5.8**
+**Current release**: **v2.5.9**
 
 ## Release hygiene
 
@@ -81,15 +81,22 @@ Important:
   `backup_required` and `warning`) and restored with `importpqseed`. Importing
   derives the whole current PQ index space and, by default, automatically
   rescans the chain; new addresses/change reuse remaining derived indexes;
-- opening a wallet that contains both a seed record and PQ keys automatically
-  derives missing seed-backed PQ keys. If that expansion adds keys, the wallet
+- opening a wallet that contains a seed record and PQ keys automatically derives
+  missing seed-backed PQ keys. If the backup was made before the first PQ key,
+  the wallet derives a small recovery window (external 0..19 and internal
+  1000..1019) so the first post-backup transactions remain discoverable without
+  expanding the whole 2000-key space. A seeded wallet with no observed PQ usage
+  keeps only that window; once PQ usage or a non-default allocation cursor is
+  present, the full index space is expanded. If expansion adds keys, the wallet
   schedules a rescan from its birth height after chain attachment. The pending
   rescan is persisted in the wallet; if the node lacks the required pruned or
   assumeutxo blocks, the wallet still loads and `getpqinfo.pq_rescan_pending`
-  remains true for a later retry on a fully synced non-pruned node. Encrypted
-  wallets perform the same expansion and run the pending rescan, off the Qt UI
-  thread, after unlock. `getpqinfo` lists allocated/used addresses and reports
-  real `used` flags, rather than displaying every pre-derived key;
+  remains true for a later retry on a fully synced non-pruned node. New PQ
+  address allocation is refused while a recovery rescan is pending, preventing
+  reuse of a received-but-not-yet-scanned index. Encrypted wallets perform the
+  same expansion and run the pending rescan, off the Qt UI thread, after unlock.
+  `getpqinfo` lists allocated/used addresses and reports real `used` flags,
+  rather than displaying every pre-derived key;
 - the recovery seed and PQ secrets are encrypted with the wallet master key
   when the wallet is encrypted and cleared on lock;
 - `backupwallet` includes the PQ keys and recovery seed; losing `wallet.dat`

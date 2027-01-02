@@ -654,6 +654,8 @@ public:
     bool GenerateAllPQKeysFromSeed(std::string& error);
     /** Derive any missing seed-backed PQ keys without rewinding allocation cursors. */
     bool ExpandPQSeedKeys(bool& derived_any);
+    /** Derive the small recovery window for a seeded wallet with no PQ keys. */
+    bool ExpandPQSeedWindow(bool& derived_any);
     /** Run the pending seed-expansion rescan; returns false when it stays pending. */
     bool RescanPQSeedKeysIfNeeded();
     bool IsPQRescanPending() const;
