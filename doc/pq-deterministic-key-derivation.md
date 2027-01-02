@@ -26,12 +26,15 @@ material = HMAC-SHA512(key = recovery_seed,
 ```
 
 - bytes `0..31` seed the ML-DSA-65 key pair;
-- bytes `32..63` seed the ML-KEM-768 note key pair.
+- bytes `32..63` are the ML-KEM-768 `d` value and seed the note public key.
 
 The ML-DSA-65 key generation uses the same seed-expansion construction as the
 vendored ML-DSA implementation, but receives the seed explicitly instead of
 reading fresh randomness. ML-KEM-768 uses the reference implementation's
-`crypto_kem_keypair_derand` entry point.
+`crypto_kem_keypair_derand` entry point with 64 bytes (`d || z`). The `d` value
+is kept at bytes `32..63` of the original material so existing PQCT addresses
+remain unchanged; `z`, the implicit-rejection secret, is derived separately with
+the domain label `RCPU-PQ-KEY-DERIVE-Z-v1`.
 
 The current address space remains:
 
@@ -42,8 +45,9 @@ The current address space remains:
 ## Wallet storage
 
 The seed is stored as a separate `walletpqseed` wallet-database record, not in
-the PQ key record. A wallet without the new record remains readable by older
-binaries through its ordinary PQ key records.
+the PQ key record. New wallets create it at wallet creation; existing wallets
+create it when loaded or unlocked, so a subsequent `wallet.dat` backup covers
+future PQ addresses.
 
 The seed is encrypted with the wallet master key when the wallet is encrypted
 and cleared from memory when the wallet is locked. The seed record also stores a
@@ -59,17 +63,20 @@ generating non-derived keys.
 dumppqseed
 ```
 
-Returns the 32-byte recovery seed as 64 hex characters. For an encrypted
-wallet, the wallet must be unlocked. Anyone who obtains the seed can spend PQ
-funds derived from it.
+Returns an object containing the 32-byte recovery seed as 64 hex characters,
+`legacy_keys`, `backup_required` and a `warning`. For an encrypted wallet, the
+wallet must be unlocked. Anyone who obtains the seed can spend PQ funds derived
+from it.
 
 ```text
 importpqseed "<64-hex-seed>"
 ```
 
 Imports a seed into a wallet and derives all missing PQ keys across the current
-index space. It refuses to replace a different existing seed. This is intended
-for recovery; the wallet should be rescanned after restoring keys.
+index space. A fresh wallet with no PQ keys may replace its creation-time seed;
+once PQ keys exist, a different seed is refused. Import resets the allocation
+pointers and skips transaction-used indexes, so new PQ addresses and change
+continue to work after recovery. Rescan after restoring keys.
 
 ## Legacy keys and migration
 
@@ -78,8 +85,10 @@ They remain ordinary independent PQ keys in the wallet. A wallet that already
 holds legacy PQ funds therefore needs one fresh `wallet.dat` backup after the
 seed is created. That backup contains both the legacy keys and the seed.
 
-For a new wallet, the seed alone is sufficient to reconstruct every key
-created after the seed was established.
+For a new wallet, the seed is established at wallet creation, so it alone is
+sufficient to reconstruct every PQ key created afterward. For an existing
+wallet, the seed is established when the upgraded binary loads or unlocks it;
+keys created earlier are reported by `seed_legacy_keys`.
 
 This is intentionally not presented as a BIP32 or BIP39 implementation. The
 recovery material is a raw 32-byte seed encoded as hex, not a mnemonic phrase.
@@ -98,8 +107,11 @@ recovery material is a raw 32-byte seed encoded as hex, not a mnemonic phrase.
 Unit coverage:
 
 - deterministic ML-DSA-65 key generation from a fixed seed;
-- deterministic ML-KEM-768 key generation from a fixed seed;
-- seed restore produces identical address indexes;
+- deterministic ML-KEM-768 key generation from a 64-byte `d || z` seed;
+- changing only `z` leaves the note public key unchanged and still decapsulates
+  valid ciphertexts;
+- seed restore produces identical address indexes and preserves allocation
+  pointers across a wallet reload;
 - legacy independently generated PQ keys survive seed creation unchanged;
 - automatic change addresses are reproducible from the seed;
 - encrypted seed is cleared on lock and restored on unlock.
@@ -107,4 +119,5 @@ Unit coverage:
 Functional coverage:
 
 - `wallet_pq_seed.py` exercises `dumppqseed`, `importpqseed`, address
-  reproduction; a different seed is rejected.
+  reproduction, new receive/change allocation after recovery, all-zero seed
+  rejection, different-seed rejection and `seed_legacy_keys` reporting.
